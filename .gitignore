@@ -8,3 +8,4 @@ dist/
 .wrangler/
 desktop.ini
 Thumbs.db
+media/
