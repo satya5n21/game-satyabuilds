@@ -86,6 +86,17 @@ export class World {
 
   setScale(px) { this.field.setScale(px); }
 
+  /** Height of the highest island top at (x, z), or null over open air. */
+  surfaceAt(x, z) {
+    let best = null;
+    for (const i of this.islands) {
+      if (Math.abs(i.position.x - x) > i.radius * 1.3 || Math.abs(i.position.z - z) > i.radius * 1.3) continue;
+      const y = i.surface(x, z);
+      if (y != null && (best == null || y > best)) best = y;
+    }
+    return best;
+  }
+
   /**
    * Keeps the glider out of the rock. Sinking onto an island's top lifts it back up; flying into a cliff
    * pushes it out and turns it along the face with a loss of speed. Returns the hit strength (0 = none)

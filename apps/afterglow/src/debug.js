@@ -63,7 +63,7 @@ export class DebugPanel {
     document.body.appendChild(el);
     const inputs = el.querySelectorAll('input');
     const read = { t: () => atmo.t, storm: () => atmo.storm, speed: () => world.timeScale };
-    const write = { t: (v) => { atmo.t = v; }, storm: (v) => { atmo.storm = v; }, speed: (v) => { world.timeScale = v; } };
+    const write = { t: (v) => { atmo.t = v; world.manualT = true; }, storm: (v) => { atmo.storm = v; world.manualStorm = true; }, speed: (v) => { world.timeScale = v; } };
     inputs.forEach((input) => {
       const k = input.dataset.k;
       input.value = read[k]();
@@ -80,7 +80,6 @@ export class DebugPanel {
   }
 
   update(dt, camera, flight = null) {
-    this.atmo.flash = Math.max(0, this.atmo.flash - dt * 2.5);
     this.acc += dt;
     this.frames++;
     if (this.acc < 0.5) return;

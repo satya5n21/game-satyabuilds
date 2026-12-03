@@ -8,7 +8,9 @@ import { SkyDome } from './sky/skydome.js';
 import { CloudDeck, CloudPuffs, CloudSea } from './sky/clouds.js';
 import { Lights } from './sky/lights.js';
 import { Post } from './post.js';
-import { cloudClusters, DECK, DOWNDRAFTS, PLACES, STREAMS, THERMALS } from './world/layout.js';
+import { cloudClusters, DECK, DOWNDRAFTS, PLACES, STORM_RADIUS, STREAMS, THERMALS } from './world/layout.js';
+import { LANDMARKS } from './world/landmarks.js';
+import { Weather } from './weather/weather.js';
 import { AirFX } from './world/airfx.js';
 import { World } from './world/world.js';
 import { AirField } from './flight/air.js';
@@ -61,8 +63,11 @@ const post = new Post(renderer, scene, camera, { bloom: quality.bloom });
 const air = new AirField({ thermals: THERMALS, streams: STREAMS, downdrafts: DOWNDRAFTS });
 const airfx = new AirFX(air);
 scene.add(...airfx.group);
+air.storm = { x: PLACES.storm.x, z: PLACES.storm.z, radius: STORM_RADIUS, strength: 0 };
 const world3d = new World(atmo, air, { fieldScale: quality.fieldScale ?? 1 });
 scene.add(...world3d.objects);
+const weather = new Weather({ atmo, air, world: world3d, glowSprite: LANDMARKS.glowSprite, quality });
+scene.add(...weather.group);
 
 // ---- the glider --------------------------------------------------------------------------------------
 
@@ -88,6 +93,8 @@ if (params.has('stream') && air.streams[Number(params.get('stream'))]) {
   flight.reset(s.pts[i].clone().add(new Vector3(0, 6, 0)), Math.atan2(-s.tans[i].x, -s.tans[i].z));
 }
 
+if (atSite || params.has('stream')) weather.snap(flight.position, { t: params.has('t'), storm: params.has('storm') });
+
 // ---- cameras for the world-taste check ---------------------------------------------------------------
 
 // Each check camera has its own glider pose, time of day and camera offset in the glider's flat frame
@@ -99,15 +106,19 @@ const awayAt = PLACES.gardens.clone().addScaledVector(sunAway, -250).add(new Vec
 const obsAt = PLACES.observatory.clone().add(new Vector3(70, 26, 90));
 const firstStream = air.streams.find((s) => s.id === 'first');
 const motionAt = firstStream.pts[12].clone();
+const stormStream = air.streams.find((s) => s.id === 'storm');
+const stormAt = stormStream.pts[14].clone().add(new Vector3(0, 4, 0));
 const SHOT_DEFS = {
   // The reveal: out of the storm over the deck, the opening below on the isles, the beacon far ahead.
-  hero: { t: 0.6, pose: { position: heroAt, yaw: yawToward(heroAt, PLACES.beacon) + 0.08, bank: -0.32, pitch: -0.1 }, cam: [5.5, 3, -12.5, 160, -42] },
+  hero: { t: 0.6, storm: 0.2, pose: { position: heroAt, yaw: yawToward(heroAt, PLACES.beacon) + 0.08, bank: -0.32, pitch: -0.1 }, cam: [5.5, 3, -12.5, 160, -42] },
   // The outpost at golden hour, the glider just off the end of the launch rail.
   wide: { t: 0.08, pose: { position: new Vector3(6, 426, -118), yaw: 0, bank: 0.05, pitch: -0.06 }, cam: [-240, 70, 40, -70, -20], lookAt: new Vector3(0, 410, -40) },
   // Close on the glider passing the observatory.
   near: { t: 0.2, pose: { position: obsAt, yaw: yawToward(obsAt, PLACES.observatory) + 0.5, bank: 0.3, pitch: -0.05 }, cam: [4.4, 1.2, 0.9, -1, 0.2] },
   // Flying away from the sun toward the wind gardens, lit from behind the camera.
   away: { t: 0.14, pose: { position: awayAt, yaw: yawToward(awayAt, PLACES.gardens), bank: -0.12, pitch: -0.04 }, cam: [-5, 2.6, -15, 60, -6] },
+  // Inside the storm: rain, a shaft, the stream glowing through it, a bolt ahead.
+  storm: { t: 0.64, storm: 1, pose: { position: stormAt, yaw: Math.atan2(-stormStream.tans[14].x, -stormStream.tans[14].z) - 0.15, bank: 0.25, pitch: -0.05 }, cam: [-6, 2.8, -16, 80, 4] },
   // Riding the first stream, the streaks racing past.
   motion: { t: 0.1, pose: { position: motionAt, yaw: Math.atan2(-firstStream.tans[12].x, -firstStream.tans[12].z), bank: 0, pitch: -0.04 }, cam: [-16, 2.5, 7, 6, 0] },
 };
@@ -132,6 +143,15 @@ function placeForShot(name) {
   const d = SHOT_DEFS[name];
   world.fixedShot = name;
   atmo.t = d.t;
+  atmo.storm = d.storm ?? 0;
+  weather.hold = false;
+  weather.lightning.mesh.visible = false;
+  if (name === 'storm') {
+    // A bolt ahead and to the side, held still for the shot.
+    const { f, r } = shotFrame(d.pose);
+    const at = d.pose.position.clone().addScaledVector(f, 300).addScaledVector(r, 45);
+    weather.showcase(new Vector3(at.x, 880, at.z), new Vector3(at.x + 30, 60, at.z - 20));
+  }
   flight.reset(d.pose.position, d.pose.yaw, 30, d.pose.pitch);
   flight.bank = d.pose.bank;
   flight.updateOrientation();
@@ -157,7 +177,7 @@ if (params.has('look')) {
   camera.lookAt(v[3], v[4], v[5]);
 }
 
-if (DEBUG) window.__ag = { renderer, scene, camera, post, atmo, sea, puffs, sky, lights, flight, glider, air, world: world3d };
+if (DEBUG) window.__ag = { renderer, scene, camera, post, atmo, sea, puffs, sky, lights, flight, glider, air, world: world3d, weather };
 const debug = DEBUG
   ? new DebugPanel(atmo, world, renderer, SHOTS, (name) => window.__worldTaste.setCamera(name), () => {
     world.fixedShot = null;
@@ -217,13 +237,28 @@ function frame(now) {
     flightCam.update(rawDt, flight, input);
   }
 
+  const fixed = !!world.fixedShot;
+  const wx = weather.update(dt, flight.position, camera, {
+    t: fixed || world.manualT || params.has('t'),
+    storm: fixed || world.manualStorm || params.has('storm'),
+  }, flight.wind);
+  if (wx.jolt > 0 && !flight.frozen) {
+    // Caught by a strike: a hard jolt and some charge gone, never a crash.
+    flightCam.shake = 1.2;
+    flight.bank += (Math.random() - 0.5) * 0.7 * wx.jolt;
+    flight.pitch -= 0.12 * wx.jolt;
+    flight.charge = Math.max(0, flight.charge - 0.15 * wx.jolt);
+  }
+  // Turbulence shakes the camera in proportion to the storm.
+  if (!fixed) flightCam.shake = Math.max(flightCam.shake, atmo.storm * 0.2 * (1 - weather.shelter));
   atmo.inCloud = Math.max(puffs.inside(camera.position), deck.inside(camera.position));
   atmo.update(dt);
   renderer.toneMappingExposure = atmo.p.exposure;
   sea.update(dt, camera);
   puffs.update(dt, camera);
   deck.update(dt);
-  airfx.update(time, 0.6 + atmo.t * 1.2);
+  // Streams glow brighter in the storm: they are the safe paths through it.
+  airfx.update(time, 0.6 + atmo.t * 1.2 + atmo.storm * 0.5, (0.6 + atmo.t * 1.2) * (1 - atmo.storm * 0.8));
   world3d.update(dt, time);
   lights.update(flight.position);
   post.render(dt);

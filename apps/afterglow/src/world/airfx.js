@@ -130,9 +130,9 @@ export class AirFX {
   }
 
   /** brightness: dimmer in full daylight, brighter at dusk so the paths stay readable. */
-  update(time, brightness = 1) {
+  update(time, brightness = 1, thermalBrightness = brightness) {
     this.streams.material.uniforms.uIntensity.value = 1.2 * brightness;
-    this.thermals.material.uniforms.uIntensity.value = 0.8 * brightness;
+    this.thermals.material.uniforms.uIntensity.value = 0.8 * thermalBrightness;
     const geo = this.streams.geometry;
     const H = geo.attributes.aHead.array, T = geo.attributes.aTail.array, A = geo.attributes.aAlpha.array;
     for (let i = 0; i < this.streamParts.length; i++) {

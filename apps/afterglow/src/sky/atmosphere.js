@@ -252,7 +252,7 @@ export class Atmosphere {
       p.fogDensity += s * 0.00135;
       p.seaDensity += s * 0.002;
       p.sunIntensity *= 1 - 0.75 * s;
-      p.hemiIntensity *= 1 - 0.25 * s;
+      p.hemiIntensity *= 1 + 0.35 * s;   // storm light is diffuse: the sky fills in what the sun lost
       p.glow *= 1 - 0.92 * s;
       p.stars *= 1 - s;
       p.moon *= 1 - s;
