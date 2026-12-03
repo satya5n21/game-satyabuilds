@@ -1,0 +1,10 @@
+node_modules
+dist/
+*.tsbuildinfo
+/deployment/public/
+.env
+.env.*
+!.env.example
+.wrangler/
+desktop.ini
+Thumbs.db

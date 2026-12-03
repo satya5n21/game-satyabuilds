@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Still Water: a cozy walk through warm, endless pool rooms." />
+    <meta name="theme-color" content="#f3dcc0" />
+    <title>Still Water</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Still Water 3D view"></canvas>
+
+    <div id="fade"></div>
+
+    <!-- Title screen -->
+    <section id="title-card" class="overlay visible">
+      <div class="title-inner">
+        <p class="eyebrow">a pool rooms walking sim</p>
+        <h1>Still&nbsp;Water</h1>
+        <p class="tagline">You noclipped somewhere kind.</p>
+        <button id="enter-btn" class="primary">Enter the water</button>
+        <p class="hint">Best with headphones &middot; mouse &amp; keyboard</p>
+        <p id="loading" class="hint">Filling the pools&hellip;</p>
+      </div>
+    </section>
+
+    <!-- In-game HUD -->
+    <div id="hud">
+      <div id="crosshair"></div>
+      <div id="prompt"></div>
+      <div id="zone-title"><h2></h2><p></p></div>
+      <div id="toast"></div>
+      <div id="duck-count"><span class="duck-icon"></span><span id="duck-count-text">0 / 10</span></div>
+    </div>
+
+    <!-- Pause menu -->
+    <section id="pause" class="overlay">
+      <div class="panel">
+        <header>
+          <h2>Paused</h2>
+          <button id="resume-btn" class="primary">Resume</button>
+        </header>
+
+        <div class="grid">
+          <div class="group">
+            <h3>Light</h3>
+            <div class="seg" data-setting="light">
+              <button data-value="morning">Morning</button>
+              <button data-value="golden">Golden hour</button>
+              <button data-value="night">Night</button>
+            </div>
+
+            <h3>Comfort</h3>
+            <label class="row"><span>Cozy mode</span><input type="checkbox" data-setting="cozy" /></label>
+            <label class="row"><span>Head bob</span><input type="checkbox" data-setting="headBob" /></label>
+            <label class="row"><span>Invert mouse Y</span><input type="checkbox" data-setting="invertY" /></label>
+            <label class="row"><span>Field of view <em data-out="fov"></em></span><input type="range" min="60" max="100" step="1" data-setting="fov" /></label>
+            <label class="row"><span>Mouse sensitivity <em data-out="sensitivity"></em></span><input type="range" min="0.2" max="2.5" step="0.05" data-setting="sensitivity" /></label>
+          </div>
+
+          <div class="group">
+            <h3>Sound</h3>
+            <label class="row"><span>Master</span><input type="range" min="0" max="1" step="0.01" data-setting="master" /></label>
+            <label class="row"><span>Ambience</span><input type="range" min="0" max="1" step="0.01" data-setting="ambience" /></label>
+            <label class="row"><span>Music</span><input type="range" min="0" max="1" step="0.01" data-setting="music" /></label>
+
+            <h3>Graphics</h3>
+            <div class="seg" data-setting="quality">
+              <button data-value="low">Low</button>
+              <button data-value="balanced">Balanced</button>
+              <button data-value="high">High</button>
+            </div>
+
+            <h3>Rubber ducks</h3>
+            <ul id="duck-list"></ul>
+          </div>
+        </div>
+
+        <footer>
+          <dl class="controls">
+            <dt>WASD</dt><dd>move / swim</dd>
+            <dt>Mouse</dt><dd>look</dd>
+            <dt>Shift</dt><dd>brisk walk</dd>
+            <dt>Space</dt><dd>hop / swim up</dd>
+            <dt>C</dt><dd>dive</dd>
+            <dt>F</dt><dd>float on your back</dd>
+            <dt>E</dt><dd>interact / sit</dd>
+            <dt>H</dt><dd>hide HUD</dd>
+          </dl>
+        </footer>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

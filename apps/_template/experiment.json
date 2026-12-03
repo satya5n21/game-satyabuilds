@@ -1,0 +1,22 @@
+{
+  "id": "my-experiment",
+  "number": 1,
+  "order": 10,
+  "title": "My Experiment",
+  "category": "One short line above the title",
+  "description": "One or two sentences about what a visitor does here.",
+  "tag": "Interactive experience",
+  "cta": "Enter",
+  "accent": "#72e8ff",
+  "status": "prototype",
+  "date": "2026-01-01",
+  "route": "/my-experiment/",
+  "output": "dist",
+  "media": [
+    "webgl"
+  ],
+  "input": [
+    "pointer",
+    "keyboard"
+  ]
+}

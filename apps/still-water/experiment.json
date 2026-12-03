@@ -1,0 +1,29 @@
+{
+  "id": "still-water",
+  "number": 1,
+  "order": 10,
+  "title": "Still Water",
+  "category": "A cozy walk through endless pool rooms",
+  "description": "Wade, swim and float through warm, tiled pool halls that never seem to end. No monsters, no timer, just water, light and a few hidden rubber ducks.",
+  "tag": "Relaxing exploration",
+  "cta": "Enter the water",
+  "accent": "#7fd6d0",
+  "status": "prototype",
+  "date": "2026-12-03",
+  "route": "/still-water/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "pointer-lock",
+    "keyboard"
+  ],
+  "capture": {
+    "waitMs": 6000,
+    "hide": [
+      "#title-card"
+    ]
+  }
+}

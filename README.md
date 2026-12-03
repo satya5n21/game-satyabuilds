@@ -1,0 +1,45 @@
+# Satyabuilds Games
+
+A small monorepo for independent browser games, served at game.satyabuilds.
+
+## Layout
+
+- `apps/<name>/`: one folder per game, each with its own `experiment.json` manifest.
+  `apps/_template/` is a starter (folders starting with `_` never ship).
+- `site/`: the homepage, plain static HTML, CSS and a little JavaScript with no framework.
+  `site/render.mjs` renders it from the manifests; `site/src/thumbs/<id>.webp` holds card thumbnails;
+  `site/public/` is copied as is (favicons, `_headers`, `404.html`).
+- `scripts/`: build tooling. `build-hub.mjs` builds the homepage into `site/dist`, `build-static.mjs`
+  assembles everything into `deployment/public`, `dev-hub.mjs` serves the homepage with rebuilds, and
+  `capture-stills.mjs` screenshots each game for its thumbnail.
+- `wrangler.jsonc`: Cloudflare Workers Static Assets config pointing at `deployment/public`.
+
+## Games
+
+| # | Game | Route | Dev |
+| --- | --- | --- | --- |
+| 1 | [Still Water](apps/still-water/): a cozy pool rooms walking sim (Three.js + Vite) | `/still-water/` | `npm run dev:still-water` (port 5180) |
+
+See `apps/_template/README.md` for the manifest fields and how to add another.
+
+## Run locally
+
+```sh
+npm install
+npm run dev:site
+```
+
+`dev:site` serves the homepage on port 5175 and rebuilds it when the source or a manifest changes.
+Add a `dev:<name>` script to `package.json` for each game.
+
+## Build and deploy to Cloudflare Workers Static Assets
+
+```sh
+npm run build
+npm run preview
+npm run deploy
+```
+
+The homepage is at `/` and each game at its manifest's `route`. For Cloudflare Workers Builds, set the
+project root to the repository root, the **Build command** to `npm run build`, and the **Deploy
+command** to `npx wrangler deploy`. `deployment/public` is generated and not committed.

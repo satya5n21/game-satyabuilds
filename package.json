@@ -1,0 +1,21 @@
+{
+    "name": "satyabuilds-games",
+    "private": true,
+    "workspaces": [
+        "apps/still-water"
+    ],
+    "scripts": {
+        "capture": "node scripts/capture-stills.mjs",
+        "dev:site": "node scripts/dev-hub.mjs",
+        "dev:still-water": "npm run dev -w apps/still-water",
+        "build:still-water": "npm run build -w apps/still-water",
+        "build:site": "node scripts/build-hub.mjs",
+        "build:static": "npm run build:still-water && npm run build:site && node scripts/build-static.mjs",
+        "build": "npm run build:static",
+        "preview": "npm run build:static && wrangler dev",
+        "deploy": "npm run build:static && wrangler deploy"
+    },
+    "devDependencies": {
+        "wrangler": "^4.0.0"
+    }
+}
