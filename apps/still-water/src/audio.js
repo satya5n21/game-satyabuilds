@@ -180,6 +180,25 @@ export class AudioEngine {
     src.stop(t + attack + decay + 0.05);
   }
 
+  // Like noiseHit but with a linear fade-in and a rounded tail, so there is no click at the start.
+  softHit({ buffer = this.white, type = 'lowpass', freq = 400, q = 0.3, attack = 0.02, decay = 0.12, gain = 0.05, delay = 0, pan = 0, send = 0.04 }) {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const f = this.filter(type, freq, q);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.setTargetAtTime(0, t + attack, decay / 3);
+    src.connect(f);
+    f.connect(g);
+    this.out(g, { pan, send });
+    src.start(t, rand(0, buffer.duration - 1));
+    src.stop(t + attack + decay * 2.5);
+  }
+
   tone({ type = 'sine', freq = 440, to, glide = 0.05, attack = 0.005, decay = 0.3, gain = 0.1, delay = 0, pan = 0, send = 0.3, bus }) {
     if (!this.ready) return;
     const ctx = this.ctx;
@@ -341,15 +360,30 @@ export class AudioEngine {
   step(type, intensity = 1) {
     const k = Math.min(1.3, Math.max(0.5, intensity));
     if (type === 'tile') {
-      this.noiseHit({ freq: rand(2000, 3000), q: 1.1, attack: 0.002, decay: 0.06, gain: 0.07 * k, send: 0.4 });
-      this.noiseHit({ freq: rand(700, 1000), q: 2, attack: 0.003, decay: 0.05, gain: 0.03 * k, send: 0.3 });
-      this.tone({ freq: 90, to: 55, glide: 0.05, attack: 0.002, decay: 0.06, gain: 0.05 * k, send: 0.1 });
+      // A bare foot on damp tile, kept quiet and rounded: a dark heel press that rolls onto the
+      // toes, with a breath of wet skin. Every layer fades in over ~20 ms (see softHit), because a
+      // fast attack is what makes repeated steps sound like knocking.
+      this.leftFoot = !this.leftFoot;
+      const pan = (this.leftFoot ? -0.08 : 0.08) + rand(-0.03, 0.03);
+      const g = k * rand(0.75, 1.0);
+      const d = rand(0, 0.025); // a little timing looseness so the rhythm never feels mechanical
+      this.softHit({ freq: rand(300, 420), attack: rand(0.018, 0.026), decay: rand(0.1, 0.13), gain: 0.06 * g, delay: d, pan, send: 0.04 });
+      this.softHit({ freq: rand(480, 620), attack: 0.022, decay: 0.08, gain: 0.025 * g, delay: d + rand(0.06, 0.09), pan, send: 0.03 });
+      this.softHit({ type: 'bandpass', freq: rand(1000, 1400), q: 0.5, attack: 0.03, decay: 0.07, gain: 0.004 * g, delay: d + 0.01, pan, send: 0.03 });
     } else if (type === 'splash') {
-      this.noiseHit({ freq: rand(1100, 1500), q: 0.7, attack: 0.006, decay: 0.2, gain: 0.13 * k, send: 0.4 });
-      this.noiseHit({ type: 'highpass', freq: 3500, q: 0.5, attack: 0.01, decay: 0.25, gain: 0.04 * k, delay: 0.03, send: 0.4 });
+      // Ankle-deep water: a soft slosh as the foot pushes through, then a faint fizz. Slow fades,
+      // low reverb: the old version here (a 6 ms burst at 1.3 kHz) was the loudest knock.
+      const pan = rand(-0.1, 0.1);
+      const g = k * rand(0.75, 1.0);
+      const d = rand(0, 0.03);
+      this.softHit({ freq: rand(260, 340), attack: 0.03, decay: 0.14, gain: 0.03 * g, delay: d, pan, send: 0.05 });
+      this.softHit({ type: 'bandpass', freq: rand(650, 950), q: 0.4, attack: rand(0.035, 0.05), decay: rand(0.15, 0.2), gain: 0.035 * g, delay: d, pan, send: 0.08 });
+      this.softHit({ type: 'highpass', freq: rand(2400, 3000), q: 0.4, attack: 0.06, decay: 0.18, gain: 0.005 * g, delay: d + 0.04, pan, send: 0.08 });
     } else {
-      this.noiseHit({ buffer: this.brown, type: 'lowpass', freq: 1000, attack: 0.05, decay: 0.45, gain: 0.35 * k, send: 0.35 });
-      this.noiseHit({ freq: rand(450, 650), q: 1.0, attack: 0.07, decay: 0.45, gain: 0.08 * k, send: 0.3, sweepTo: 300 });
+      // Deeper wading: a slow, heavy slosh of water around the legs.
+      const g = k * rand(0.8, 1.0);
+      this.softHit({ buffer: this.brown, freq: 700, attack: 0.09, decay: 0.35, gain: 0.12 * g, pan: rand(-0.1, 0.1), send: 0.12 });
+      this.softHit({ type: 'bandpass', freq: rand(420, 560), q: 0.5, attack: 0.1, decay: 0.3, gain: 0.02 * g, delay: 0.03, send: 0.1 });
     }
   }
 
@@ -377,8 +411,9 @@ export class AudioEngine {
   land(impact, depth) {
     if (depth > 0.02) this.splash(Math.min(1, impact / 4) + depth * 0.3);
     else {
+      // Both feet land together: a soft low body thud under the usual step.
       this.step('tile', 1.3);
-      this.tone({ freq: 70, to: 45, glide: 0.08, attack: 0.003, decay: 0.12, gain: 0.08, send: 0.3 });
+      this.softHit({ freq: 240, attack: 0.02, decay: 0.16, gain: 0.1, send: 0.06 });
     }
   }
 

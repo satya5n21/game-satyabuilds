@@ -306,11 +306,13 @@ export class Player {
       return this.swimEye;
     }
 
-    // Footsteps every ~0.62 m, with head bob in step.
+    // Footsteps (and head bob) at a relaxed cadence: the step grows longer as you go faster, so a
+    // normal walk is ~2.7 steps a second instead of a rapid tapping.
     const horiz = Math.hypot(this.vx, this.vz);
     if (this.grounded && horiz > 0.3) {
       const prev = this.bobPhase;
-      this.bobPhase += ((horiz * dt) / 0.62) * Math.PI;
+      const stride = 0.55 + 0.17 * horiz;
+      this.bobPhase += ((horiz * dt) / stride) * Math.PI;
       if (Math.floor(prev / Math.PI) !== Math.floor(this.bobPhase / Math.PI)) {
         const d = clamp(WATER - this.foot, 0, 2);
         this.emit('step', d <= 0.02 ? 'tile' : d < 0.4 ? 'splash' : 'wade', horiz / 2.7, d);
