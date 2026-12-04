@@ -1,0 +1,29 @@
+{
+  "id": "metropolis",
+  "number": 3,
+  "order": 30,
+  "title": "Metropolis",
+  "category": "A small living city you can walk anywhere in",
+  "description": "Wander a walkable city at your own pace: streets with traffic and people, a clock-tower plaza, a park fountain, and a café, corner shop and bookshop you can step inside. Day turns to night; rain if you want it.",
+  "tag": "Open-world walk",
+  "cta": "Explore",
+  "accent": "#ffc27a",
+  "status": "prototype",
+  "date": "2026-12-04",
+  "route": "/metropolis/",
+  "output": "site",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "pointer-lock",
+    "keyboard"
+  ],
+  "capture": {
+    "waitMs": 9000,
+    "hide": [
+      "#start"
+    ]
+  }
+}

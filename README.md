@@ -19,6 +19,7 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | # | Game | Route | Dev |
 | --- | --- | --- | --- |
 | 1 | [Still Water](apps/still-water/): a cozy pool rooms walking sim (Three.js + Vite) | `/still-water/` | `npm run dev:still-water` (port 5180) |
+| 3 | [Metropolis](apps/metropolis/): a walkable living city, one self-contained `index.html` (Three.js from a CDN) | `/metropolis/` | `npm run dev:metropolis` (port 5182) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 

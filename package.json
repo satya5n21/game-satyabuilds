@@ -10,6 +10,7 @@
         "dev:site": "node scripts/dev-hub.mjs",
         "dev:still-water": "npm run dev -w apps/still-water",
         "dev:afterglow": "npm run dev -w apps/afterglow",
+        "dev:metropolis": "node apps/metropolis/serve.mjs",
         "build:still-water": "npm run build -w apps/still-water",
         "build:afterglow": "npm run build -w apps/afterglow",
         "build:site": "node scripts/build-hub.mjs",

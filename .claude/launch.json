@@ -30,6 +30,14 @@
         "apps/afterglow"
       ],
       "port": 5181
+    },
+    {
+      "name": "metropolis",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/metropolis/serve.mjs"
+      ],
+      "port": 5182
     }
   ]
 }
