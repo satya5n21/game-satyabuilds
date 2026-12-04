@@ -35,6 +35,7 @@ export class Flight {
     this.inPitch = 0;
     this.inRoll = 0;
     this.upgrades = { handling: 1, efficiency: 1, thermal: 1 };
+    this.lift = 0;           // a helping updraft after a respawn, m/s, fading
     this.frozen = false;
     this._e = new Euler(0, 0, 0, 'YXZ');
   }
@@ -128,6 +129,8 @@ export class Flight {
     if (info && wind.y > 0) wind.y *= this.upgrades.thermal;
     this.velocity.copy(this.forward).multiplyScalar(this.speed).add(wind);
     this.velocity.y -= this.stall * 5 + this.brake * 1.5;
+    this.velocity.y += this.lift;
+    this.lift *= Math.exp(-dt / 2.5);
     this.position.addScaledVector(this.velocity, dt);
     this.vario += (this.velocity.y - this.vario) * (1 - Math.exp(-dt * 1.5));
   }

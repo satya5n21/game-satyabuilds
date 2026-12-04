@@ -218,10 +218,12 @@ function outpost(atmo, M, place, yaw) {
       g.add(brace);
     }
   }
-  // Lamp posts along the rail.
+  // Lamp posts along the rail, set wide so the glider's wings pass between them on the launch run.
   const lamps = [];
+  const posts = [];
   for (let z = railStart - 6; z > -60; z -= 14) {
-    for (const sx of [-2.6, 2.6]) {
+    for (const sx of [-7.6, 7.6]) {
+      posts.push({ c: [hx + sx, z], r: 0.2 });
       const base = Math.max(y(hx + sx, z), railY - 6);
       g.add(mesh(new CylinderGeometry(0.09, 0.12, railY + 3.4 - base, 6), M.metal, hx + sx, (railY + 3.4 + base) / 2, z));
       const bulb = mesh(new SphereGeometry(0.28, 10, 8), M.lamp, hx + sx, railY + 3.5, z, false);
@@ -275,10 +277,21 @@ function outpost(atmo, M, place, yaw) {
   g.add(mesh(new BoxGeometry(1.1, 2.3, 0.1), M.woodDark, cx - 1.8, cy + 1.15, cz - 3.3, false));
 
   const launch = new Vector3(hx, railY + 1.6, railStart - 4).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position);
+  const L = (x, yy, z) => new Vector3(x, yy, z).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position);
   return {
     island, group: g, animators,
     lamps: [...lamps], blink: { halo: redHalo, mesh: red },
-    sites: { outpost: new Vector3(hx, gy + 0.5, hz - 22).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position), launch },
+    sites: {
+      outpost: L(hx, gy + 0.5, hz - 22), launch,
+      // The rail's top surface at the glider's start and at the far end.
+      railStart: L(hx, railY + 0.225, railStart - 4), railEnd: L(hx, railY + 0.225, railEnd),
+      wake: island.toWorld(-8, 2), radio: island.toWorld(cx - 1.8, cz - 5), bench: island.toWorld(18.5, 12),
+    },
+    // What a pilot on foot cannot walk through (island-local).
+    solids: [
+      { c: [hx, hz], hw: 9.8, hd: 13.3 }, { c: [cx, cz], hw: 4.1, hd: 3.4 }, { c: [mx, mz], r: 1.9 }, { c: [wx, wz], r: 0.3 },
+      { c: [hx, (railStart + railEnd) / 2], hw: 1.2, hd: railLen / 2 }, ...posts,
+    ],
     forest: {
       pines: 46, bushes: 28,
       keepOut: [{ x: hx, z: hz - 12, r: 20 }, { x: mx, z: mz, r: 4 }, { x: cx, z: cz, r: 7 }, { x: wx, z: wz, r: 3 },
@@ -306,6 +319,7 @@ function arch(atmo, M, place, yaw) {
   }
   return {
     island, group: g, animators: [], extra,
+    solids: [{ c: [-42, 0], r: 7 }, { c: [42, 0], r: 7 }],
     sites: { fragment1: new Vector3(0, y(0, 0) + 40, 0).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position) },
     forest: { pines: 24, bushes: 14, keepOut: [{ x: -42, z: 0, r: 12 }, { x: 42, z: 0, r: 12 }] },
   };
@@ -350,8 +364,14 @@ function observatory(atmo, M, place, yaw) {
   g.add(ant);
   return {
     island, group: g, animators: [],
-    sites: { observatory: new Vector3(0, gy + 0.4, -24).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position) },
-    forest: { pines: 18, bushes: 18, keepOut: [{ x: 0, z: 0, r: 19 }, { x: -17, z: 12, r: 6 }, { x: 0, z: -26, r: 9 }] },
+    sites: {
+      observatory: new Vector3(0, gy + 0.4, -24).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position),
+      frag2: island.toWorld(-8, 17), obsLog: island.toWorld(-12.2, 9.5), obsCrate: island.toWorld(16, 6),
+    },
+    solids: [{ c: [0, 0], r: 14.6 }, { c: [-17, 12], hw: 3.6, hd: 2.6 }],
+    // The landing pad in front of the dome; you roll in toward it from the island's edge.
+    pad: { x: 0, z: -24, dir: [0, 1] },
+    forest: { pines: 18, bushes: 18, keepOut: [{ x: 0, z: 0, r: 19 }, { x: -17, z: 12, r: 6 }, { x: 0, z: -26, r: 9 }, { x: 0, z: -36, r: 10 }] },
   };
 }
 
@@ -364,7 +384,9 @@ function gardens(atmo, M, place, yaw, toward) {
   const extra = [];
   // Three stone arches in a line, each hung with chimes.
   const chimes = [];
+  const solids = [];
   [[-24, 8, 0.3], [0, -6, -0.1], [24, 6, 0.25]].forEach(([x, z, r], i) => {
+    for (const s of [-1, 1]) solids.push({ c: [x + s * 9 * Math.cos(r), z - s * 9 * Math.sin(r)], r: 1.7 });
     const a = mesh(archGeometry(18, 19, 1.7, 60 + i, 'pale'), M.rock, x, y(x, z) - 0.5, z);
     a.rotation.y = r;
     g.add(a);
@@ -385,7 +407,10 @@ function gardens(atmo, M, place, yaw, toward) {
     }
   });
   // Spiral rocks.
-  [[-36, -26, 30], [34, -30, 24], [-8, 34, 36], [40, 28, 20]].forEach(([x, z, h], i) => spiralRock(g, M, x, z, y(x, z) - 0.5, h, 70 + i));
+  [[-36, -26, 30], [34, -30, 24], [-8, 34, 36], [40, 28, 20]].forEach(([x, z, h], i) => {
+    spiralRock(g, M, x, z, y(x, z) - 0.5, h, 70 + i);
+    solids.push({ c: [x, z], r: 2.6 });
+  });
 
   // Stepping stones curving off toward the next stream, and two satellite islands.
   const dir = toward.clone().sub(place).setY(0).normalize();
@@ -398,9 +423,13 @@ function gardens(atmo, M, place, yaw, toward) {
   extra.push({ radius: 26, seed: 47, kind: 'plateau', palette: 'pale', position: place.clone().addScaledVector(side, 150).add(new Vector3(0, -40, -30)), forest: { pines: 16, bushes: 8 } });
   extra.push({ radius: 17, seed: 48, kind: 'pillar', palette: 'pale', position: place.clone().addScaledVector(side, -140).add(new Vector3(0, 30, 40)), forest: { pines: 7, bushes: 5 } });
   return {
-    island, group: g, animators, extra,
-    sites: { gardens: new Vector3(0, y(0, 20) + 0.4, 20).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position) },
-    forest: { pines: 26, bushes: 30, keepOut: [{ x: -24, z: 8, r: 11 }, { x: 0, z: -6, r: 11 }, { x: 24, z: 6, r: 11 }, { x: -36, z: -26, r: 5 }, { x: 34, z: -30, r: 5 }, { x: -8, z: 34, r: 5 }, { x: 40, z: 28, r: 5 }] },
+    island, group: g, animators, extra, solids,
+    sites: {
+      gardens: new Vector3(0, y(0, 20) + 0.4, 20).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position),
+      wingsCrate: island.toWorld(22, 30), chimeBox: island.toWorld(-12, 16),
+    },
+    pad: { x: 6, z: 22, dir: [0, -1] },
+    forest: { pines: 26, bushes: 30, keepOut: [{ x: 6, z: 32, r: 10 }, { x: -24, z: 8, r: 11 }, { x: 0, z: -6, r: 11 }, { x: 24, z: 6, r: 11 }, { x: -36, z: -26, r: 5 }, { x: 34, z: -30, r: 5 }, { x: -8, z: 34, r: 5 }, { x: 40, z: 28, r: 5 }] },
   };
 }
 
@@ -447,7 +476,7 @@ function lightningStation(M, island) {
   g.add(mesh(new SphereGeometry(0.7, 12, 10), M.copper, 0, gy + 44.5, 0));
   g.add(mesh(new BoxGeometry(7, 3.4, 6), M.concrete, 8, y(8, 6) + 1.5, 6));
   g.add(mesh(new BoxGeometry(1.2, 2.2, 0.1), M.dark, 8, y(8, 6) + 1.1, 2.96, false));
-  return { group: g, top: new Vector3(0, gy + 44, 0).applyAxisAngle(new Vector3(0, 1, 0), island.rotation).add(island.position) };
+  return { group: g, solids: [{ c: [0, 0], r: 3.6 }, { c: [8, 6], hw: 3.6, hd: 3.1 }], top: new Vector3(0, gy + 44, 0).applyAxisAngle(new Vector3(0, 1, 0), island.rotation).add(island.position) };
 }
 
 function shelter(atmo, M, place, yaw) {
@@ -469,7 +498,10 @@ function shelter(atmo, M, place, yaw) {
   g.add(halo);
   return {
     island, group: g, animators: [], lamps: [halo], slab,
-    sites: { shelter: new Vector3(0, gy + 0.4, 14).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position) },
+    sites: { shelter: new Vector3(0, gy + 0.4, 14).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position), shelterTin: island.toWorld(6, 18.4) },
+    solids: [{ c: [0, 34], r: 9.2 }, { c: [-18, 26], r: 4.2 }, { c: [6, 20], hw: 1.2, hd: 0.9 }, { c: [-4, 16], r: 0.25 }],
+    // Come in low from the open side, under the overhang.
+    pad: { x: 0, z: 10, dir: [0, 1] },
     forest: { pines: 10, bushes: 12, keepOut: [{ x: 0, z: 18, r: 26 }] },
   };
 }
@@ -507,9 +539,11 @@ function beacon(atmo, M, place, yaw) {
   glowFar.position.copy(core.position);
   g.add(glowFar);
   // Mirror array in a ring, each panel tipped toward the lantern.
+  const solids = [{ c: [0, 0], r: 7.3 }];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + 0.3;
     const x = Math.cos(a) * 22, z = Math.sin(a) * 22, yy = y(x, z);
+    solids.push({ c: [x, z], r: 0.35 });
     g.add(mesh(new CylinderGeometry(0.12, 0.16, 3, 6), M.metal, x, yy + 1.5, z));
     const panel = mesh(new BoxGeometry(4.2, 3, 0.18), M.mirror, x, yy + 3.6, z);
     panel.rotation.order = 'YXZ';
@@ -522,6 +556,7 @@ function beacon(atmo, M, place, yaw) {
   for (let i = 0; i < 3; i++) {
     const x = (i - 1) * 3.2, z = -11;
     const yy = y(x, z);
+    solids.push({ c: [x, z], r: 0.95 });
     g.add(mesh(new CylinderGeometry(0.75, 0.9, 1.2, 16), M.stone, x, yy + 0.6, z));
     const ring = mesh(new TorusGeometry(0.42, 0.07, 6, 20).rotateX(Math.PI / 2), M.socket, x, yy + 1.22, z, false);
     g.add(ring);
@@ -537,10 +572,16 @@ function beacon(atmo, M, place, yaw) {
     glowFar.material.opacity = 0.22 * k * (0.8 + pulse * 0.2);
   }];
   return {
-    island, group: g, animators, sockets,
+    island, group: g, animators, sockets, solids,
     setLit(v) { lit = v; },
-    sites: { beacon: new Vector3(0, gy + 0.4, -16).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position), light: core.getWorldPosition(new Vector3()) },
-    forest: { pines: 22, bushes: 24, keepOut: [{ x: 0, z: 0, r: 26 }, { x: 0, z: -12, r: 8 }] },
+    sites: {
+      beacon: new Vector3(0, gy + 0.4, -16).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position),
+      light: new Vector3(0, gy + 47.4, 0).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(island.position),
+      sockets: island.toWorld(0, -13.6), keeper: island.toWorld(-5.5, -9),
+    },
+    // Off to one side of the door, clear of the mirrors.
+    pad: { x: 6, z: -17, dir: [0, 1] },
+    forest: { pines: 22, bushes: 24, keepOut: [{ x: 0, z: 0, r: 26 }, { x: 0, z: -12, r: 8 }, { x: 6, z: -27, r: 11 }] },
   };
 }
 

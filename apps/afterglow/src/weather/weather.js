@@ -63,6 +63,15 @@ export class Weather {
     this._curtainColor = new Color();
     this._wind = new Vector3();
     this.hold = false;
+    this.omen = 0;
+    this.omenTime = -1;
+  }
+
+  /** Foreshadowing, long before the archipelago: the sky darkens for a few seconds, a few drops fall
+   * and lightning flickers far off toward the storm. */
+  foreshadow() {
+    this.omenTime = 0;
+    this.lightning.ambientTimer = 3.5;
   }
 
   /** Jumps the sky and the storm straight to what they would be at pos (spawns and teleports). */
@@ -105,7 +114,13 @@ export class Weather {
     }
 
     const d = Math.hypot(pos.x - this.centre.x, pos.z - this.centre.z);
-    const target = smoothstep(STORM_RADIUS * 1.32, STORM_RADIUS * 0.62, d);
+    if (this.omenTime >= 0) {
+      this.omenTime += dt;
+      const t = this.omenTime;
+      this.omen = 0.34 * smoothstep(0, 3, t) * (1 - smoothstep(10, 16, t));
+      if (t > 16) { this.omenTime = -1; this.omen = 0; }
+    }
+    const target = Math.max(this.omen, smoothstep(STORM_RADIUS * 1.32, STORM_RADIUS * 0.62, d));
     if (!manual.storm) {
       this.weight += (target - this.weight) * (1 - Math.exp(-dt / 3.5));
       atmo.storm = this.weight;

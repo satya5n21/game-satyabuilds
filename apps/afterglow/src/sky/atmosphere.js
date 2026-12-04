@@ -137,7 +137,7 @@ vec3 cloudLight(vec3 n, vec3 v, float ao, float thin) {
   vec3 col = mix(uCloudShade, uCloudLit, smoothstep(0.08, 0.92, wrap));
   col *= ao;
   float mu = max(dot(-v, uSunDir), 0.0);
-  float rim = pow(1.0 - abs(dot(n, v)), 2.0);
+  float rim = pow(max(1.0 - abs(dot(n, v)), 0.0), 2.0);
   col += uGlow * uGlowStrength * pow(mu, 7.0) * (0.25 + 0.9 * thin) * (0.35 + rim);
   col += uHemiSky * 0.05 * (n.y * 0.5 + 0.5);
   col += vec3(0.78, 0.8, 1.0) * uFlash * 0.9;

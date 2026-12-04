@@ -1,6 +1,7 @@
 // Puts the world together: the landmarks, the islands along the route, the storm isles, the Thousand Isles,
 // the pines on all of them, and the little things that move or light up (windsock, chimes, lamps, the
-// radio mast light, the beacon's pulse).
+// radio mast light, the beacon's pulse). Also answers the questions the pilot on foot and the landing
+// glider ask: where is the ground, what is solid, where are the landing pads.
 import { Vector3 } from 'three';
 import { smoothstep } from '../core/rng.js';
 import { Forest, makeIsland } from './islands.js';
@@ -19,6 +20,11 @@ export class World {
     this.animators = [];
     this.lamps = [];
     this.sites = {};
+    this.solids = [];      // world space: { x, z, y, r } circles and { x, z, y, hw, hd, ux, uz } boxes
+    this.pads = [];
+    this.routeIsles = [];
+    this.finale = 0;
+    this.finaleIsles = 0;
     const stream = (id) => air.streams.find((s) => s.id === id);
 
     const addIsland = (island, plant) => {
@@ -33,6 +39,7 @@ export class World {
       this.animators.push(...lm.animators);
       if (lm.lamps) this.lamps.push(...lm.lamps);
       Object.assign(this.sites, lm.sites);
+      if (lm.solids) this.addSolids(lm.island, lm.solids);
       for (const e of lm.extra ?? []) addIsland(makeIsland(atmo, e, e.position), e.forest ?? (e.radius > 10 ? { pines: Math.round(e.radius / 4), bushes: 3 } : null));
       return lm;
     };
@@ -61,13 +68,22 @@ export class World {
       if (e === storm.stationIsle) {
         const st = LANDMARKS.lightningStation(M, isl);
         this.objects.push(st.group);
-        this.sites.fragment3 = st.top.clone().add(new Vector3(0, -30, 0));
+        this.addSolids(isl, st.solids);
+        // The third fragment hangs in the air beside the mast, to be taken on a low pass.
+        this.sites.fragment3 = isl.toWorld(-14, -8).add(new Vector3(0, 22, 0));
         this.sites.station = st.top;
+        this.stationIsle = isl;
       }
     }
 
     // Islands along the route.
-    for (const spec of routeIslands()) addIsland(makeIsland(atmo, spec, spec.position), spec.forest);
+    for (const spec of routeIslands()) this.routeIsles.push(addIsland(makeIsland(atmo, spec, spec.position), spec.forest));
+    this.wreckIsle = this.pickHidden(PLACES.observatory, PLACES.gardens);
+
+    this.addPad('observatory', 'the observatory', this.observatory);
+    this.addPad('gardens', 'the wind gardens', this.gardens);
+    this.addPad('shelter', 'the shelter', this.shelter);
+    this.addPad('beacon', 'the Last Beacon', this.beacon);
 
     // The Thousand Isles, kept clear of the beacon island and the beacon stream.
     const avoid = [{ x: PLACES.beacon.x, z: PLACES.beacon.z, r: 120 }];
@@ -77,6 +93,13 @@ export class World {
     this.objects.push(...this.field.group);
 
     this.objects.push(...forest.build());
+    // Tree trunks, bucketed for the pilot on foot.
+    this.trees = new Map();
+    for (const t of forest.pines) {
+      const k = `${Math.floor(t.p.x / 16)},${Math.floor(t.p.z / 16)}`;
+      if (!this.trees.has(k)) this.trees.set(k, []);
+      this.trees.get(k).push({ x: t.p.x, z: t.p.z, y: t.p.y, h: 6, r: 0.45 + t.h * 0.02, tree: t.h, spread: t.w });
+    }
     this.colliders = [
       ...this.islands.map((i) => ({ x: i.position.x, z: i.position.z, y: i.position.y + i.peak, r: i.radius, depth: i.depth, island: i })),
       ...this.field.colliders,
@@ -85,6 +108,80 @@ export class World {
   }
 
   setScale(px) { this.field.setScale(px); }
+
+  /** Island-local solids to world space. */
+  addSolids(island, list) {
+    const cos = Math.cos(island.rotation), sin = Math.sin(island.rotation);
+    const y = island.position.y + island.peak;
+    for (const s of list) {
+      const [lx, lz] = s.c;
+      const x = island.position.x + lx * cos + lz * sin, z = island.position.z - lx * sin + lz * cos;
+      if (s.r != null) this.solids.push({ x, z, y, r: s.r });
+      else {
+        const rot = island.rotation + (s.rot ?? 0);
+        this.solids.push({ x, z, y, hw: s.hw, hd: s.hd, ux: Math.cos(rot), uz: -Math.sin(rot) });
+      }
+    }
+  }
+
+  /** A landing pad: where to touch down, where the roll ends, which way you roll. */
+  addPad(name, label, lm) {
+    const { island } = lm;
+    const p = lm.pad;
+    const cos = Math.cos(island.rotation), sin = Math.sin(island.rotation);
+    const dir = new Vector3(p.dir[0] * cos + p.dir[1] * sin, 0, -p.dir[0] * sin + p.dir[1] * cos).normalize();
+    this.pads.push({
+      name, label, island, dir,
+      stop: island.toWorld(p.x, p.z),
+      touch: island.toWorld(p.x - p.dir[0] * 12, p.z - p.dir[1] * 12),
+    });
+  }
+
+  /** A route island off to the side between two places, for a hidden find. */
+  pickHidden(a, b) {
+    const mid = a.clone().lerp(b, 0.5);
+    const abx = b.x - a.x, abz = b.z - a.z, len = Math.hypot(abx, abz);
+    let best = null, bestD = Infinity;
+    for (const i of this.routeIsles) {
+      if (i.radius < 16 || i.kind === 'rock') continue;
+      const off = Math.abs(((i.position.x - a.x) * abz - (i.position.z - a.z) * abx) / len);
+      if (off < 200 || off > 900) continue;
+      const d = Math.hypot(i.position.x - mid.x, i.position.z - mid.z);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  /** The highest island top at (x, z) that is no higher than maxY, with its island; null over open air. */
+  groundAt(x, z, maxY = Infinity) {
+    let best = null, island = null;
+    for (const i of this.islands) {
+      if (Math.abs(i.position.x - x) > i.radius * 1.3 || Math.abs(i.position.z - z) > i.radius * 1.3) continue;
+      const y = i.surface(x, z);
+      if (y != null && y <= maxY && (best == null || y > best)) { best = y; island = i; }
+    }
+    return best == null ? null : { y: best, island };
+  }
+
+  /** Tree trunks near (x, z). */
+  treesNear(x, z, out = []) {
+    out.length = 0;
+    const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const list = this.trees.get(`${cx + i},${cz + j}`);
+        if (list) out.push(...list);
+      }
+    }
+    return out;
+  }
+
+  /** The finale: the beacon burns (k) and the isles light up (isles), each 0..1. */
+  setFinale(k, isles = k, ring = null) {
+    this.finale = k;
+    this.finaleIsles = isles;
+    this.finaleRing = ring;
+  }
 
   /** Height of the highest island top at (x, z), or null over open air. */
   surfaceAt(x, z) {
@@ -146,13 +243,14 @@ export class World {
   update(dt, time) {
     for (const a of this.animators) a(dt, time);
     // Lamps come on after sunset and in the storm.
-    const level = Math.min(1, smoothstep(0.3, 0.62, this.atmo.t) + this.atmo.storm * 0.6);
+    const level = Math.max(this.finale, Math.min(1, smoothstep(0.3, 0.62, this.atmo.t) + this.atmo.storm * 0.6));
     for (const l of this.lamps) l.material.opacity = level * 0.85;
     this.M.lamp.color.copy(this.M.lamp.userData.base).multiplyScalar(0.04 + 0.96 * level);
     this.M.window.color.copy(this.M.window.userData.base).multiplyScalar(0.08 + 0.92 * level);
     const on = (time % 2.2) < 0.9;
     this.M.red.color.copy(this.M.red.userData.base).multiplyScalar(on ? 1 : 0.06);
     this.blink.halo.material.opacity = on ? 0.25 + level * 0.6 : 0;
-    this.field.update(time, smoothstep(0.45, 0.8, this.atmo.t));
+    this.field.update(time, Math.max(smoothstep(0.45, 0.8, this.atmo.t), this.finaleRing ? 0 : this.finaleIsles * 1.6), this.finaleRing);
+    this.beacon.setLit(this.finale);
   }
 }

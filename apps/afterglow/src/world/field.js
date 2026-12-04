@@ -1,7 +1,7 @@
 // The Thousand Isles: hundreds of small floating islands below the reveal deck and around the beacon,
 // instanced from a handful of generated shapes. Some carry an old lantern, so at night the field is
 // pricked with warm points of light.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, InstancedMesh, Object3D, Points, ShaderMaterial, Vector3, Color } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, InstancedMesh, Object3D, Points, ShaderMaterial, Vector3, Vector4 } from 'three';
 import { mulberry32, range } from '../core/rng.js';
 import { islandGeometry, islandMaterial } from './islands.js';
 
@@ -17,23 +17,32 @@ const lanternVertex = /* glsl */ `
 attribute float aPhase;
 uniform float uTime;
 uniform float uScale;
+uniform float uLevel;
+uniform vec4 uRing;      // finale ring: centre x, z, radius, width (radius < 0: no ring)
 varying float vA;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   float d = -mv.z;
-  vA = (0.75 + 0.25 * sin(uTime * 1.7 + aPhase * 6.28)) * smoothstep(8.0, 40.0, d);
-  gl_PointSize = clamp(uScale * 3.0 / max(d, 1.0), 2.0, 14.0);
+  // Behind the passing ring a lantern is lit; right at the front it flares.
+  float lit = 0.0, flare = 0.0;
+  if (uRing.z >= 0.0) {
+    float x = length(position.xz - uRing.xy) - uRing.z;
+    lit = 1.0 - smoothstep(-uRing.w, 0.0, x);
+    flare = exp(-x * x / (uRing.w * uRing.w)) * 2.5;
+  }
+  float level = max(uLevel, lit * 1.6) + flare;
+  vA = (0.75 + 0.25 * sin(uTime * 1.7 + aPhase * 6.28)) * smoothstep(8.0, 40.0, d) * level;
+  gl_PointSize = clamp(uScale * 3.0 / max(d, 1.0), 2.0, 14.0) * (1.0 + flare * 0.6 + lit * 0.5);
   gl_Position = projectionMatrix * mv;
 }
 `;
 const lanternFragment = /* glsl */ `
 uniform vec3 uColor;
-uniform float uLevel;
 varying float vA;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float a = smoothstep(0.5, 0.0, d);
-  gl_FragColor = vec4(uColor * (a * a * 1.6 + smoothstep(0.12, 0.0, d) * 3.0) * vA * uLevel, 1.0);
+  gl_FragColor = vec4(uColor * (a * a * 1.6 + smoothstep(0.12, 0.0, d) * 3.0) * vA, 1.0);
 }
 `;
 
@@ -106,7 +115,7 @@ export class ThousandIsles {
     geo.setAttribute('position', new BufferAttribute(pos, 3));
     geo.setAttribute('aPhase', new BufferAttribute(phase, 1));
     this.lanterns = new Points(geo, new ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uScale: { value: 600 }, uColor: { value: new Color(1.0, 0.62, 0.28) }, uLevel: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uScale: { value: 600 }, uColor: { value: new Color(1.0, 0.62, 0.28) }, uLevel: { value: 0 }, uRing: { value: new Vector4(0, 0, -1, 1) } },
       vertexShader: lanternVertex, fragmentShader: lanternFragment,
       transparent: true, depthWrite: false, blending: AdditiveBlending,
     }));
@@ -117,9 +126,12 @@ export class ThousandIsles {
 
   setScale(px) { this.lanterns.material.uniforms.uScale.value = px; }
 
-  /** level: 0 by day, rising after sunset. */
-  update(time, level) {
-    this.lanterns.material.uniforms.uTime.value = time;
-    this.lanterns.material.uniforms.uLevel.value = level;
+  /** level: 0 by day, rising after sunset. ring: the finale's ring of light {x, z, r, w}, or null. */
+  update(time, level, ring = null) {
+    const u = this.lanterns.material.uniforms;
+    u.uTime.value = time;
+    u.uLevel.value = level;
+    if (ring) u.uRing.value.set(ring.x, ring.z, ring.r, ring.w);
+    else u.uRing.value.z = -1;
   }
 }

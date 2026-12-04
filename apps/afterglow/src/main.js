@@ -20,10 +20,16 @@ import { FlightCamera } from './camera.js';
 import { Input } from './input.js';
 import { installWorldTaste } from './world-taste-hook.js';
 import { DebugPanel, FreeCamera } from './debug.js';
+import { fade, Game } from './gameplay/game.js';
+import { Hud } from './ui/hud.js';
+import { Menus } from './ui/menus.js';
+import { Save } from './save.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
-if (params.get('hud') === '0') document.body.classList.add('hud-off');
+// ?hud=0 is recording mode: no HUD and no menus at all.
+const RECORD = params.get('hud') === '0';
+if (RECORD) document.body.classList.add('hud-off', 'record');
 const quality = QUALITY[params.get('q') || 'balanced'] || QUALITY.balanced;
 
 // ---- renderer ----------------------------------------------------------------------------------------
@@ -77,8 +83,7 @@ const glider = new Glider(atmo);
 scene.add(glider.group, glider.trails.mesh);
 const flightCam = new FlightCamera(camera);
 
-const SPAWN = { position: world3d.sites.launch.clone(), yaw: 0 };
-flight.reset(SPAWN.position, SPAWN.yaw);
+flight.reset(world3d.sites.launch.clone(), 0);
 // ?at=<site> starts 160 m short of a place, 40 m above it, flying toward it (for testing).
 const AT = params.get('at');
 const atSite = AT && (world3d.sites[AT] || PLACES[AT]);
@@ -94,6 +99,91 @@ if (params.has('stream') && air.streams[Number(params.get('stream'))]) {
 }
 
 if (atSite || params.has('stream')) weather.snap(flight.position, { t: params.has('t'), storm: params.has('storm') });
+
+// ---- the game ------------------------------------------------------------------------------------------
+
+const settings = Save.settings();
+const hud = new Hud(document.getElementById('hud'));
+const menus = new Menus(document.getElementById('menus'));
+const game = new Game({
+  scene, camera, atmo, world: world3d, weather, air, flight, glider, flightCam, input, hud, menus,
+  glowSprite: LANDMARKS.glowSprite, settings,
+});
+
+function requestLock() {
+  if (input.locked || !canvas.requestPointerLock) return;
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && p.catch) p.catch(() => {});
+  } catch { /* the drag fallback still works */ }
+}
+
+function begin(start) {
+  requestLock();
+  menus.hide();
+  fade(1, 0.6);
+  setTimeout(() => {
+    start();
+    input.enabled = true;
+    fade(0, 1.4);
+  }, 650);
+}
+
+function showTitle() {
+  game.mode = 'title';
+  input.enabled = false;
+  // Recordings and check shots open on the live sky with no menu over it.
+  if (RECORD || params.has('cam')) return;
+  const saved = Save.load();
+  menus.showTitle({
+    canContinue: !!saved,
+    onNew: () => begin(() => game.startNew()),
+    onContinue: () => begin(() => game.restore(Save.load() ?? {})),
+  });
+}
+
+let pausedAt = 0;
+let resumedAt = -1e9;
+function pause() {
+  if (game.paused || game.mode === 'title' || game.mode === 'finale') return;
+  game.paused = true;
+  pausedAt = performance.now();
+  input.enabled = false;
+  input.keys.clear();
+  menus.showPause({
+    onResume: resume,
+    onQuit: () => location.reload(),
+    log: () => ({ found: game.found, upgrades: game.upgrades }),
+    settings,
+    onSettings: (s) => { Save.storeSettings(s); game.applySettings(); },
+  });
+}
+function resume() {
+  if (!game.paused) return;
+  game.paused = false;
+  resumedAt = performance.now();
+  input.enabled = true;
+  menus.hide();
+  // Try to capture the mouse again. Chrome refuses or drops a capture asked for from the Esc key; that
+  // must not count as the player letting go of the mouse (the next click on the view captures it).
+  requestLock();
+}
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' && e.code !== 'KeyP') return;
+  if (performance.now() - pausedAt < 400) return;   // the same Esc already paused via the lock change
+  if (game.paused) resume();
+  else pause();
+});
+// Esc while the mouse is captured releases the capture before the page sees the key: pause on that.
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && !RECORD && performance.now() - resumedAt > 1000) pause();
+});
+
+if (params.has('mission')) game.debugMission(Number(params.get('mission')));
+else if (params.has('walk')) game.debugWalk(params.get('walk'));
+else if (atSite || params.has('stream')) game.debugFly();
+else if (params.has('play')) { game.noSave = true; game.startNew({ keepSave: true }); }
+else showTitle();
 
 // ---- cameras for the world-taste check ---------------------------------------------------------------
 
@@ -152,6 +242,7 @@ function placeForShot(name) {
     const at = d.pose.position.clone().addScaledVector(f, 300).addScaledVector(r, 45);
     weather.showcase(new Vector3(at.x, 880, at.z), new Vector3(at.x + 30, 60, at.z - 20));
   }
+  game.walker.group.visible = false;
   flight.reset(d.pose.position, d.pose.yaw, 30, d.pose.pitch);
   flight.bank = d.pose.bank;
   flight.updateOrientation();
@@ -177,12 +268,13 @@ if (params.has('look')) {
   camera.lookAt(v[3], v[4], v[5]);
 }
 
-if (DEBUG) window.__ag = { renderer, scene, camera, post, atmo, sea, puffs, sky, lights, flight, glider, air, world: world3d, weather };
+if (DEBUG) window.__ag = { renderer, scene, camera, post, atmo, sea, puffs, sky, lights, flight, glider, air, world: world3d, weather, game, hud, input };
 const debug = DEBUG
   ? new DebugPanel(atmo, world, renderer, SHOTS, (name) => window.__worldTaste.setCamera(name), () => {
     world.fixedShot = null;
     flight.frozen = false;
     flightCam.snap();
+    if (game.mode === 'title') game.debugFly();
   })
   : null;
 
@@ -204,53 +296,39 @@ resize();
 let last = performance.now();
 let frames = 0;
 let time = 0;
+const NO_INPUT = { pitch: 0, roll: 0, boost: false, brake: false };
 function frame(now) {
   const rawDt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
-  const dt = rawDt * world.timeScale;
+  const dt = game.paused ? 0 : rawDt * world.timeScale;
   time += dt;
 
-  if (input.hit('KeyC')) flightCam.cycle();
   if (input.hit('KeyH')) document.body.classList.toggle('hud-off');
   if (DEBUG && input.hit('Backquote')) world.mode = world.mode === 'free' ? 'fly' : 'free';
 
-  flight.update(dt, input, air, time);
-  if (!flight.frozen) {
-    const hit = world3d.collide(flight);
-    if (hit > 0) flightCam.shake = Math.max(flightCam.shake, hit);
-  }
-  // Never sink into the cloud sea while testing: lift back to the spawn height.
-  if (flight.position.y < 60) flight.reset(SPAWN.position, flight.yaw);
-  glider.update(dt, {
-    position: flight.position, quaternion: flight.quaternion, roll: flight.inRoll, pitch: flight.inPitch,
-    boost: flight.boost, speed: flight.speed, g: flight.gLoad,
-  });
-
-  if (world.fixedShot === 'motion') {
-    camera.position.copy(flight.position).add(world.track);
-    camera.lookAt(flight.position.x + flight.forward.x * 6, flight.position.y + flight.forward.y * 6, flight.position.z + flight.forward.z * 6);
-  } else if (world.fixedShot) {
-    // The hook placed the camera; leave it there.
-  } else if (world.mode === 'free') {
-    free.update(rawDt);
-  } else {
-    flightCam.update(rawDt, flight, input);
-  }
-
   const fixed = !!world.fixedShot;
-  const wx = weather.update(dt, flight.position, camera, {
+  if (fixed) {
+    // A check camera: the glider holds its pose (or flies on for the motion shot); the camera is placed.
+    flight.update(dt, NO_INPUT, air, time);
+    glider.update(dt, {
+      position: flight.position, quaternion: flight.quaternion, roll: 0, pitch: 0,
+      boost: 0, speed: flight.speed, g: flight.gLoad,
+    });
+    if (world.fixedShot === 'motion') {
+      camera.position.copy(flight.position).add(world.track);
+      camera.lookAt(flight.position.x + flight.forward.x * 6, flight.position.y + flight.forward.y * 6, flight.position.z + flight.forward.z * 6);
+    }
+  } else {
+    const freeCam = world.mode === 'free';
+    if (freeCam) free.update(rawDt);
+    game.update(dt, game.paused ? 0 : rawDt, time, freeCam);
+  }
+
+  const wx = weather.update(dt, fixed ? flight.position : game.player, camera, {
     t: fixed || world.manualT || params.has('t'),
     storm: fixed || world.manualStorm || params.has('storm'),
   }, flight.wind);
-  if (wx.jolt > 0 && !flight.frozen) {
-    // Caught by a strike: a hard jolt and some charge gone, never a crash.
-    flightCam.shake = 1.2;
-    flight.bank += (Math.random() - 0.5) * 0.7 * wx.jolt;
-    flight.pitch -= 0.12 * wx.jolt;
-    flight.charge = Math.max(0, flight.charge - 0.15 * wx.jolt);
-  }
-  // Turbulence shakes the camera in proportion to the storm.
-  if (!fixed) flightCam.shake = Math.max(flightCam.shake, atmo.storm * 0.2 * (1 - weather.shelter));
+  if (!fixed) game.afterWeather(wx);
   atmo.inCloud = Math.max(puffs.inside(camera.position), deck.inside(camera.position));
   atmo.update(dt);
   renderer.toneMappingExposure = atmo.p.exposure;
@@ -260,7 +338,8 @@ function frame(now) {
   // Streams glow brighter in the storm: they are the safe paths through it.
   airfx.update(time, 0.6 + atmo.t * 1.2 + atmo.storm * 0.5, (0.6 + atmo.t * 1.2) * (1 - atmo.storm * 0.8));
   world3d.update(dt, time);
-  lights.update(flight.position);
+  lights.update(fixed ? flight.position : game.player);
+  game.updateHud(rawDt);
   post.render(dt);
   if (debug) debug.update(rawDt, camera, flight);
   input.endFrame();

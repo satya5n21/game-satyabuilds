@@ -18,6 +18,7 @@ export class AirField {
     });
     this.storm = null;           // { x, z, radius, strength }
     this.turbulence = 0;
+    this.gustScale = 1;          // the stabilisers upgrade calms the gusts
     this._v = new Vector3();
     this.info = { thermal: 0, stream: 0, streamDir: new Vector3(), streamIndex: -1, streamT: 0, downdraft: 0, storm: 0 };
   }
@@ -90,7 +91,7 @@ export class AirField {
     if (this.storm && this.storm.strength > 0) {
       const s = this.storm;
       const d = Math.hypot(pos.x - s.x, pos.z - s.z) / s.radius;
-      const k = smoothstep(1.25, 0.6, d) * s.strength;
+      const k = smoothstep(1.25, 0.6, d) * s.strength * this.gustScale;
       info.storm = k;
       // Turbulence: a few incommensurate sines, cheap and smooth enough to feel like gusts.
       if (k > 0) {

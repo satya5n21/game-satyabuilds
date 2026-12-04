@@ -231,6 +231,8 @@ export class Glider {
     const shoulders = add(new CapsuleGeometry(0.16, 0.22, 4, 8), dark, false);
     shoulders.rotation.z = Math.PI / 2;
     shoulders.position.set(0, 0.16, -1.36);
+    head.userData.pilot = shoulders.userData.pilot = true;
+    this.pilot = [head, shoulders];
 
     // Wings and ailerons.
     this.ailerons = [];
@@ -333,6 +335,9 @@ export class Glider {
     this.time = 0;
     this.fragments = 0;
   }
+
+  /** The pilot sits in the cockpit only while flying; on foot they are out on the island. */
+  setPilot(visible) { for (const m of this.pilot) m.visible = visible; }
 
   /** state: { position, quaternion, roll, pitch (inputs, smoothed), boost (0..1), speed, g } */
   update(dt, state) {
