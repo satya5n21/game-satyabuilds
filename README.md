@@ -43,3 +43,7 @@ npm run deploy
 The homepage is at `/` and each game at its manifest's `route`. For Cloudflare Workers Builds, set the
 project root to the repository root, the **Build command** to `npm run build`, and the **Deploy
 command** to `npx wrangler deploy`. `deployment/public` is generated and not committed.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
