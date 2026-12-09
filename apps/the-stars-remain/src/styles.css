@@ -58,6 +58,14 @@ body,
     animation: fadeIn 0.8s ease forwards;
 }
 
+/* Title screen: a deeper veil behind the text block so scene details never cut through the lettering */
+.title-screen {
+    background: radial-gradient(ellipse 60% 42% at center,
+            rgba(3, 6, 14, 0.78) 0%,
+            rgba(4, 8, 18, 0.6) 55%,
+            rgba(2, 4, 10, 0.84) 100%);
+}
+
 /* Quote overlay keeps upper sky & monolith top engravings clear and visible */
 .quote-overlay {
     justify-content: flex-end;
@@ -178,6 +186,11 @@ body,
     text-align: center;
 }
 
+/* On touch layouts lift prompts above the virtual joystick (1.75rem offset + 7.2rem pad) */
+.hud-bottom-prompts.touch-layout {
+    bottom: calc(1.75rem + 7.2rem + 1.25rem);
+}
+
 .touch-monolith-btn {
     appearance: none;
     background: rgba(9, 17, 35, 0.84);
@@ -280,6 +293,12 @@ body,
     gap: 0.45rem;
     font-size: 0.86rem;
     color: var(--text-muted);
+}
+
+/* Match sliders to the starlight palette instead of the browser's default blue */
+.settings-panel input[type='range'] {
+    width: 100%;
+    accent-color: #a9c9ff;
 }
 
 .settings-inline {

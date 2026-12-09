@@ -60,9 +60,10 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
     const colors = new Float32Array(vertexCount * 3);
 
     // Deep charcoal-navy troughs with restrained blue-slate ridge highlights so dune contours are legible
-    const troughColor = new THREE.Color(0x050810);
-    const slopeColor = new THREE.Color(0x0a101d);
-    const crestColor = new THREE.Color(0x162038);
+    // Lifted enough that the sand reads as ground (not a black void) while staying nocturnal
+    const troughColor = new THREE.Color(0x0b1222);
+    const slopeColor = new THREE.Color(0x172238);
+    const crestColor = new THREE.Color(0x2c3d62);
     const tempColor = new THREE.Color();
 
     for (let i = 0; i < vertexCount; i++) {
@@ -120,7 +121,7 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
     rockGeo.computeVertexNormals();
 
     const rockMat = new THREE.MeshStandardMaterial({
-        color: 0x070a12,
+        color: 0x0c1220,
         roughness: 0.97,
         metalness: 0.02,
         flatShading: false
@@ -141,6 +142,18 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
     }
 
     const placements: RockPlacement[] = [];
+
+    const pathAx = WORLD_CONFIG.SPAWN_POS.x;
+    const pathAz = WORLD_CONFIG.SPAWN_POS.z;
+    const pathBx = WORLD_CONFIG.MONOLITH_POS.x;
+    const pathBz = WORLD_CONFIG.MONOLITH_POS.z;
+    const pathLen = Math.hypot(pathBx - pathAx, pathBz - pathAz);
+    const distanceToPath = (x: number, z: number): number => {
+        const ux = (pathBx - pathAx) / pathLen;
+        const uz = (pathBz - pathAz) / pathLen;
+        const t = Math.max(0, Math.min(pathLen, (x - pathAx) * ux + (z - pathAz) * uz));
+        return Math.hypot(x - (pathAx + ux * t), z - (pathAz + uz * t));
+    };
 
     const curatedRocks: Array<{ x: number; z: number; sx: number; sy: number; sz: number; ry: number }> = [
         { x: 16, z: -22, sx: 2.9, sy: 1.7, sz: 2.6, ry: 0.4 },
@@ -206,7 +219,8 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
             rz - WORLD_CONFIG.MONOLITH_POS.z
         );
 
-        if (distFromSpawn < 24 || distFromMonolith < 20) {
+        // Keep the straight line from spawn to monolith clear so walking ahead never snags
+        if (distFromSpawn < 24 || distFromMonolith < 20 || distanceToPath(rx, rz) < 6) {
             continue;
         }
 
@@ -240,6 +254,44 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
             radius: horizontalRadius,
             label: 'rock'
         });
+    }
+
+    // 2b. WAYMARKER CAIRNS: small stacked stones along the way, each holding a faint
+    // pale glint, so the walk has landmarks to pass and a gentle line toward the monolith
+    const cairnGroup = new THREE.Group();
+    cairnGroup.name = 'Waymarkers';
+    rootGroup.add(cairnGroup);
+    const cairnStoneGeo = new THREE.IcosahedronGeometry(1, 1);
+    const glintGeo = new THREE.SphereGeometry(0.035, 8, 6);
+    const glintMat = new THREE.MeshBasicMaterial({ color: 0x7f9fd0 });
+    const pathUx = (pathBx - pathAx) / pathLen;
+    const pathUz = (pathBz - pathAz) / pathLen;
+    const cairnRand = createSeededRandom(77031);
+    for (let d = 13, i = 0; d < pathLen - 26; d += 14, i++) {
+        const side = i % 2 === 0 ? 1 : -1;
+        const offset = side * (2.6 + cairnRand() * 1.2);
+        const cx = pathAx + pathUx * d - pathUz * offset;
+        const cz = pathAz + pathUz * d + pathUx * offset;
+        const groundY = getTerrainHeight(cx, cz);
+        const cairn = new THREE.Group();
+        cairn.position.set(cx, groundY, cz);
+        cairn.rotation.y = cairnRand() * Math.PI * 2;
+        const sizes = [0.42, 0.32, 0.22];
+        let y = 0;
+        sizes.forEach((s, k) => {
+            const stone = new THREE.Mesh(cairnStoneGeo, rockMat);
+            stone.scale.set(s * 1.25, s * 0.7, s * 1.1);
+            y += s * 0.62;
+            stone.position.set((cairnRand() - 0.5) * 0.08, y, (cairnRand() - 0.5) * 0.08);
+            stone.rotation.y = k * 1.3;
+            cairn.add(stone);
+            y += s * 0.45;
+        });
+        const glint = new THREE.Mesh(glintGeo, glintMat);
+        glint.position.y = y + 0.05;
+        cairn.add(glint);
+        cairnGroup.add(cairn);
+        colliders.push({ kind: 'circle', x: cx, z: cz, radius: 0.6, label: 'cairn' });
     }
 
     // 3. FADING FOOTPRINTS RING BUFFER
@@ -480,6 +532,9 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
             terrainMat.dispose();
             rockGeo.dispose();
             rockMat.dispose();
+            cairnStoneGeo.dispose();
+            glintGeo.dispose();
+            glintMat.dispose();
             footprintGeo.dispose();
             for (const fp of footprints) {
                 fp.mat.dispose();

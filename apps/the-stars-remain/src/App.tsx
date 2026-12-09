@@ -37,6 +37,7 @@ export function App() {
     const [isTouchDevice, setIsTouchDevice] = useState<boolean>(false);
     const [hasSeenAscension, setHasSeenAscension] = useState<boolean>(() => readSeenAscension());
     const [showSkipHint, setShowSkipHint] = useState<boolean>(false);
+    const [showLookHint, setShowLookHint] = useState<boolean>(false);
 
     const [settings, setSettings] = useState<GameSettings>({
         muted: false,
@@ -142,6 +143,21 @@ export function App() {
         }, 6500);
         return () => window.clearTimeout(timer);
     }, [phase, showControlHint]);
+
+    // Only suggest clicking to look once pointer lock has had a moment to engage,
+    // so a normal start never flashes the hint
+    const wantsLookHint =
+        !isTouchDevice &&
+        !isPointerLocked &&
+        (phase === 'exploring' || phase === 'approaching' || phase === 'nearMonolith');
+    useEffect(() => {
+        if (!wantsLookHint) {
+            setShowLookHint(false);
+            return;
+        }
+        const timer = window.setTimeout(() => setShowLookHint(true), 900);
+        return () => window.clearTimeout(timer);
+    }, [wantsLookHint]);
 
     const stopUIEventPropagation = (e: React.SyntheticEvent) => {
         e.stopPropagation();
@@ -290,7 +306,7 @@ export function App() {
 
             {!webglError && phase === 'start' && (
                 <div
-                    className="overlay-screen"
+                    className="overlay-screen title-screen"
                     data-ui-control="true"
                     onMouseDown={stopUIEventPropagation}
                     onClick={stopUIEventPropagation}
@@ -365,7 +381,7 @@ export function App() {
                     )}
 
                     <div
-                        className="hud-bottom-prompts"
+                        className={`hud-bottom-prompts${isTouchDevice ? ' touch-layout' : ''}`}
                         style={{ pointerEvents: 'none' }}
                     >
                         {phase === 'nearMonolith' && (
@@ -385,8 +401,8 @@ export function App() {
                             <div className="subtle-hint">Something ancient waits ahead.</div>
                         )}
 
-                        {isPlaying && !isTouchDevice && !isPointerLocked && (
-                            <div className="subtle-hint">Click to resume look</div>
+                        {showLookHint && (
+                            <div className="subtle-hint">Click to look around</div>
                         )}
 
                         {phase === 'exploring' && showControlHint && (isTouchDevice || isPointerLocked) && (
@@ -499,8 +515,9 @@ export function App() {
                                     data-ui-control="true"
                                     style={{ padding: '0.45rem 1rem', fontSize: '0.75rem' }}
                                     onClick={toggleMute}
+                                    aria-pressed={!settings.muted}
                                 >
-                                    {settings.muted ? 'MUTED' : 'ACTIVE'}
+                                    {settings.muted ? 'OFF' : 'ON'}
                                 </button>
                             </div>
                         </div>
@@ -514,8 +531,9 @@ export function App() {
                                     data-ui-control="true"
                                     style={{ padding: '0.45rem 1rem', fontSize: '0.75rem' }}
                                     onClick={toggleMusicMute}
+                                    aria-pressed={!settings.musicMuted}
                                 >
-                                    {settings.musicMuted ? 'MUTED' : 'ACTIVE'}
+                                    {settings.musicMuted ? 'OFF' : 'ON'}
                                 </button>
                             </div>
                         </div>
@@ -550,6 +568,7 @@ export function App() {
                                     data-ui-control="true"
                                     style={{ padding: '0.45rem 1rem', fontSize: '0.75rem' }}
                                     onClick={toggleReducedMotion}
+                                    aria-pressed={settings.reducedMotion}
                                 >
                                     {settings.reducedMotion ? 'ON' : 'OFF'}
                                 </button>

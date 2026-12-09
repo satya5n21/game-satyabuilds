@@ -29,7 +29,7 @@ export function createMonolith(): MonolithSystem {
 
     // 1. DARK ANCIENT BASALT FOUNDATION PLINTH
     const plinthMat = new THREE.MeshStandardMaterial({
-        color: 0x070a12,
+        color: 0x0c1322,
         roughness: 0.94,
         metalness: 0.05,
         flatShading: true
@@ -78,13 +78,14 @@ export function createMonolith(): MonolithSystem {
     }
     obeliskGeo.computeVertexNormals();
 
-    // Keep stone body dark so only the engraved inscriptions shine
+    // Dark polished basalt: still near-black, but smooth enough to catch a cold sheen
+    // from the moon and the proximity rim light so its form reads up close
     const obeliskMat = new THREE.MeshStandardMaterial({
-        color: 0x070b14,
-        emissive: new THREE.Color(0x02040a),
-        emissiveIntensity: 0.12,
-        roughness: 0.91,
-        metalness: 0.09,
+        color: 0x0e1526,
+        emissive: new THREE.Color(0x0a1428),
+        emissiveIntensity: 0.3,
+        roughness: 0.58,
+        metalness: 0.32,
         flatShading: false
     });
 
@@ -247,6 +248,80 @@ export function createMonolith(): MonolithSystem {
         });
     });
 
+    // 4b. PRESENCE: a faint beacon at the tip (visible from the spawn, guides the walk),
+    // a soft pool of light on the sand around the plinth, and a cool rim light that
+    // grows as the player approaches so the stone's form and edges read up close.
+    const beaconCanvas = document.createElement('canvas');
+    beaconCanvas.width = beaconCanvas.height = 64;
+    const beaconCtx = beaconCanvas.getContext('2d');
+    if (beaconCtx) {
+        const g = beaconCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.18, 'rgba(200,225,255,0.55)');
+        g.addColorStop(0.5, 'rgba(120,170,255,0.12)');
+        g.addColorStop(1, 'rgba(120,170,255,0)');
+        beaconCtx.fillStyle = g;
+        beaconCtx.fillRect(0, 0, 64, 64);
+    }
+    const beaconTexture = new THREE.CanvasTexture(beaconCanvas);
+    beaconTexture.colorSpace = THREE.SRGBColorSpace;
+    const beaconMat = new THREE.SpriteMaterial({
+        map: beaconTexture,
+        color: 0xcfe2ff,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        fog: false,
+        blending: THREE.AdditiveBlending
+    });
+    const beacon = new THREE.Sprite(beaconMat);
+    beacon.position.set(0, 0.95 + obeliskHeight + 0.15, 0);
+    beacon.scale.setScalar(5.5);
+    beacon.renderOrder = 1;
+    rootGroup.add(beacon);
+
+    const basePoolGeo = new THREE.CircleGeometry(11, 64);
+    basePoolGeo.rotateX(-Math.PI / 2);
+    disposableGeos.push(basePoolGeo);
+    const basePoolMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+        uniforms: {
+            uIntensity: { value: 0.1 },
+            uColor: { value: new THREE.Color(0x5f8fd8) }
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vLocal;
+          void main() {
+            vLocal = position.xz / 11.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uIntensity;
+          uniform vec3 uColor;
+          varying vec2 vLocal;
+          void main() {
+            float r = length(vLocal);
+            float a = pow(clamp(1.0 - r, 0.0, 1.0), 2.2) * uIntensity;
+            gl_FragColor = vec4(uColor * a, a);
+          }
+        `
+    });
+    const basePool = new THREE.Mesh(basePoolGeo, basePoolMat);
+    basePool.position.y = 0.06;
+    basePool.renderOrder = 1;
+    rootGroup.add(basePool);
+
+    const rimLight = new THREE.PointLight(0x9cc4ff, 0, 30, 1.5);
+    rimLight.position.set(0, 2.4, 4.6);
+    rootGroup.add(rimLight);
+    const backRimLight = new THREE.PointLight(0x6f94d6, 0, 26, 1.5);
+    backRimLight.position.set(-3.4, 9.5, -3.2);
+    rootGroup.add(backRimLight);
+
     // 5. ASCENSION: BEAM OF LIGHT, GROUND SHOCKWAVE, AND MONOLITH FLARE
     const tipY = 0.95 + obeliskHeight - 0.4;
     const BEAM_MAX_HEIGHT = 1100;
@@ -268,6 +343,7 @@ export function createMonolith(): MonolithSystem {
       uniform float uIntensity;
       uniform float uTime;
       uniform float uSharpness;
+      uniform float uBaseFade;
       varying vec2 vUv;
       varying float vFacing;
       void main() {
@@ -276,7 +352,9 @@ export function createMonolith(): MonolithSystem {
         float heightFade = pow(clamp(1.0 - vUv.y, 0.0001, 1.0), 0.55);
         // Slow luminous pulses travelling upward along the beam
         float pulse = 0.82 + 0.18 * sin(vUv.y * 90.0 - uTime * 3.2);
-        float a = clamp(core * heightFade * pulse * uIntensity, 0.0, 16.0);
+        // Feather the open bottom rim so the beam emerges from the tip without a hard cap
+        float baseFade = smoothstep(0.0, uBaseFade, vUv.y);
+        float a = clamp(core * heightFade * pulse * baseFade * uIntensity, 0.0, 16.0);
         gl_FragColor = vec4(uColor * a, a);
       }
     `;
@@ -292,7 +370,8 @@ export function createMonolith(): MonolithSystem {
                 uColor: { value: new THREE.Color(color) },
                 uIntensity: { value: 0 },
                 uTime: { value: 0 },
-                uSharpness: { value: sharpness }
+                uSharpness: { value: sharpness },
+                uBaseFade: { value: 0.01 }
             },
             vertexShader: beamVertex,
             fragmentShader: beamFragment
@@ -414,6 +493,14 @@ export function createMonolith(): MonolithSystem {
             const secondaryOpacity =
                 (0.48 + smoothProx * 0.36 + activationBlend * 0.14 + interactionSurge * 0.22) * calmPulse;
 
+            // Presence: beacon reads from afar and recedes up close; the rim light and
+            // ground pool swell on approach and peak during the ascension
+            const presence = Math.max(smoothProx, activationBlend);
+            beaconMat.opacity = (0.72 - smoothProx * 0.45) * calmPulse * (1 - activationBlend * 0.6);
+            basePoolMat.uniforms.uIntensity.value = (0.08 + presence * 0.2 + interactionSurge * 0.25) * calmPulse;
+            rimLight.intensity = (2.5 + presence * 22 + interactionSurge * 30) * calmPulse;
+            backRimLight.intensity = (1.5 + presence * 12) * calmPulse;
+
             primarySeamMat.opacity = Math.min(1.0, seamOpacity);
             seamMicroGlowMat.opacity = Math.min(0.75, microGlowOpacity);
             secondaryGlyphMat.opacity = Math.min(1.0, secondaryOpacity);
@@ -450,6 +537,10 @@ export function createMonolith(): MonolithSystem {
             const riseEased = 1 - Math.pow(1 - rise, 3);
             beamGroup.visible = asc >= ASCENSION.CHARGE_END;
             beamGroup.scale.y = Math.max(0.001, riseEased * BEAM_MAX_HEIGHT);
+            // ~4 m feather at the base regardless of the beam's current length
+            const baseFade = Math.min(1, 4.0 / beamGroup.scale.y);
+            beamCoreMat.uniforms.uBaseFade.value = baseFade * 0.5;
+            beamGlowMat.uniforms.uBaseFade.value = baseFade;
             const beamFlicker = 0.94 + 0.06 * Math.sin(elapsedTime * 23.0) * Math.sin(elapsedTime * 7.3);
             const beamFadeIn = smoothRamp(asc, ASCENSION.CHARGE_END, ASCENSION.CHARGE_END + 0.25);
             const beamStrength = (1.7 + ignite * 1.8 - settled * 0.55) * beamFlicker * beamFadeIn;
@@ -497,6 +588,11 @@ export function createMonolith(): MonolithSystem {
             primarySeamMat.dispose();
             seamMicroGlowMat.dispose();
             secondaryGlyphMat.dispose();
+            beaconMat.dispose();
+            beaconTexture.dispose();
+            basePoolMat.dispose();
+            rimLight.dispose();
+            backRimLight.dispose();
             beamCoreMat.dispose();
             beamGlowMat.dispose();
             shockMat.dispose();

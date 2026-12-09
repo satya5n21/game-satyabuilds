@@ -43,8 +43,8 @@ export type WorldCollider = CircleCollider | OrientedBoxCollider;
 
 export const WORLD_CONFIG = {
     MONOLITH_POS: { x: 0, z: -125 },
-    // Diagonal spawn position: 42 units East, 137 units South of monolith (~133.4m total distance)
-    SPAWN_POS: { x: 42, z: 12 },
+    // Diagonal spawn position: 30 units East, 95 units South of monolith (~100m, ~15s walk)
+    SPAWN_POS: { x: 30, z: -30 },
     PLAYER_EYE_HEIGHT: 1.72,
     PLAYER_RADIUS: 0.65,
     WALK_SPEED: 6.4,
@@ -101,8 +101,8 @@ export function smoothRamp(t: number, a: number, b: number): number {
 export function getInitialSpawnYaw(): number {
     const dx = WORLD_CONFIG.MONOLITH_POS.x - WORLD_CONFIG.SPAWN_POS.x;
     const dz = WORLD_CONFIG.MONOLITH_POS.z - WORLD_CONFIG.SPAWN_POS.z;
-    const exactYawToMonolith = Math.atan2(-dx, -dz);
-    return exactYawToMonolith - 0.06;
+    // Face the monolith squarely so walking straight ahead leads to it
+    return Math.atan2(-dx, -dz);
 }
 
 export interface StarfieldSystem {

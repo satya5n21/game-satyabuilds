@@ -93,7 +93,8 @@ export function createGame(
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x070d1b, 0.0038);
+    // Slightly lifted haze so distant dunes and mesas separate from the sky at the horizon
+    scene.fog = new THREE.FogExp2(0x0d1528, 0.0036);
 
     const camera = new THREE.PerspectiveCamera(
         60,
@@ -128,14 +129,14 @@ export function createGame(
     composer.addPass(bloomPass);
     composer.addPass(new ShaderPass(CopyShader));
 
-    const hemiLight = new THREE.HemisphereLight(0x2a3b60, 0x060911, 0.54);
+    const hemiLight = new THREE.HemisphereLight(0x3a4f7c, 0x0b1020, 0.9);
     scene.add(hemiLight);
 
-    const moonLight = new THREE.DirectionalLight(0x7c9ad2, 0.66);
+    const moonLight = new THREE.DirectionalLight(0x8aa6dc, 1.0);
     moonLight.position.set(-65, 38, 42);
     scene.add(moonLight);
 
-    const nearGroundLight = new THREE.PointLight(0x4b6596, 0.22, 12.5, 2.0);
+    const nearGroundLight = new THREE.PointLight(0x5a76a8, 0.9, 16.0, 1.6);
     scene.add(nearGroundLight);
 
     const starfield = createStarfield(settings.quality);
