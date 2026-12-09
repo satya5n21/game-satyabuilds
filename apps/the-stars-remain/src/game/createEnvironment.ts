@@ -127,12 +127,76 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
         flatShading: false
     });
 
+    // Extra silhouettes so the skyline is not a row of identical domes. All are unit-sized
+    // with their base at y = 0, then displaced by smooth noise so no two read as primitives.
+    const roughen = (geo: THREE.BufferGeometry, amp: number, freq: number) => {
+        const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i);
+            const n =
+                Math.sin(v.x * freq + v.y * freq * 1.3) * 0.5 +
+                Math.cos(v.z * freq * 1.1 - v.y * freq * 0.7) * 0.35 +
+                Math.sin((v.x + v.z) * freq * 2.3 + v.y * 3.1) * 0.15;
+            const radial = Math.hypot(v.x, v.z);
+            if (radial > 1e-4) {
+                const k = 1 + n * amp;
+                v.x *= k;
+                v.z *= k;
+            }
+            if (v.y > 0.02) v.y += n * amp * 0.35;
+            pos.setXYZ(i, v.x, v.y, v.z);
+        }
+        geo.computeVertexNormals();
+        return geo;
+    };
+
+    // Tall weathered spire with a slight lean toward the top
+    const spireGeo = new THREE.CylinderGeometry(0.26, 1, 1, 9, 10);
+    spireGeo.translate(0, 0.5, 0);
+    {
+        const pos = spireGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i);
+            pos.setX(i, pos.getX(i) + y * y * 0.35);
+        }
+    }
+    roughen(spireGeo, 0.16, 5.5);
+
+    // Flat-topped mesa with stepped strata on its flanks
+    const mesaGeo = new THREE.CylinderGeometry(0.72, 1, 1, 12, 6);
+    mesaGeo.translate(0, 0.5, 0);
+    {
+        const pos = mesaGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i);
+            const ang = Math.atan2(pos.getZ(i), pos.getX(i));
+            const strata = 1 + 0.06 * Math.round(Math.sin(y * 9.0) * 1.5) / 1.5;
+            const lobes = 1 + 0.14 * Math.sin(ang * 3 + 0.7) + 0.08 * Math.cos(ang * 5 - 1.2);
+            pos.setX(i, pos.getX(i) * strata * lobes);
+            pos.setZ(i, pos.getZ(i) * strata * lobes);
+        }
+    }
+    roughen(mesaGeo, 0.05, 3.2);
+
+    // Thin standing slab, placed leaning
+    const slabGeo = new THREE.BoxGeometry(1, 1, 1, 4, 6, 2);
+    slabGeo.translate(0, 0.5, 0);
+    roughen(slabGeo, 0.09, 4.0);
+
+    // A natural arch: half torus standing on the sand
+    const archGeo = new THREE.TorusGeometry(1, 0.24, 12, 36, Math.PI);
+    roughen(archGeo, 0.12, 4.5);
+
     const rand = createSeededRandom(908172);
+    const shapeRand = createSeededRandom(44113);
     const rocksGroup = new THREE.Group();
     rocksGroup.name = 'DesertRocks';
     rootGroup.add(rocksGroup);
 
+    type RockKind = 'dome' | 'spire' | 'slab' | 'mesa';
     interface RockPlacement {
+        kind: RockKind;
         x: number;
         z: number;
         scaleX: number;
@@ -166,16 +230,21 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
         { x: 28, z: -110, sx: 3.6, sy: 2.0, sz: 3.2, ry: 1.9 }
     ];
 
-    for (const c of curatedRocks) {
+    const curatedKinds: RockKind[] = ['dome', 'spire', 'slab', 'dome', 'spire', 'slab', 'dome', 'spire'];
+    curatedRocks.forEach((c, idx) => {
+        const kind = curatedKinds[idx % curatedKinds.length];
+        const isSpire = kind === 'spire';
+        const isSlab = kind === 'slab';
         placements.push({
+            kind,
             x: c.x,
             z: c.z,
-            scaleX: c.sx,
-            scaleY: c.sy,
-            scaleZ: c.sz,
+            scaleX: isSpire ? c.sx * 0.42 : isSlab ? c.sx * 0.9 : c.sx,
+            scaleY: isSpire ? c.sy * 3.0 : isSlab ? c.sy * 1.5 : c.sy,
+            scaleZ: isSpire ? c.sz * 0.42 : isSlab ? c.sz * 0.26 : c.sz,
             rotY: c.ry
         });
-    }
+    });
 
     const horizonMesas: Array<{ x: number; z: number; sx: number; sy: number; sz: number; ry: number }> = [
         { x: -78, z: -165, sx: 24, sy: 11.5, sz: 18, ry: 0.2 },
@@ -186,6 +255,7 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
 
     for (const m of horizonMesas) {
         placements.push({
+            kind: 'mesa',
             x: m.x,
             z: m.z,
             scaleX: m.sx,
@@ -224,29 +294,62 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
             continue;
         }
 
-        const scaleX = isOuterMesa ? 14 + rand() * 16 : 1.8 + rand() * 3.4;
-        const scaleZ = scaleX * (0.82 + rand() * 0.32);
-        const scaleY = isOuterMesa ? 6.5 + rand() * 8.5 : 1.0 + rand() * 2.1;
+        let scaleX = isOuterMesa ? 14 + rand() * 16 : 1.8 + rand() * 3.4;
+        let scaleZ = scaleX * (0.82 + rand() * 0.32);
+        let scaleY = isOuterMesa ? 6.5 + rand() * 8.5 : 1.0 + rand() * 2.1;
+        const rotY = rand() * Math.PI * 2;
 
-        placements.push({
-            x: rx,
-            z: rz,
-            scaleX,
-            scaleY,
-            scaleZ,
-            rotY: rand() * Math.PI * 2
-        });
+        const roll = shapeRand();
+        let kind: RockKind;
+        if (isOuterMesa) {
+            kind = roll < 0.5 ? 'mesa' : roll < 0.78 ? 'dome' : 'spire';
+        } else {
+            kind = roll < 0.48 ? 'dome' : roll < 0.76 ? 'slab' : 'spire';
+        }
+        if (kind === 'spire') {
+            const tall = isOuterMesa ? 14 + shapeRand() * 14 : 4.5 + shapeRand() * 5;
+            scaleX = isOuterMesa ? 3 + shapeRand() * 2.5 : 0.9 + shapeRand() * 0.8;
+            scaleZ = scaleX * (0.8 + shapeRand() * 0.3);
+            scaleY = tall;
+        } else if (kind === 'slab') {
+            scaleY = 2.2 + shapeRand() * 2.6;
+            scaleZ = scaleX * 0.24;
+        } else if (kind === 'mesa') {
+            scaleY *= 0.85;
+        }
+
+        placements.push({ kind, x: rx, z: rz, scaleX, scaleY, scaleZ, rotY });
     }
 
+    const geoByKind: Record<RockKind, THREE.BufferGeometry> = {
+        dome: rockGeo,
+        spire: spireGeo,
+        slab: slabGeo,
+        mesa: mesaGeo
+    };
     for (const p of placements) {
-        const mesh = new THREE.Mesh(rockGeo, rockMat);
+        const mesh = new THREE.Mesh(geoByKind[p.kind], rockMat);
         const groundY = getTerrainHeight(p.x, p.z);
-        mesh.position.set(p.x, groundY + p.scaleY * 0.28 - 0.32, p.z);
+        if (p.kind === 'dome') {
+            mesh.position.set(p.x, groundY + p.scaleY * 0.28 - 0.32, p.z);
+        } else {
+            // Base-anchored shapes sink a little so they never float on sloped sand
+            mesh.position.set(p.x, groundY - 0.35 - (p.kind === 'mesa' ? p.scaleY * 0.06 : 0), p.z);
+        }
         mesh.scale.set(p.scaleX, p.scaleY, p.scaleZ);
         mesh.rotation.y = p.rotY;
+        if (p.kind === 'slab') {
+            mesh.rotation.z = (shapeRand() - 0.5) * 0.5;
+            mesh.rotation.x = (shapeRand() - 0.5) * 0.18;
+        }
         rocksGroup.add(mesh);
 
-        const horizontalRadius = Math.max(p.scaleX, p.scaleZ) * 0.88;
+        const horizontalRadius =
+            p.kind === 'spire'
+                ? Math.max(p.scaleX, p.scaleZ) * 0.95
+                : p.kind === 'slab'
+                    ? Math.max(p.scaleX, p.scaleZ) * 0.55
+                    : Math.max(p.scaleX, p.scaleZ) * 0.88;
         colliders.push({
             kind: 'circle',
             x: p.x,
@@ -254,6 +357,22 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
             radius: horizontalRadius,
             label: 'rock'
         });
+    }
+
+    // 2a. ONE NATURAL ARCH ahead-left of the path: a landmark worth walking toward
+    {
+        const ax = -10;
+        const az = -74;
+        const archScale = 6.5;
+        const arch = new THREE.Mesh(archGeo, rockMat);
+        arch.position.set(ax, getTerrainHeight(ax, az) - 0.6, az);
+        arch.scale.set(archScale, archScale * 1.1, archScale * 0.9);
+        arch.rotation.y = 0.55;
+        rocksGroup.add(arch);
+        const legDx = Math.cos(0.55) * archScale;
+        const legDz = -Math.sin(0.55) * archScale;
+        colliders.push({ kind: 'circle', x: ax + legDx, z: az + legDz, radius: 1.8, label: 'arch' });
+        colliders.push({ kind: 'circle', x: ax - legDx, z: az - legDz, radius: 1.8, label: 'arch' });
     }
 
     // 2b. WAYMARKER CAIRNS: small stacked stones along the way, each holding a faint
@@ -531,6 +650,10 @@ export function createDesertEnvironment(initialQuality: QualityLevel): DesertEnv
             terrainGeo.dispose();
             terrainMat.dispose();
             rockGeo.dispose();
+            spireGeo.dispose();
+            mesaGeo.dispose();
+            slabGeo.dispose();
+            archGeo.dispose();
             rockMat.dispose();
             cairnStoneGeo.dispose();
             glintGeo.dispose();

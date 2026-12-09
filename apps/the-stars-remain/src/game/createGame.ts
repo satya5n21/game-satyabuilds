@@ -620,7 +620,8 @@ export function createGame(
             moveResult.resolvedDz,
             currentPixelRatio,
             canWalk,
-            ascensionTime
+            ascensionTime,
+            player.yaw
         );
 
         environment.update(

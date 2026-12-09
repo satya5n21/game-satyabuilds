@@ -74,7 +74,10 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
     celestialRig.name = 'CelestialRig';
     rootGroup.add(celestialRig);
 
-    const galacticNormal = new THREE.Vector3(0.56, 0.48, -0.67).normalize();
+    // Band plane is near-vertical and runs along the spawn-to-monolith line, so the Milky Way
+    // rises from behind the monolith and arches overhead. Walking drift pitches the sky about
+    // the X axis, which is close to this normal, so the arc slides along itself instead of tipping away.
+    const galacticNormal = new THREE.Vector3(0.93, 0.22, -0.29).normalize();
     const galacticUp = new THREE.Vector3(0, 1, 0);
     const galacticRight = new THREE.Vector3().crossVectors(galacticUp, galacticNormal).normalize();
     const galacticForward = new THREE.Vector3().crossVectors(galacticNormal, galacticRight).normalize();
@@ -168,14 +171,19 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
         density += innerCore * n1 * 0.55 * coreLongitude;
         density *= (1.0 - 0.76 * riftMask);
 
-        vec3 deepBlue = vec3(0.08, 0.11, 0.26);
-        vec3 blueViolet = vec3(0.20, 0.18, 0.39);
-        vec3 softLavender = vec3(0.32, 0.28, 0.52);
+        vec3 deepBlue = vec3(0.08, 0.12, 0.28);
+        vec3 blueViolet = vec3(0.22, 0.19, 0.42);
+        vec3 softLavender = vec3(0.36, 0.30, 0.56);
+        vec3 dustTeal = vec3(0.10, 0.24, 0.32);
+        vec3 warmCore = vec3(0.52, 0.40, 0.44);
 
         vec3 col = mix(deepBlue, blueViolet, smoothstep(0.12, 0.48, density));
+        // Patchy teal dust along the outer band and a warm glow in the core
+        col = mix(col, dustTeal, smoothstep(0.45, 0.75, n2) * outerBand * (1.0 - innerCore) * 0.6);
         col = mix(col, softLavender, innerCore * coreLongitude * (1.0 - riftMask) * 0.75);
+        col = mix(col, warmCore, innerCore * smoothstep(0.2, 0.9, coreLongitude) * smoothstep(0.45, 0.8, n1) * (1.0 - riftMask) * 0.55);
 
-        float alpha = clamp(density * 0.58 * horizonMask, 0.0, 0.52);
+        float alpha = clamp(density * 0.78 * horizonMask, 0.0, 0.7);
         gl_FragColor = vec4(col * alpha, 1.0);
       }
     `
@@ -199,14 +207,18 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
         new THREE.Color(0xdccfff),
         new THREE.Color(0xfff0dd),
         new THREE.Color(0xb8d0ff),
-        new THREE.Color(0xffdcb5)
+        new THREE.Color(0xffdcb5),
+        new THREE.Color(0x9fc0ff),
+        new THREE.Color(0xffc896),
+        new THREE.Color(0xffe8b0)
     ];
 
     const tempVec = new THREE.Vector3();
     const radius = 780;
 
     for (let i = 0; i < TOTAL_STARS_HIGH; i++) {
-        const isAnchorStar = i < 240;
+        // ~600 bright anchor stars carry the sky; HDR colour (> 1) lets bloom give them a soft halo
+        const isAnchorStar = i < 600;
         const isMilkyWayStar = !isAnchorStar && i < 9800;
 
         if (isMilkyWayStar) {
@@ -235,21 +247,23 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
         let brightness = 0.52 + rand() * 0.48;
 
         if (isAnchorStar) {
-            sizes[i] = 2.8 + rand() * 2.1;
-            brightness = 0.95 + rand() * 0.35;
+            const hero = rand() < 0.12;
+            sizes[i] = hero ? 5.0 + rand() * 2.0 : 3.2 + rand() * 1.8;
+            brightness = hero ? 1.5 + rand() * 0.5 : 1.0 + rand() * 0.45;
         } else if (isMilkyWayStar) {
             const rSize = rand();
-            sizes[i] = rSize < 0.85 ? 1.05 + rand() * 1.05 : 2.0 + rand() * 1.1;
-            brightness = 0.42 + rand() * 0.52;
+            sizes[i] = rSize < 0.85 ? 1.3 + rand() * 1.2 : 2.4 + rand() * 1.3;
+            brightness = 0.5 + rand() * 0.55;
         } else {
             const rSize = rand();
-            sizes[i] = rSize < 0.80 ? 1.15 + rand() * 1.1 : 2.1 + rand() * 1.2;
-            brightness = 0.48 + rand() * 0.48;
+            sizes[i] = rSize < 0.80 ? 1.4 + rand() * 1.2 : 2.5 + rand() * 1.4;
+            brightness = 0.55 + rand() * 0.5;
         }
 
-        colors[i * 3] = Math.min(1.0, baseColor.r * brightness);
-        colors[i * 3 + 1] = Math.min(1.0, baseColor.g * brightness);
-        colors[i * 3 + 2] = Math.min(1.0, baseColor.b * brightness);
+        const maxChannel = isAnchorStar ? 2.0 : 1.0;
+        colors[i * 3] = Math.min(maxChannel, baseColor.r * brightness);
+        colors[i * 3 + 1] = Math.min(maxChannel, baseColor.g * brightness);
+        colors[i * 3 + 2] = Math.min(maxChannel, baseColor.b * brightness);
         phases[i] = rand() * Math.PI * 2;
     }
 
@@ -289,7 +303,12 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
 
         vHorizonFade = smoothstep(0.012, 0.14, worldDir.y);
 
-        float twinkle = 0.86 + 0.14 * sin(uTime * 1.7 + aPhase * 6.2831);
+        // Bright stars scintillate more deeply and a little slower than the faint field
+        float bright = smoothstep(2.8, 4.5, aSize);
+        float depth = mix(0.14, 0.38, bright);
+        float speed = mix(1.7, 1.15, bright);
+        float scint = 0.5 + 0.5 * sin(uTime * speed + aPhase * 6.2831) * sin(uTime * speed * 0.37 + aPhase * 3.1);
+        float twinkle = 1.0 - depth * scint;
         vColor = aColor * twinkle;
 
         vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -297,7 +316,7 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
         gl_Position = clipPos;
 
         float rawSize = aSize * uPixelRatio * (0.94 + 0.08 * sin(uTime * 1.2 + aPhase));
-        gl_PointSize = clamp(rawSize, 1.15, 6.2 * uPixelRatio);
+        gl_PointSize = clamp(rawSize, 1.2, 8.0 * uPixelRatio);
       }
     `,
         fragmentShader: /* glsl */ `
@@ -326,8 +345,9 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
     starPoints.frustumCulled = false;
     celestialRig.add(starPoints);
 
-    // 2C. RARE, DEPTH-OCCLUDED SHOOTING STAR SYSTEM (Head point + 8-segment fading trail)
-    // Average interval: 30-60 seconds during exploration, initial delay 22-42 seconds.
+    // 2C. DEPTH-OCCLUDED SHOOTING STARS (head point + fading line + soft glowing trail of points)
+    // The first one arrives 3.5-5.5 s into the walk in front of the player; then every 9-16 s,
+    // usually somewhere in the player's field of view.
     const TRAIL_SEGMENTS = 8;
     const meteorGeo = new THREE.BufferGeometry();
     const meteorPositions = new Float32Array(TRAIL_SEGMENTS * 3);
@@ -436,9 +456,69 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
     meteorHeadPoint.visible = false;
     celestialRig.add(meteorHeadPoint);
 
+    // Thick glowing streak: many soft points along the path, shrinking and fading toward the tail
+    const GLOW_SAMPLES = 36;
+    const glowPositions = new Float32Array(GLOW_SAMPLES * 3);
+    const glowFade = new Float32Array(GLOW_SAMPLES);
+    for (let i = 0; i < GLOW_SAMPLES; i++) {
+        glowFade[i] = 1 - i / (GLOW_SAMPLES - 1);
+    }
+    const glowGeo = new THREE.BufferGeometry();
+    const glowPosAttr = new THREE.BufferAttribute(glowPositions, 3);
+    glowPosAttr.setUsage(THREE.DynamicDrawUsage);
+    glowGeo.setAttribute('position', glowPosAttr);
+    glowGeo.setAttribute('aFade', new THREE.BufferAttribute(glowFade, 1));
+    const glowMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        depthFunc: THREE.LessEqualDepth,
+        fog: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+            uOpacity: { value: 0 },
+            uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+            uColor: { value: new THREE.Color(0xcfe3ff) }
+        },
+        vertexShader: /* glsl */ `
+      attribute float aFade;
+      uniform float uPixelRatio;
+      varying float vFade;
+      varying float vHorizonMask;
+      void main() {
+        vFade = aFade;
+        vec3 worldDir = normalize((modelMatrix * vec4(position, 0.0)).xyz);
+        vHorizonMask = smoothstep(0.04, 0.16, worldDir.y);
+        vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        clipPos.z = clipPos.w * 0.9993;
+        gl_Position = clipPos;
+        gl_PointSize = (1.4 + 3.6 * aFade * aFade) * uPixelRatio;
+      }
+    `,
+        fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      uniform vec3 uColor;
+      varying float vFade;
+      varying float vHorizonMask;
+      void main() {
+        vec2 uv = (gl_PointCoord - vec2(0.5)) * 2.0;
+        float distSq = dot(uv, uv);
+        if (distSq > 1.0) discard;
+        float a = exp(-distSq * 3.2) * pow(vFade, 1.4) * uOpacity * vHorizonMask * 0.55;
+        if (a <= 0.002) discard;
+        gl_FragColor = vec4(uColor * a, a);
+      }
+    `
+    });
+    const meteorGlow = new THREE.Points(glowGeo, glowMat);
+    meteorGlow.frustumCulled = false;
+    meteorGlow.visible = false;
+    celestialRig.add(meteorGlow);
+
     const getNextMeteorInterval = (isInitial: boolean): number => {
-        return isInitial ? 22 + Math.random() * 20 : 30 + Math.random() * 30;
+        return isInitial ? 3.5 + Math.random() * 2.0 : 9 + Math.random() * 7;
     };
+    let isFirstMeteor = true;
 
     let meteorTimer = getNextMeteorInterval(true);
     let meteorActive = false;
@@ -462,12 +542,13 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
     return {
         group: rootGroup,
 
-        update(dt, elapsedTime, playerPos, resolvedDx, resolvedDz, pixelRatio, allowShootingStars, ascensionTime) {
+        update(dt, elapsedTime, playerPos, resolvedDx, resolvedDz, pixelRatio, allowShootingStars, ascensionTime, viewYaw) {
             rootGroup.position.copy(playerPos);
 
             starMat.uniforms.uTime.value = elapsedTime;
             starMat.uniforms.uPixelRatio.value = pixelRatio;
             meteorHeadMat.uniforms.uPixelRatio.value = pixelRatio;
+            glowMat.uniforms.uPixelRatio.value = pixelRatio;
 
             const safeDt = Math.max(dt, 0.0001);
             const instVelX = resolvedDx / safeDt;
@@ -505,6 +586,8 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                     meteorActive = false;
                     meteorLine.visible = false;
                     meteorHeadPoint.visible = false;
+                    meteorGlow.visible = false;
+                    glowMat.uniforms.uOpacity.value = 0;
                     meteorMat.uniforms.uOpacity.value = 0;
                     meteorHeadMat.uniforms.uOpacity.value = 0;
                 }
@@ -516,12 +599,19 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                 if (meteorTimer <= 0) {
                     meteorActive = true;
                     meteorAge = 0;
-                    meteorDuration = 0.72 + Math.random() * 0.36;
-                    meteorPeakBrightness = 0.58 + Math.random() * 0.24;
+                    meteorDuration = 0.95 + Math.random() * 0.4;
+                    meteorPeakBrightness = 0.85 + Math.random() * 0.2;
 
-                    // Spawn in upper celestial hemisphere (well above the monolith silhouette)
-                    const az = Math.random() * Math.PI * 2;
-                    const el = 0.36 + Math.random() * 0.68;
+                    // Aim where the player is looking: the first one always, later ones most of the time.
+                    // The view direction is converted into the rotating celestial rig's frame.
+                    const forwardWorldAz = Math.atan2(-Math.cos(viewYaw), -Math.sin(viewYaw));
+                    const forwardLocalAz = forwardWorldAz + celestialRig.rotation.y;
+                    const inView = isFirstMeteor || Math.random() < 0.7;
+                    const az = inView
+                        ? forwardLocalAz + (Math.random() - 0.5) * (isFirstMeteor ? 0.5 : 1.3)
+                        : Math.random() * Math.PI * 2;
+                    const el = inView ? 0.34 + Math.random() * 0.22 : 0.36 + Math.random() * 0.68;
+                    isFirstMeteor = false;
                     const r = 740;
                     meteorStart.set(
                         Math.cos(az) * Math.cos(el) * r,
@@ -529,15 +619,17 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                         Math.sin(az) * Math.cos(el) * r
                     );
 
+                    const sweep = Math.random() < 0.5 ? 1 : -1;
                     const tangent = new THREE.Vector3(
-                        -Math.sin(az) + (Math.random() - 0.5) * 0.4,
+                        -Math.sin(az) * sweep + (Math.random() - 0.5) * 0.4,
                         -0.18 - Math.random() * 0.22,
-                        Math.cos(az) + (Math.random() - 0.5) * 0.4
+                        Math.cos(az) * sweep + (Math.random() - 0.5) * 0.4
                     ).normalize();
 
                     meteorVelocity.copy(tangent).multiplyScalar(250 + Math.random() * 75);
                     meteorLine.visible = true;
                     meteorHeadPoint.visible = true;
+                    meteorGlow.visible = true;
                 }
             } else {
                 meteorAge += safeDt;
@@ -546,11 +638,13 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                     meteorActive = false;
                     meteorLine.visible = false;
                     meteorHeadPoint.visible = false;
+                    meteorGlow.visible = false;
                     meteorMat.uniforms.uOpacity.value = 0;
                     meteorHeadMat.uniforms.uOpacity.value = 0;
+                    glowMat.uniforms.uOpacity.value = 0;
                     meteorTimer = getNextMeteorInterval(false);
                 } else {
-                    const trailTimeSpan = 0.17;
+                    const trailTimeSpan = 0.3;
                     for (let i = 0; i < TRAIL_SEGMENTS; i++) {
                         const segTime = Math.max(0, meteorAge - (i / (TRAIL_SEGMENTS - 1)) * trailTimeSpan);
                         const sx = meteorStart.x + meteorVelocity.x * segTime;
@@ -561,6 +655,17 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                             meteorHeadPosAttr.setXYZ(0, sx, sy, sz);
                         }
                     }
+                    const glowTimeSpan = 0.36;
+                    for (let i = 0; i < GLOW_SAMPLES; i++) {
+                        const segTime = Math.max(0, meteorAge - (i / (GLOW_SAMPLES - 1)) * glowTimeSpan);
+                        glowPosAttr.setXYZ(
+                            i,
+                            meteorStart.x + meteorVelocity.x * segTime,
+                            meteorStart.y + meteorVelocity.y * segTime,
+                            meteorStart.z + meteorVelocity.z * segTime
+                        );
+                    }
+                    glowPosAttr.needsUpdate = true;
                     meteorPosAttr.needsUpdate = true;
                     meteorHeadPosAttr.needsUpdate = true;
 
@@ -569,6 +674,7 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                     const currentOpacity = envelope * meteorPeakBrightness;
                     meteorMat.uniforms.uOpacity.value = currentOpacity;
                     meteorHeadMat.uniforms.uOpacity.value = currentOpacity;
+                    glowMat.uniforms.uOpacity.value = currentOpacity;
                 }
             }
         },
@@ -592,7 +698,10 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
             meteorHeadPoint.visible = false;
             meteorMat.uniforms.uOpacity.value = 0;
             meteorHeadMat.uniforms.uOpacity.value = 0;
+            meteorGlow.visible = false;
+            glowMat.uniforms.uOpacity.value = 0;
             meteorTimer = getNextMeteorInterval(true);
+            isFirstMeteor = true;
         },
 
         dispose() {
@@ -606,6 +715,8 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
             meteorMat.dispose();
             meteorHeadGeo.dispose();
             meteorHeadMat.dispose();
+            glowGeo.dispose();
+            glowMat.dispose();
         }
     };
 }

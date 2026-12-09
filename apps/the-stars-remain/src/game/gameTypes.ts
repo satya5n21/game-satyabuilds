@@ -115,7 +115,8 @@ export interface StarfieldSystem {
         resolvedDz: number,
         pixelRatio: number,
         allowShootingStars: boolean,
-        ascensionTime: number
+        ascensionTime: number,
+        viewYaw: number
     ) => void;
     setQuality: (quality: QualityLevel) => void;
     reset: (spawnPos: THREE.Vector3) => void;
