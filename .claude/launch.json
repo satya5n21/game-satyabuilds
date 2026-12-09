@@ -39,6 +39,17 @@
         "dev:the-stars-remain"
       ],
       "port": 5178
+    },
+    {
+      "name": "dont-look",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/dont-look/vite.config.js",
+        "apps/dont-look"
+      ],
+      "port": 5182
     }
   ]
 }
