@@ -4,6 +4,7 @@ import {
   CylinderGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   SphereGeometry,
   Vector3,
@@ -48,7 +49,8 @@ export class Scp096 {
 
   buildModel() {
     const skin = new MeshStandardMaterial({ color: 0xd9d3c9, roughness: 0.82 });
-    const dark = new MeshStandardMaterial({ color: 0x050303, roughness: 1 });
+    // unlit so the eye sockets and gaping mouth stay pitch black even in the flashlight
+    const dark = new MeshBasicMaterial({ color: 0x000000 });
     const J = {};
     const g = (name, parent, x = 0, y = 0, z = 0) => {
       const n = new Group();
@@ -383,14 +385,23 @@ export class Scp096 {
         T['elbowX' + s] = -0.4;
       }
       if (st === 'kill') {
-        T.spineX = 0.3;
-        T.neckX = -0.3;
+        // lunge: bent low over the player so the face lands at eye level about
+        // 0.8 m in front of its feet, arms flung wide to frame the view
+        hipsY = 0.87;
+        mouthOpen = 1.35; // any wider and the mouth swallows the face at this range
+        T.spineX = 1.0;
+        T.neckX = -0.8;
+        T.headX = -0.1 + Math.sin(time * 31) * 0.06;
+        T.headY = Math.sin(time * 17) * 0.12;
+        T.headZ = Math.sin(time * 11) * 0.18;
         for (const s of ['L', 'R']) {
           const sign = s === 'L' ? 1 : -1;
-          T['shoulderX' + s] = -1.5;
-          T['shoulderZ' + s] = -sign * 0.1;
-          T['hipX' + s] = 0;
-          T['kneeX' + s] = 0.1;
+          T['shoulderX' + s] = -1.25 + Math.sin(time * 23 + sign) * 0.08;
+          T['shoulderZ' + s] = sign * 0.95;
+          T['elbowX' + s] = -0.7;
+          T['hipX' + s] = -0.9;
+          T['kneeX' + s] = 1.4;
+          T['ankleX' + s] = -0.4;
         }
       }
     } else {
@@ -416,10 +427,10 @@ export class Scp096 {
     }
 
     // blend toward the targets
-    const k = 1 - Math.exp(-dt * (running ? 22 : st === 'rage' ? 18 : 7));
+    const k = 1 - Math.exp(-dt * (running ? 22 : st === 'rage' || st === 'kill' ? 18 : 7));
     const P = this.pose;
     for (const key in T) P[key] = P[key] === undefined ? T[key] : P[key] + (T[key] - P[key]) * k;
-    P.hipsY = P.hipsY === undefined ? hipsY : P.hipsY + (hipsY - P.hipsY) * (1 - Math.exp(-dt * 5));
+    P.hipsY = P.hipsY === undefined ? hipsY : P.hipsY + (hipsY - P.hipsY) * (1 - Math.exp(-dt * (st === 'kill' ? 14 : 5)));
     P.mouth = P.mouth === undefined ? mouthOpen : P.mouth + (mouthOpen - P.mouth) * k;
 
     J.hips.position.y = P.hipsY;

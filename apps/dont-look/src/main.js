@@ -58,7 +58,7 @@ const flashlight = new SpotLight(0xfff1d6, 24, 24, 0.5, 0.6, 1.7);
 flashlight.position.set(0.18, -0.15, 0.1);
 flashlight.castShadow = true;
 flashlight.shadow.mapSize.set(1024, 1024);
-flashlight.shadow.camera.near = 0.3;
+flashlight.shadow.camera.near = 0.05; // the kill lunge brings its face ~0.6 m from the lens
 flashlight.shadow.bias = -0.0008;
 const flashTarget = new Object3D();
 flashTarget.position.set(0.1, -0.3, -6);
@@ -550,10 +550,20 @@ function updateDying(dt) {
   const flat = Math.hypot(facePos.x - camera.position.x, facePos.z - camera.position.z);
   const wantPitch = Math.atan2(facePos.y - camera.position.y, flat);
   player.pitch += (wantPitch - player.pitch) * Math.min(1, dt * 10);
-  const toCam = new Vector3(camera.position.x - scp.pos.x, 0, camera.position.z - scp.pos.z);
-  const d = toCam.length();
-  if (d > 0.55) scp.pos.addScaledVector(toCam.normalize(), Math.min(d - 0.55, dt * 6));
-  shake = 2.5;
+  // keep it at lunge distance: its face ends up ~0.6 m from the camera, at eye level.
+  // Too close and the camera would sit inside its body, so the player is knocked back.
+  const toCam = new Vector3(player.pos.x - scp.pos.x, 0, player.pos.z - scp.pos.z);
+  const d = toCam.length() || 0.001;
+  toCam.divideScalar(d);
+  const lunge = 1.45;
+  if (d > lunge) scp.pos.addScaledVector(toCam, Math.min(d - lunge, dt * 6));
+  else if (d < lunge) {
+    player.pos.addScaledVector(toCam, Math.min(lunge - d, dt * 4));
+    level.collide(player.pos, PLAYER.radius);
+    const d2 = Math.hypot(player.pos.x - scp.pos.x, player.pos.z - scp.pos.z);
+    if (d2 < lunge) scp.pos.addScaledVector(toCam, d2 - lunge); // pinned against a wall: it backs off instead
+  }
+  shake = 1.1; // any harder and the face jitters out of frame at this range
   if (dyingT > 0.85 && ui.blackout.style.opacity !== '1') {
     ui.blackout.style.transition = 'opacity 0.08s';
     ui.blackout.style.opacity = 1;
@@ -701,4 +711,4 @@ ui.loading.textContent = 'Emergency power restored.';
 requestAnimationFrame(frame);
 
 // small hook for debugging in the console
-window.__dontlook = { level, scp, player, get state() { return state; }, get exposure() { return exposure; }, CELL };
+window.__dontlook = { level, scp, player, flashlight, camera, get state() { return state; }, get exposure() { return exposure; }, CELL };
