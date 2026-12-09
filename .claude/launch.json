@@ -19,6 +19,26 @@
         "apps/still-water"
       ],
       "port": 5180
+    },
+    {
+      "name": "lantern-drift",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/lantern-drift/node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/lantern-drift/vite.config.js",
+        "apps/lantern-drift"
+      ],
+      "port": 5181
+    },
+    {
+      "name": "the-stars-remain",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:the-stars-remain"
+      ],
+      "port": 5178
     }
   ]
 }

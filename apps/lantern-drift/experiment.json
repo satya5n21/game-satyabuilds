@@ -1,0 +1,33 @@
+{
+  "id": "lantern-drift",
+  "number": 2,
+  "order": 20,
+  "title": "Lantern Drift",
+  "category": "A quiet night row down a foggy river",
+  "description": "Row a small boat down a misty river at night and light the paper lanterns floating in the dark. Each one you light drifts ahead to show the way home.",
+  "tag": "Relaxing exploration",
+  "cta": "Push off",
+  "accent": "#ffb454",
+  "status": "prototype",
+  "date": "2026-12-08",
+  "route": "/lantern-drift/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "pointer"
+  ],
+  "capture": {
+    "waitMs": 4000,
+    "click": [
+      "#start-btn"
+    ],
+    "afterClickMs": 3500,
+    "hide": [
+      "#hud"
+    ]
+  }
+}

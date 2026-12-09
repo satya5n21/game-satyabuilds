@@ -2,15 +2,21 @@
     "name": "satyabuilds-games",
     "private": true,
     "workspaces": [
-        "apps/still-water"
+        "apps/still-water",
+        "apps/lantern-drift",
+        "apps/the-stars-remain"
     ],
     "scripts": {
         "capture": "node scripts/capture-stills.mjs",
         "dev:site": "node scripts/dev-hub.mjs",
         "dev:still-water": "npm run dev -w apps/still-water",
+        "dev:lantern-drift": "npm run dev -w apps/lantern-drift",
+        "dev:the-stars-remain": "npm run dev -w apps/the-stars-remain",
         "build:still-water": "npm run build -w apps/still-water",
+        "build:lantern-drift": "npm run build -w apps/lantern-drift",
+        "build:the-stars-remain": "npm run build -w apps/the-stars-remain",
         "build:site": "node scripts/build-hub.mjs",
-        "build:static": "npm run build:still-water && npm run build:site && node scripts/build-static.mjs",
+        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:site && node scripts/build-static.mjs",
         "build": "npm run build:static",
         "preview": "npm run build:static && wrangler dev",
         "deploy": "npm run build:static && wrangler deploy"
