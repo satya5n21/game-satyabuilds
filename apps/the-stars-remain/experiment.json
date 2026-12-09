@@ -22,15 +22,9 @@
     "touch"
   ],
   "capture": {
-    "waitMs": 3000,
-    "click": [
-      "text=begin journey"
-    ],
-    "afterClickMs": 6000,
+    "waitMs": 7000,
     "hide": [
-      ".hud-top-bar",
-      ".hud-bottom-prompts",
-      ".subtle-hint"
+      ".overlay-screen"
     ]
   }
 }

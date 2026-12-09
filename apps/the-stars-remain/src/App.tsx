@@ -402,7 +402,7 @@ export function App() {
                         )}
 
                         {showLookHint && (
-                            <div className="subtle-hint">Click to look around</div>
+                            <div className="subtle-hint">Click or drag to look around</div>
                         )}
 
                         {phase === 'exploring' && showControlHint && (isTouchDevice || isPointerLocked) && (

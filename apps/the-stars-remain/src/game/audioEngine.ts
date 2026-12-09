@@ -341,11 +341,13 @@ export class AmbientAudioEngine {
             1 -
             Math.min(
                 1,
-                Math.max(0, (distanceToMonolith - WORLD_CONFIG.INTERACTION_DISTANCE) / 32.0)
+                Math.max(0, (distanceToMonolith - WORLD_CONFIG.INTERACTION_DISTANCE) / 40.0)
             );
 
-        const targetWind = 0.34 - proxFactor * 0.12;
-        const targetResonance = 0.0001 + proxFactor * proxFactor * 0.095;
+        // The wind falls almost silent and the monolith's resonance rises, so the last
+        // steps feel hushed and charged before the touch
+        const targetWind = 0.34 - proxFactor * 0.27;
+        const targetResonance = 0.0001 + proxFactor * proxFactor * 0.14;
 
         this.windGain.gain.setTargetAtTime(targetWind, now, 0.25);
         this.proximityResonanceGain.gain.setTargetAtTime(targetResonance, now, 0.25);

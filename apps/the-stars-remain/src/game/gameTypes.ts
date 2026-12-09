@@ -118,6 +118,8 @@ export interface StarfieldSystem {
         ascensionTime: number,
         viewYaw: number
     ) => void;
+    /** 0..1 nearness to the monolith: the sky brightens as the player approaches. */
+    setApproach: (amount: number) => void;
     setQuality: (quality: QualityLevel) => void;
     reset: (spawnPos: THREE.Vector3) => void;
     dispose: () => void;

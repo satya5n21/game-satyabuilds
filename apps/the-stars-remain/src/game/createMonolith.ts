@@ -197,12 +197,21 @@ export function createMonolith(): MonolithSystem {
         { y: -2.1, rOuter: 0.29, thickness: 0.024 }
     ];
 
+    // Each ring and bar gets its own material so the inscriptions can wake one by one,
+    // bottom to top, as the player approaches
+    const glyphPieces: Array<{ mat: THREE.MeshBasicMaterial; y: number }> = [];
+    const makePieceMat = (y: number) => {
+        const mat = secondaryGlyphMat.clone();
+        glyphPieces.push({ mat, y });
+        return mat;
+    };
+
     ringConfigs.forEach(({ y, rOuter, thickness }) => {
         const ringGeo = new THREE.RingGeometry(rOuter - thickness, rOuter, 48);
         disposableGeos.push(ringGeo);
 
         const zFront = getFrontSurfaceZ(y) + 0.006;
-        const frontRing = new THREE.Mesh(ringGeo, secondaryGlyphMat);
+        const frontRing = new THREE.Mesh(ringGeo, makePieceMat(y));
         frontRing.position.set(-0.08, y, zFront);
         frontRing.rotation.x = -slopeAngle;
         glyphsGroup.add(frontRing);
@@ -216,7 +225,7 @@ export function createMonolith(): MonolithSystem {
         disposableGeos.push(barGeo);
 
         const zFront = getFrontSurfaceZ(bh) + 0.006;
-        const barMesh = new THREE.Mesh(barGeo, secondaryGlyphMat);
+        const barMesh = new THREE.Mesh(barGeo, makePieceMat(bh));
         barMesh.position.set(-0.08, bh, zFront);
         barMesh.rotation.x = -slopeAngle;
         glyphsGroup.add(barMesh);
@@ -505,9 +514,21 @@ export function createMonolith(): MonolithSystem {
             seamMicroGlowMat.opacity = Math.min(0.75, microGlowOpacity);
             secondaryGlyphMat.opacity = Math.min(1.0, secondaryOpacity);
 
+            // Inscriptions wake in sequence: the lowest at ~15% proximity, the highest by ~85%,
+            // each brightening past white so bloom catches it
+            if (ascensionTime < 0) {
+                for (const piece of glyphPieces) {
+                    const order = (piece.y + 4.5) / 9.0;
+                    const start = 0.15 + order * 0.55;
+                    const lit = Math.max(smoothRamp(smoothProx, start, start + 0.16), activationBlend);
+                    piece.mat.opacity = Math.min(1.0, secondaryOpacity * (0.55 + lit * 0.6));
+                    piece.mat.color.copy(glyphBaseColor).multiplyScalar(1 + lit * 0.9);
+                }
+            }
+
             // --- Ascension choreography ---
             const asc = ascensionTime;
-            if (asc < 0) {
+            if (ascensionTime < 0) {
                 beamGroup.visible = false;
                 shockMesh.visible = false;
                 flareLight.intensity = 0;
@@ -530,6 +551,10 @@ export function createMonolith(): MonolithSystem {
             secondaryGlyphMat.color.copy(glyphBaseColor).multiplyScalar(glyphBoost * 0.9);
             primarySeamMat.opacity = 1.0;
             secondaryGlyphMat.opacity = 1.0;
+            for (const piece of glyphPieces) {
+                piece.mat.color.copy(secondaryGlyphMat.color);
+                piece.mat.opacity = 1.0;
+            }
             seamMicroGlowMat.opacity = 0.75;
 
             // Beam rises from the tip toward the zenith
@@ -577,6 +602,10 @@ export function createMonolith(): MonolithSystem {
             primarySeamMat.opacity = 0.82;
             seamMicroGlowMat.opacity = 0.24;
             secondaryGlyphMat.opacity = 0.48;
+            for (const piece of glyphPieces) {
+                piece.mat.color.copy(glyphBaseColor);
+                piece.mat.opacity = 0.48 * 0.55;
+            }
         },
 
         dispose() {
@@ -588,6 +617,7 @@ export function createMonolith(): MonolithSystem {
             primarySeamMat.dispose();
             seamMicroGlowMat.dispose();
             secondaryGlyphMat.dispose();
+            for (const piece of glyphPieces) piece.mat.dispose();
             beaconMat.dispose();
             beaconTexture.dispose();
             basePoolMat.dispose();

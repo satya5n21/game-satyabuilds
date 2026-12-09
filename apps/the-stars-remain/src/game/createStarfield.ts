@@ -98,6 +98,7 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
         fog: false,
         blending: THREE.AdditiveBlending,
         uniforms: {
+            uGlow: { value: 1.0 },
             uGalacticNormal: { value: galacticNormal },
             uGalacticRight: { value: galacticRight },
             uGalacticForward: { value: galacticForward }
@@ -114,6 +115,7 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
       }
     `,
         fragmentShader: /* glsl */ `
+      uniform float uGlow;
       uniform vec3 uGalacticNormal;
       uniform vec3 uGalacticRight;
       uniform vec3 uGalacticForward;
@@ -183,7 +185,7 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
         col = mix(col, softLavender, innerCore * coreLongitude * (1.0 - riftMask) * 0.75);
         col = mix(col, warmCore, innerCore * smoothstep(0.2, 0.9, coreLongitude) * smoothstep(0.45, 0.8, n1) * (1.0 - riftMask) * 0.55);
 
-        float alpha = clamp(density * 0.78 * horizonMask, 0.0, 0.7);
+        float alpha = clamp(density * 0.78 * horizonMask * uGlow, 0.0, 0.85);
         gl_FragColor = vec4(col * alpha, 1.0);
       }
     `
@@ -537,6 +539,9 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
 
     // Ascension: the whole sky wheels around the zenith (integrated so it eases in/out)
     let ascensionSpin = 0;
+    // 0..1 nearness to the monolith; eased so the sky swells and settles gently
+    let approachTarget = 0;
+    let approachCurrent = 0;
     const ASCENSION_SPIN_PEAK_RAD_PER_SEC = 1.15;
 
     return {
@@ -576,7 +581,9 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
                 spinEnvelope = rampUp * rampDown;
                 ascensionSpin += spinEnvelope * ASCENSION_SPIN_PEAK_RAD_PER_SEC * safeDt;
             }
-            starMat.uniforms.uBrightness.value = 1.0 + spinEnvelope * 0.9;
+            approachCurrent += (approachTarget - approachCurrent) * (1 - Math.exp(-safeDt * 1.4));
+            starMat.uniforms.uBrightness.value = 1.0 + spinEnvelope * 0.9 + approachCurrent * 0.35;
+            milkyWayMat.uniforms.uGlow.value = 1.0 + approachCurrent * 0.4;
 
             celestialRig.rotation.y = accumYaw + siderealYaw + ascensionSpin;
 
@@ -679,6 +686,10 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
             }
         },
 
+        setApproach(amount) {
+            approachTarget = Math.max(0, Math.min(1, amount));
+        },
+
         setQuality(quality) {
             starGeo.setDrawRange(0, quality === 'high' ? TOTAL_STARS_HIGH : TOTAL_STARS_LOW);
         },
@@ -691,6 +702,9 @@ export function createStarfield(initialQuality: QualityLevel): StarfieldSystem {
             smoothedVelX = 0;
             smoothedVelZ = 0;
             ascensionSpin = 0;
+            approachTarget = 0;
+            approachCurrent = 0;
+            milkyWayMat.uniforms.uGlow.value = 1.0;
             starMat.uniforms.uBrightness.value = 1.0;
             celestialRig.rotation.set(0, 0, 0);
             meteorActive = false;

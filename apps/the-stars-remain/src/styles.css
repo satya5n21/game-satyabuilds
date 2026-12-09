@@ -58,12 +58,13 @@ body,
     animation: fadeIn 0.8s ease forwards;
 }
 
-/* Title screen: a deeper veil behind the text block so scene details never cut through the lettering */
+/* Title screen: a soft veil only behind the text block, so the drifting sky stays visible around it */
 .title-screen {
-    background: radial-gradient(ellipse 60% 42% at center,
-            rgba(3, 6, 14, 0.78) 0%,
-            rgba(4, 8, 18, 0.6) 55%,
-            rgba(2, 4, 10, 0.84) 100%);
+    background: radial-gradient(ellipse 42% 30% at center,
+            rgba(3, 6, 14, 0.72) 0%,
+            rgba(3, 6, 14, 0.42) 60%,
+            rgba(2, 4, 10, 0.12) 100%);
+    backdrop-filter: none;
 }
 
 /* Quote overlay keeps upper sky & monolith top engravings clear and visible */

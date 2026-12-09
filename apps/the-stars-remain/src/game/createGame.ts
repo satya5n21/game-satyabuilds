@@ -16,6 +16,7 @@ import {
     ASCENSION,
     GamePhase,
     GameSettings,
+    getInitialSpawnYaw,
     QualityLevel,
     smoothRamp,
     WORLD_CONFIG,
@@ -394,12 +395,9 @@ export function createGame(
             return;
         }
 
-        // 2. Strictly restricted fallback: Only allow click-drag look during reflection
-        // (when pointer lock is intentionally released) or if pointer lock is unsupported.
-        if (
-            isDraggingFallbackLook &&
-            (phase === 'reflection' || !pointerLockSupported)
-        ) {
+        // 2. Fallback: click-drag look whenever the pointer is not locked (lock refused,
+        // unsupported, released with Esc, or during reflection), so the camera can always turn.
+        if (isDraggingFallbackLook) {
             const dx = e.clientX - lastPointerX;
             const dy = e.clientY - lastPointerY;
             lastPointerX = e.clientX;
@@ -426,15 +424,8 @@ export function createGame(
         lastPointerX = e.clientX;
         lastPointerY = e.clientY;
 
-        // Only arm drag-look fallback if in reflection or if the browser lacks Pointer Lock support
-        if (
-            document.pointerLockElement !== renderer.domElement &&
-            (phase === 'reflection' || !pointerLockSupported)
-        ) {
-            isDraggingFallbackLook = true;
-        } else {
-            isDraggingFallbackLook = false;
-        }
+        // Arm drag-look whenever the pointer is free; a plain click still requests pointer lock
+        isDraggingFallbackLook = document.pointerLockElement !== renderer.domElement;
     };
 
     /**
@@ -475,8 +466,9 @@ export function createGame(
             }
         }
 
-        // Restore pointer lock immediately on any ordinary gameplay canvas click
-        if (document.pointerLockElement !== renderer.domElement) {
+        // A plain click (not the end of a drag-look) requests pointer lock; if the browser
+        // refuses, drag-look keeps working
+        if (wasClick && pointerLockSupported && document.pointerLockElement !== renderer.domElement) {
             requestGamePointerLock();
         }
     };
@@ -572,6 +564,15 @@ export function createGame(
         }
 
         const canWalk = isActiveExplorationPhase();
+
+        // Title screen teaser: the camera drifts slowly, tilted up so the Milky Way rising
+        // behind the monolith fills the frame (shooting stars are allowed here too)
+        if (phase === 'start') {
+            const reduced = settings.reducedMotion ? 0.35 : 1;
+            player.yaw = getInitialSpawnYaw() + Math.sin(elapsedTime * 0.045) * 0.22 * reduced;
+            player.pitch = 0.2 + Math.sin(elapsedTime * 0.06 + 1.1) * 0.07 * reduced;
+        }
+
         const moveResult = player.update(dt, canWalk, allColliders);
 
         nearGroundLight.position.set(
@@ -599,6 +600,10 @@ export function createGame(
         }
 
         const distToMonolith = getDistanceToMonolith();
+        // 0 beyond ~48 m, 1 at the interaction distance; drives the approach build-up
+        const approachRaw = 1 - Math.min(1, Math.max(0, (distToMonolith - WORLD_CONFIG.INTERACTION_DISTANCE) / 40));
+        const approach = approachRaw * approachRaw * (3 - 2 * approachRaw);
+        starfield.setApproach(canWalk ? approach : phase === 'ascension' ? 1 : 0);
 
         if (canWalk) {
             audio.updateProximity(distToMonolith);
@@ -619,7 +624,7 @@ export function createGame(
             moveResult.resolvedDx,
             moveResult.resolvedDz,
             currentPixelRatio,
-            canWalk,
+            canWalk || phase === 'start',
             ascensionTime,
             player.yaw
         );
@@ -666,7 +671,7 @@ export function createGame(
                 afterimageFresh = true;
             }
         } else {
-            bloomPass.strength = BASE_BLOOM;
+            bloomPass.strength = BASE_BLOOM + (canWalk ? approach * 0.14 : 0);
             displayExposure.value = BASE_EXPOSURE;
             afterimagePass.enabled = false;
             afterimageFresh = true;
