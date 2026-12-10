@@ -30,6 +30,7 @@ html, body {
   transition: opacity 0.5s;
 }
 #flash.boost { opacity: 1; transition: opacity 0.08s; }
+#flash.hit { opacity: 1; transition: opacity 0.05s; background: radial-gradient(ellipse at center, transparent 30%, rgba(255, 60, 40, 0.5) 100%); }
 
 kbd {
   display: inline-block; min-width: 1.6em; padding: 1px 6px; margin: 0 1px;
@@ -87,6 +88,16 @@ body.boosting #speedo .fill { stroke: var(--orange); filter: drop-shadow(0 0 8px
 }
 #boost i { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: linear-gradient(90deg, #ff7a1a, var(--orange), #fff1a8); box-shadow: 0 0 12px var(--orange); }
 #boost span { position: relative; font: 700 9px/14px var(--mono); letter-spacing: 0.4em; color: rgba(0, 0, 0, 0.7); }
+#slip {
+  --slip: 0; display: flex; align-items: center; gap: 8px; height: 12px; margin: 7px 18px 0;
+  font: 700 9px/1 var(--mono); letter-spacing: 0.3em; color: #9fe8ff; opacity: 0; transition: opacity 0.25s;
+}
+#slip.on { opacity: 1; }
+#slip i {
+  flex: 1; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, #9fe8ff calc(var(--slip) * 100%), rgba(233, 243, 255, 0.12) 0);
+  box-shadow: 0 0 calc(var(--slip) * 10px) rgba(159, 232, 255, 0.8);
+}
 
 #center-msg {
   position: absolute; top: 30%; left: 0; right: 0; text-align: center;

@@ -8,6 +8,7 @@ import { createSpace, EARTH_RADIUS } from './space.js';
 import { createScenery } from './scenery.js';
 import { createShip, Trail } from './ship.js';
 import { AudioEngine } from './audio.js';
+import { PHYS, createSim, newRacer, resetRacers as placeOnGrid } from './physics.js';
 
 // ---------------------------------------------------------------- setup
 function mulberry32(a) {
@@ -56,11 +57,6 @@ audio.volume = settings.volume;
 audio.musicVolume = settings.music;
 
 // ---------------------------------------------------------------- racers
-const PHYS = {
-  max: 300, boostMax: 440, accel: 110, brake: 200, coast: 28,
-  steer: 170, latDamp: 3.3, centri: 0.5, wall: HALF_WIDTH - 2.2, hover: 1.3,
-};
-const DIFF = { easy: [0.84, 0.9], normal: [0.91, 0.975], hard: [0.97, 1.025] };
 const ROSTER = [
   { name: 'You', hull: 0xe6edf5, accent: 0x38d6ff },
   { name: 'Vega', hull: 0x262b36, accent: 0xff3fb4 },
@@ -75,14 +71,20 @@ const racers = ROSTER.map((r, i) => {
   scene.add(ship.group);
   const trail = new Trail(ship.accent, 32, 0.35);
   scene.add(trail.mesh);
-  return {
-    i, name: r.name, isPlayer: i === 0, ship, trail, color: '#' + new THREE.Color(r.accent).getHexString(),
-    d: 0, x: 0, vx: 0, speed: 0, energy: 0.5, padT: 0, padCd: 0, boosting: false, scraping: false,
-    steerVis: 0, throttleVis: 0, lapsDone: -1, lapStart: 0, lapTimes: [], finished: false, finishTime: 0,
-    skill: 1, topMul: 1, lane: 0, padSeek: false, aiBoostT: 0, bumpCd: 0, pos: new THREE.Vector3(),
-  };
+  return Object.assign(newRacer(i), {
+    name: r.name, ship, trail, color: '#' + new THREE.Color(r.accent).getHexString(), pos: new THREE.Vector3(),
+  });
 });
 const player = racers[0];
+player.ship.glowScale = 0.45;
+// Soft fill from the camera so ships seen from behind never go to a flat silhouette.
+const camFill = new THREE.DirectionalLight(0xc8dcff, 0.9);
+camFill.target.position.set(0, 0, -1);
+camera.add(camFill, camFill.target);
+scene.add(camera);
+const sim = createSim(track);
+// What the shared simulation sees: kept in step with the race state every frame.
+const world = { track, racers, player, raceTime: 0, difficulty: settings.difficulty, demo: true };
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -157,135 +159,6 @@ const F = track.makeFrame();
 const F2 = track.makeFrame();
 const L = track.length;
 
-function stepRacer(r, c, dt) {
-  track.sample(r.d, F);
-  const wantBoost = c.boost && r.energy > 0.01;
-  r.boosting = wantBoost || r.padT > 0;
-  if (wantBoost) r.energy = Math.max(0, r.energy - 0.3 * dt);
-  else r.energy = Math.min(1, r.energy + 0.045 * dt);
-  r.padT = Math.max(0, r.padT - dt);
-  r.padCd -= dt;
-
-  const top = (r.boosting ? PHYS.boostMax : PHYS.max) * r.topMul;
-  if (c.throttle > 0 && r.speed < top) {
-    r.speed += PHYS.accel * (r.boosting ? 2.2 : 1) * c.throttle * (1 - 0.55 * (r.speed / top)) * dt;
-  } else if (c.throttle <= 0) {
-    r.speed -= PHYS.coast * dt;
-  }
-  if (r.speed > top) r.speed -= ((r.speed - top) * 0.9 + 8) * dt;
-  if (c.brake) r.speed -= PHYS.brake * c.brake * dt;
-  r.speed = Math.max(0, r.speed);
-
-  const grip = Math.min(1, r.speed / 70);
-  r.vx += (c.steer * PHYS.steer * grip - F.k * r.speed * r.speed * PHYS.centri) * dt;
-  r.vx -= r.vx * PHYS.latDamp * dt;
-  r.x += r.vx * dt;
-  r.d += r.speed * dt;
-
-  r.scraping = false;
-  r.wallHit = 0;
-  if (Math.abs(r.x) > PHYS.wall) {
-    const s = Math.sign(r.x);
-    r.x = s * PHYS.wall;
-    const into = r.vx * s;
-    if (into > 0) {
-      r.vx = -r.vx * 0.35;
-      r.wallHit = into;
-      r.speed -= Math.min(r.speed * 0.3, into * 0.9);
-    }
-    r.scraping = true;
-    r.speed -= r.speed * 0.3 * dt;
-  }
-
-  if (r.padCd <= 0) {
-    for (const pad of track.pads) {
-      const dd = track.wrap(r.d - pad.d);
-      if (dd >= 0 && dd < 16 && Math.abs(r.x - pad.x) < 5.6) {
-        r.padT = 1.3;
-        r.energy = Math.min(1, r.energy + 0.14);
-        r.padCd = 0.6;
-        r.speed = Math.max(r.speed, PHYS.max * r.topMul * 0.95);
-        if (r.isPlayer) onPlayerPad();
-        break;
-      }
-    }
-  }
-  r.steerVis += (c.steer - r.steerVis) * damp(6, dt);
-  r.throttleVis += ((c.throttle > 0 ? 1 : 0) - r.throttleVis) * damp(5, dt);
-}
-
-const aiCtl = racers.map(() => ({ steer: 0, throttle: 1, brake: 0, boost: false }));
-function aiControl(r, dt, demo) {
-  const c = aiCtl[r.i];
-  track.sample(r.d + 45 + r.speed * 0.35, F2);
-  let target = clamp(F2.k * 11000, -12, 12) + r.lane;
-  if (r.padSeek) {
-    for (const pad of track.pads) {
-      const dd = track.wrap(pad.d - r.d);
-      if (dd > 15 && dd < 170) { target = pad.x; break; }
-    }
-  }
-  for (const o of racers) {
-    if (o === r) continue;
-    const dd = track.wrap(o.d - r.d);
-    if (dd > 0 && dd < 32 && Math.abs(o.x - target) < 4.6 && o.speed < r.speed + 8) {
-      target = o.x + (o.x > 0 ? -6.5 : 6.5);
-    }
-  }
-  target = clamp(target, -16, 16);
-  track.sample(r.d, F);
-  const ff = (F.k * r.speed * r.speed * PHYS.centri) / PHYS.steer;
-  c.steer = clamp((target - r.x) * 0.07 - r.vx * 0.02 + ff, -1, 1);
-  c.throttle = 1;
-  c.brake = 0;
-
-  r.aiBoostT -= dt;
-  if (r.aiBoostT <= 0 && r.energy > 0.55 && Math.abs(F2.k) < 0.0006 && Math.random() < dt * 0.4) r.aiBoostT = 0.8 + Math.random() * 1.2;
-  c.boost = r.aiBoostT > 0;
-
-  // Rivals breathe a little so they trade places, and stay within reach of the player.
-  let mul = r.skill * (1 + 0.018 * Math.sin(raceTime * 0.27 + r.i * 1.9));
-  if (!demo && !player.finished) {
-    const gap = player.d - r.d;
-    mul *= gap > 0 ? 1 + Math.min(gap / 2200, 0.06) : 1 - Math.min(-gap / 2600, 0.07);
-  }
-  r.topMul = r.isPlayer ? 0.97 : mul;
-  return c;
-}
-
-function collide() {
-  for (let i = 0; i < racers.length; i++) {
-    for (let j = i + 1; j < racers.length; j++) {
-      const a = racers[i], b = racers[j];
-      const dd = track.wrap(a.d - b.d);
-      const dx = a.x - b.x;
-      if (Math.abs(dd) > 6 || Math.abs(dx) > 3.6) continue;
-      const s = dx === 0 ? (a.i < b.i ? 1 : -1) : Math.sign(dx);
-      const overlap = 3.6 - Math.abs(dx);
-      a.x += s * overlap * 0.5;
-      b.x -= s * overlap * 0.5;
-      a.vx += s * 14;
-      b.vx -= s * 14;
-      if (Math.abs(dx) < 2.4) {
-        const behind = dd < 0 ? a : b;
-        const ahead = dd < 0 ? b : a;
-        if (behind.speed > ahead.speed) {
-          const dv = behind.speed - ahead.speed;
-          behind.speed -= dv * 0.55;
-          ahead.speed += dv * 0.3;
-        }
-        behind.d -= (6 - Math.abs(dd)) * 0.5;
-      }
-      if ((a.isPlayer || b.isPlayer) && a.bumpCd <= 0 && b.bumpCd <= 0) {
-        audio.bump(0.8);
-        shake = Math.max(shake, 0.6);
-        a.bumpCd = b.bumpCd = 0.35;
-      }
-    }
-  }
-  for (const r of racers) r.bumpCd -= 1 / 60;
-}
-
 // ---------------------------------------------------------------- effects
 // Speed streaks
 const STREAKS = 260;
@@ -337,10 +210,10 @@ function updateSparks(dt) {
 }
 
 const camFwd = new THREE.Vector3();
-function updateStreaks(speed, boosting) {
+function updateStreaks(speed, boosting, draft) {
   camera.getWorldDirection(camFwd);
   const cp = camera.position;
-  const strength = clamp((speed - 140) / 260, 0, 1) * (boosting ? 1.4 : 1);
+  const strength = clamp((speed - 140) / 260, 0, 1) * (boosting ? 1.4 : 1) + draft * 0.5;
   streakMat.opacity = strength * 0.55;
   const len = 1.5 + speed * 0.03 + (boosting ? 5 : 0);
   const tmp = new THREE.Vector3();
@@ -411,36 +284,16 @@ let shake = 0;
 let launchWindow = 0;
 let lastSection = -1;
 let demoTime = 0;
-const debug = { autopilot: false }; // console: __spaceracer.debug.autopilot = true
-
-function gridSlot(slot) {
-  const row = Math.floor(slot / 2);
-  const col = slot % 2;
-  return { d: -10 - row * 16 - col * 6, x: col ? 7 : -7 };
-}
+const debug = { autopilot: false, timeScale: 1 }; // console: __spaceracer.debug.autopilot = true
 
 function resetRacers(demo) {
-  const [lo, hi] = DIFF[settings.difficulty];
-  const order = racers.slice(1).sort(() => rng() - 0.5);
-  order.push(player); // player starts at the back of the grid
-  order.forEach((r, slot) => {
-    const g = gridSlot(slot);
-    Object.assign(r, {
-      d: g.d, x: g.x, vx: 0, speed: 0, energy: 0.5, padT: 0, padCd: 0, boosting: false, scraping: false,
-      steerVis: 0, throttleVis: 0, lapsDone: -1, lapStart: 0, lapTimes: [], finished: false, finishTime: 0,
-      aiBoostT: 0, topMul: 1,
-    });
-    r.skill = r.isPlayer ? 0.97 : lo + ((slot + rng()) / racers.length) * (hi - lo);
-    r.lane = (rng() - 0.5) * 8;
-    r.padSeek = rng() < (settings.difficulty === 'hard' ? 0.8 : 0.5);
-    if (demo) {
-      r.d = rng() * L;
-      r.speed = 220;
-      r.skill = 0.9 + rng() * 0.1;
-    }
+  world.difficulty = settings.difficulty;
+  world.demo = demo;
+  placeOnGrid(world, rng, demo);
+  for (const r of racers) {
     track.sample(r.d, F);
     r.trail.reset(F.p.clone().addScaledVector(F.s, r.x).addScaledVector(F.u, PHYS.hover));
-  });
+  }
   finishOrder = [];
 }
 
@@ -503,10 +356,35 @@ function onPlayerPad() {
   flashBoost();
 }
 let flashTimer = 0;
-function flashBoost() {
-  $('flash').classList.add('boost');
+function flashScreen(cls, ms) {
+  const el = $('flash');
+  el.classList.remove('boost', 'hit');
+  el.classList.add(cls);
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => $('flash').classList.remove('boost'), 180);
+  flashTimer = setTimeout(() => el.classList.remove(cls), ms);
+}
+const flashBoost = () => flashScreen('boost', 180);
+
+const debrisP = new THREE.Vector3();
+function onDebrisHit(r) {
+  track.sample(r.d, F);
+  debrisP.copy(F.p).addScaledVector(F.s, r.x).addScaledVector(F.u, PHYS.hover + 0.6);
+  emitSparks(debrisP, F.t.clone().multiplyScalar(r.speed * 0.6), F.s.clone().multiplyScalar(Math.sign(r.vx) || 1), r.isPlayer ? 40 : 18);
+  if (!r.isPlayer || state !== 'race') return;
+  audio.bump(1);
+  shake = Math.max(shake, 1.2);
+  flashScreen('hit', 260);
+  showToast('Debris hit', 'Speed lost', '#ff5a4a');
+}
+
+// Slipstream meter under the speedo, and a rush of air when the tow kicks in.
+let towOn = false;
+function updateSlipstream() {
+  const el = $('slip');
+  el.style.setProperty('--slip', player.draft.toFixed(3));
+  el.classList.toggle('on', player.draft > 0.12 && state === 'race');
+  if (!towOn && player.draft > 0.6 && state === 'race') { towOn = true; audio.whoosh(); }
+  if (towOn && player.draft < 0.3) towOn = false;
 }
 
 function checkLaps(r) {
@@ -838,7 +716,7 @@ let time = 0;
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 1 / 20);
+  const dt = Math.min(clock.getDelta(), 1 / 20) * debug.timeScale;
   if (state === 'paused') {
     composer.render();
     return;
@@ -849,8 +727,9 @@ function frame() {
   if (state === 'title') {
     demoTime += dt;
     raceTime += dt;
-    for (const r of racers) stepRacer(r, aiControl(r, dt, true), dt);
-    collide();
+    world.raceTime = raceTime;
+    for (const r of racers) sim.stepRacer(world, r, sim.aiControl(world, r, dt), dt);
+    sim.collide(world, dt);
   } else if (state === 'countdown') {
     countdown -= dt;
     const n = Math.ceil(countdown);
@@ -880,12 +759,19 @@ function frame() {
     }
   } else if (state === 'race' || state === 'finished' || state === 'results') {
     raceTime += dt;
+    world.raceTime = raceTime;
     for (const r of racers) {
-      if (r.isPlayer && state === 'race' && !debug.autopilot) stepRacer(r, ctl, dt);
-      else stepRacer(r, aiControl(r, dt, false), dt);
+      const c = r.isPlayer && state === 'race' && !debug.autopilot ? ctl : sim.aiControl(world, r, dt);
+      sim.stepRacer(world, r, c, dt);
+      if (r.isPlayer && r.padEvent && state === 'race') onPlayerPad();
+      if (r.debrisHit) onDebrisHit(r);
       if (state !== 'results') checkLaps(r);
     }
-    collide();
+    if (sim.collide(world, dt) && state === 'race') {
+      audio.bump(0.8);
+      shake = Math.max(shake, 0.6);
+    }
+    updateSlipstream(dt);
     if (player.wallHit > 25) { audio.bump(Math.min(1, player.wallHit / 60)); shake = Math.max(shake, 0.4); }
     audio.setScrape(player.scraping && player.speed > 40 ? Math.min(1, player.speed / 200) : 0);
     if (state !== 'results') audio.setEngine(player.speed / PHYS.boostMax, player.isPlayer && state === 'race' ? ctl.throttle : 1, player.boosting ? 1 : 0);
@@ -924,11 +810,22 @@ function frame() {
     chaseCamera(player, dt, camMode === 1);
   }
   applyCamera(dt, camSpeed, camBoost);
+  // Rivals right on top of the camera (behind you on the grid, or passing) would fill the
+  // screen with a blurred hull, so hide them until they're clear.
+  for (const r of racers) {
+    if (r.isPlayer) continue;
+    const near = camera.position.distanceToSquared(r.pos) < 7 * 7;
+    r.ship.group.visible = !near;
+  }
 
+  let lights = 0;
+  if (state === 'countdown') lights = clamp(4 - Math.ceil(countdown), 0, 3);
+  else if (state === 'race' && raceTime < 1.5) lights = 4;
+  track.setStartLights(lights);
   track.update(time);
   space.update(dt, time, camera.position, pixelRatio);
   scenery.update(dt, time);
-  updateStreaks(state === 'title' ? 0 : player.speed, player.boosting);
+  updateStreaks(state === 'title' ? 0 : player.speed, player.boosting, state === 'race' ? player.draft : 0);
   updateSparks(dt);
   if (state === 'race' || state === 'countdown' || state === 'finished') updateHud(dt);
 
@@ -989,7 +886,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
 });
 
-window.__spaceracer = { racers, track, settings, get state() { return state; }, camera, startRace, debug };
+window.__spaceracer = { racers, track, settings, get state() { return state; }, camera, startRace, debug, scene, renderer };
 
 toTitle();
 frame();

@@ -13,8 +13,8 @@ function flameMaterial(color) {
       varying vec2 vUv;
       void main(){
         float a = pow(1.0 - vUv.y, 1.6);
-        vec3 c = mix(color, vec3(1.0), pow(1.0 - vUv.y, 6.0) * 0.8);
-        gl_FragColor = vec4(c * a * 2.4 * power, 1.0);
+        vec3 c = mix(color, vec3(1.0), pow(1.0 - vUv.y, 6.0) * 0.5);
+        gl_FragColor = vec4(c * a * 1.7 * power, 1.0);
       }`,
     transparent: true,
     blending: THREE.AdditiveBlending,
@@ -47,7 +47,10 @@ export function createShip({ hull, accent }) {
   group.add(body);
   const accentCol = new THREE.Color(accent);
 
-  const hullMat = new THREE.MeshStandardMaterial({ color: hull, metalness: 0.55, roughness: 0.32 });
+  // A faint self-glow keeps the hull readable on the night side and from straight behind.
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: hull, metalness: 0.55, roughness: 0.32, emissive: new THREE.Color(hull).multiplyScalar(0.12),
+  });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x161a22, metalness: 0.7, roughness: 0.45 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x0b1828, metalness: 0.9, roughness: 0.08, emissive: accentCol.clone().multiplyScalar(0.12),
@@ -91,6 +94,24 @@ export function createShip({ hull, accent }) {
     body.add(fin);
   }
 
+  // Light lines tracing the wing edges and a tail bar, so each ship reads as a shape in its
+  // own colour from behind and at a distance.
+  const edgeMat = new THREE.MeshBasicMaterial({ color: accentCol.clone().multiplyScalar(1.6), toneMapped: false });
+  const edge = (x1, z1, x2, z2, y = 0.06) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, len), edgeMat);
+    m.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+    m.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+    body.add(m);
+  };
+  for (const s of [-1, 1]) {
+    edge(0.62 * s, 1.2, 3.4 * s, -1.7); // leading edge
+    edge(3.5 * s, -2.6, 1.5 * s, -2.42); // trailing edge, outboard of the engines
+  }
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.08), edgeMat);
+  tailBar.position.set(0, 0.42, -2.62);
+  body.add(tailBar);
+
   // Dorsal stripe
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 4.2), accentMat);
   stripe.position.set(0, 0.48, -0.2);
@@ -105,7 +126,7 @@ export function createShip({ hull, accent }) {
   // Engines, nozzles, flames
   const flames = [];
   const fMat = flameMaterial(accentCol.clone());
-  const nozzleMat = new THREE.MeshBasicMaterial({ color: accentCol.clone().lerp(new THREE.Color(1, 1, 1), 0.5).multiplyScalar(3), toneMapped: false });
+  const nozzleMat = new THREE.MeshBasicMaterial({ color: accentCol.clone().lerp(new THREE.Color(1, 1, 1), 0.2).multiplyScalar(1.1), toneMapped: false });
   for (const s of [-1, 1]) {
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 2.0, 14).rotateX(Math.PI / 2), darkMat);
     pod.position.set(1.05 * s, 0.05, -2.1);
@@ -124,7 +145,7 @@ export function createShip({ hull, accent }) {
     flame.position.set(1.05 * s, 0.05, -3.1);
     body.add(flame);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTexture(), color: accentCol.clone().multiplyScalar(0.9), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+      map: glowTexture(), color: accentCol.clone().multiplyScalar(0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
     }));
     glow.position.set(1.05 * s, 0.05, -3.4);
     glow.scale.setScalar(2.2);
@@ -150,13 +171,14 @@ export function createShip({ hull, accent }) {
     group,
     body,
     accent: accentCol,
+    glowScale: 1, // the player's own ship sits close to the camera, so it uses a smaller glow
     setThrust(throttle, boost, dt) {
       flick += dt * 40;
       const f = 0.85 + 0.15 * Math.sin(flick) * Math.sin(flick * 1.7 + 1);
       const len = (0.6 + throttle * 1.6 + boost * 3.2) * f;
       for (const { flame, glow } of flames) {
         flame.scale.set(1 + boost * 0.25, 1 + boost * 0.25, len);
-        glow.scale.setScalar((1.0 + throttle * 0.5 + boost * 1.4) * f);
+        glow.scale.setScalar((0.8 + throttle * 0.35 + boost * 1.1) * f * this.glowScale);
       }
       fMat.uniforms.power.value = 0.6 + throttle * 0.4 + boost * 0.6;
     },
@@ -190,7 +212,12 @@ export class Trail {
       uniforms: { color: { value: color.clone() }, strength: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute float alpha; varying float vA;
-        void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        void main(){
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          // Fade out right in front of the camera so your own trail doesn't smear across the view.
+          vA = alpha * smoothstep(6.0, 22.0, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
       fragmentShader: /* glsl */ `
         uniform vec3 color; uniform float strength; varying float vA;
         void main(){ gl_FragColor = vec4(color * vA * strength * 0.9, 1.0); }`,
