@@ -50,6 +50,17 @@
         "apps/dont-look"
       ],
       "port": 5182
+    },
+    {
+      "name": "space-racer",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/space-racer/vite.config.js",
+        "apps/space-racer"
+      ],
+      "port": 5183
     }
   ]
 }

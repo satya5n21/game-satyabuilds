@@ -22,6 +22,7 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | 2 | [Lantern Drift](apps/lantern-drift/): a quiet night row down a foggy river, lighting lanterns (Three.js + Vite) | `/lantern-drift/` | `npm run dev:lantern-drift` (port 5181) |
 | 3 | [The Stars Remain](apps/the-stars-remain/): explore a star-lit world and discover a monolith (React + Three.js + Vite) | `/the-stars-remain/` | `npm run dev:the-stars-remain` (port 5178) |
 | 4 | [Don't Look](apps/dont-look/): hide from SCP-096 in a breached Foundation site (Three.js + Vite) | `/dont-look/` | `npm run dev:dont-look` (port 5182) |
+| 5 | [Space Racer](apps/space-racer/): an arcade racer on a track orbiting the Earth (Three.js + Vite) | `/space-racer/` | `npm run dev:space-racer` (port 5183) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 

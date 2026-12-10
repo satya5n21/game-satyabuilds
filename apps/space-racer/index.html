@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta name="description" content="Space Racer: race anti-grav ships on a ribbon of light orbiting the Earth." />
+    <meta name="theme-color" content="#02040a" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Space Racer</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Space Racer 3D view"></canvas>
+    <div id="flash" aria-hidden="true"></div>
+
+    <!-- In-race HUD -->
+    <div id="hud">
+      <div id="hud-left">
+        <div class="pos"><b id="pos-num">6</b><sup id="pos-suf">th</sup><span id="pos-of">/6</span></div>
+        <div class="lap">LAP <b id="lap-num">1</b><span>/</span><span id="lap-total">3</span></div>
+        <ol id="standings"></ol>
+      </div>
+      <div id="hud-right">
+        <div class="trow"><span>TIME</span><b id="t-race">0:00.00</b></div>
+        <div class="trow"><span>LAP</span><b id="t-lap">0:00.00</b></div>
+        <div class="trow dim"><span>BEST</span><b id="t-best">--</b></div>
+        <ul id="lap-list"></ul>
+      </div>
+      <canvas id="minimap" width="200" height="200"></canvas>
+      <div id="speedo">
+        <svg viewBox="0 0 200 120">
+          <path class="track" d="M20 110 A80 80 0 0 1 180 110" />
+          <path id="speed-arc" class="fill" d="M20 110 A80 80 0 0 1 180 110" />
+        </svg>
+        <div class="readout"><b id="speed-num">0</b><span>KM/H</span></div>
+        <div id="boost"><i></i><span>BOOST</span></div>
+      </div>
+      <div id="center-msg"></div>
+      <div id="toast"><b></b><span></span></div>
+      <div id="controls-hint">
+        <span><kbd>W</kbd> thrust</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>S</kbd> brake</span
+        ><span><kbd>Shift</kbd> boost</span><span><kbd>C</kbd> camera</span><span><kbd>Esc</kbd> pause</span>
+      </div>
+    </div>
+
+    <!-- Touch controls -->
+    <div id="touch" aria-hidden="true">
+      <button data-touch="left">&#9664;</button>
+      <button data-touch="right">&#9654;</button>
+      <button data-touch="boost">BOOST</button>
+      <button data-touch="brake">BRAKE</button>
+    </div>
+
+    <!-- Title screen -->
+    <section id="title-card" class="overlay visible">
+      <div class="title-inner">
+        <p class="eyebrow">Low Earth Orbit &middot; Orbital Grand Prix</p>
+        <h1>Space<span>Racer</span></h1>
+        <p class="tagline">Six anti-grav racers. One ribbon of light wrapped around the planet.</p>
+        <div class="options">
+          <div class="opt">
+            <span>Laps</span>
+            <div class="seg" data-option="laps">
+              <button data-value="3">3</button><button data-value="5">5</button><button data-value="1">Sprint</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span>Rivals</span>
+            <div class="seg" data-option="difficulty">
+              <button data-value="easy">Rookie</button><button data-value="normal">Pro</button><button data-value="hard">Ace</button>
+            </div>
+          </div>
+        </div>
+        <button id="start-btn" class="primary">Launch</button>
+        <p id="best-line" class="hint"></p>
+        <ul class="rules">
+          <li><b>Thrust</b> with <kbd>W</kbd>, steer with <kbd>A</kbd> <kbd>D</kbd>. Turns push you wide, so steer in early.</li>
+          <li><b>Boost</b> with <kbd>Shift</kbd> or <kbd>Space</kbd>. Orange chevrons on the track refill it.</li>
+          <li><b>Hold thrust</b> as the lights go green for a launch boost.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="overlay">
+      <div class="panel wide">
+        <p class="eyebrow" id="res-eyebrow">Race complete</p>
+        <h2 id="res-title">1st place</h2>
+        <table id="res-table">
+          <thead><tr><th>#</th><th>Racer</th><th>Time</th><th>Best lap</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="res-note" class="hint"></p>
+        <div class="buttons">
+          <button id="res-again" class="primary">Race again</button>
+          <button id="res-title-btn" class="ghost">Title</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="overlay">
+      <div class="panel">
+        <header>
+          <h2>Paused</h2>
+          <button id="resume-btn" class="primary">Resume</button>
+        </header>
+        <label class="row"><span>Volume</span><input type="range" min="0" max="1" step="0.01" data-setting="volume" /></label>
+        <label class="row"><span>Music</span><input type="range" min="0" max="1" step="0.01" data-setting="music" /></label>
+        <label class="row"><span>Bloom</span><input type="range" min="0" max="1.6" step="0.05" data-setting="bloom" /></label>
+        <dl class="controls">
+          <dt>W / Up</dt><dd>thrust</dd>
+          <dt>A D / Left Right</dt><dd>steer</dd>
+          <dt>S / Down</dt><dd>brake</dd>
+          <dt>Shift / Space</dt><dd>boost</dd>
+          <dt>C</dt><dd>change camera</dd>
+          <dt>M</dt><dd>mute</dd>
+          <dt>R</dt><dd>restart race</dd>
+        </dl>
+        <div class="buttons">
+          <button id="restart-btn" class="ghost">Restart</button>
+          <button id="quit-btn" class="ghost">Quit to title</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

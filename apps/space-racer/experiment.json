@@ -1,0 +1,27 @@
+{
+  "id": "space-racer",
+  "number": 5,
+  "order": 50,
+  "title": "Space Racer",
+  "category": "Race a ribbon of light around the Earth",
+  "description": "Six anti-grav racers on a track in low orbit. Skim the day side with the planet under a glass road, ride the Planet Wall on its side, barrel-roll the Corkscrew and race upside down beneath the Earth.",
+  "tag": "Arcade racer",
+  "cta": "Launch",
+  "accent": "#38d6ff",
+  "status": "prototype",
+  "date": "2026-12-10",
+  "route": "/space-racer/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "touch"
+  ],
+  "capture": {
+    "waitMs": 7000,
+    "hide": ["#title-card"]
+  }
+}
