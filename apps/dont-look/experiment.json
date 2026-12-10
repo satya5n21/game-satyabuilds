@@ -18,7 +18,8 @@
   ],
   "input": [
     "keyboard",
-    "pointer-lock"
+    "pointer-lock",
+    "touch"
   ],
   "capture": {
     "waitMs": 5000

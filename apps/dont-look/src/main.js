@@ -72,16 +72,38 @@ scene.add(scp.group);
 const audio = new AudioEngine();
 scp.onStep = (pos, running) => audio.scpStep(running);
 
+// ---- touch ---------------------------------------------------------------------
+
+// Phones and tablets: a floating stick under the left thumb, drag-to-look under the right,
+// and on-screen buttons. Switched on by a coarse pointer or the first real touch.
+const touch = { on: false, mx: 0, my: 0, run: false };
+function enableTouch() {
+  if (touch.on) return;
+  touch.on = true;
+  document.body.classList.add('touch');
+  resize();
+}
+if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) enableTouch();
+window.addEventListener('touchstart', enableTouch, { once: true, passive: true });
+
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch.on ? 1.25 : 1.5));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
 resize();
+// phones: pause when turned upright, or when the app goes to the background
+window.addEventListener('resize', () => {
+  if (touch.on && state === 'playing' && window.innerHeight > window.innerWidth) pause();
+  placeStick();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
 
 // ---- DOM -----------------------------------------------------------------------
 
@@ -201,6 +223,17 @@ function startGame() {
   setOverlay(ui.end, false);
   setOverlay(ui.pause, false);
   lockPointer();
+  $('t-light').classList.remove('off');
+  if (touch.on) {
+    touch.run = false;
+    $('t-run').classList.remove('on');
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => screen.orientation?.lock?.('landscape'))
+        .catch(() => {});
+    }
+  }
   ui.hint.classList.remove('fade');
   setTimeout(() => ui.hint.classList.add('fade'), 14000);
   toast('The power is out. Its cell is open.<br>Find three keycards. <b>Don\'t look at its face.</b>', 6);
@@ -220,6 +253,7 @@ function toTitle() {
 }
 
 function lockPointer() {
+  if (touch.on) return;
   try {
     const p = canvas.requestPointerLock();
     if (p && p.catch) p.catch(() => {});
@@ -233,6 +267,7 @@ function pause() {
   state = 'paused';
   setOverlay(ui.pause, true);
   keys.clear();
+  releaseStick();
   setEyes(false);
   audio.suspend();
 }
@@ -255,6 +290,8 @@ function updateObjective() {
   ui.objective.textContent =
     player.keys.size < 3 ? `Find the keycards  ${player.keys.size}/3` : 'Reach Gate B in the south-east';
 }
+
+const touchify = (text) => text.replace('Hold Space', 'Hold EYES').replace('(E)', '(USE)').replace('(F)', '(LIGHT)');
 
 const TIPS = [
   'Hold Space to close your eyes when you hear crying nearby. It cannot be seen if you cannot see.',
@@ -279,7 +316,8 @@ function endGame(won) {
       : 'Gate B seals behind you. Somewhere below, it is still crying.'
     : 'You saw its face. It always finds the ones who do.';
   $('end-stats').textContent = `Time ${mins}:${secs}  ·  Keycards ${player.keys.size}/3`;
-  $('end-tip').textContent = won ? '' : TIPS[Math.floor(Math.random() * TIPS.length)];
+  const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
+  $('end-tip').textContent = won ? '' : touch.on ? touchify(tip) : tip;
   $('end-again').textContent = won ? 'Play again' : 'Try again';
   setOverlay(ui.end, true);
 }
@@ -341,10 +379,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space') setEyes(true);
   if (e.code === 'KeyE') interact();
-  if (e.code === 'KeyF') {
-    player.flashlight = !player.flashlight;
-    audio.metal(0.04, 1800);
-  }
+  if (e.code === 'KeyF') toggleFlashlight();
   if (e.code === 'KeyM') audio.setVolume(audio.volume > 0 ? 0 : settings.volume);
 });
 window.addEventListener('keyup', (e) => {
@@ -355,6 +390,113 @@ window.addEventListener('blur', () => {
   keys.clear();
   if (state === 'playing') setEyes(false);
 });
+
+function toggleFlashlight() {
+  player.flashlight = !player.flashlight;
+  audio.metal(0.04, 1800);
+  $('t-light').classList.toggle('off', !player.flashlight);
+}
+
+// touch: stick + look
+const capture = (el, id) => {
+  try {
+    el.setPointerCapture(id);
+  } catch {
+    /* pointer already gone */
+  }
+};
+const touchLayer = $('touch');
+const stickEl = $('stick');
+const knobEl = $('stick-knob');
+const STICK_R = 54;
+let stickId = null, stickX = 0, stickY = 0, lookId = null, lookX = 0, lookY = 0;
+function placeStick(x, y) {
+  stickEl.style.left = `${x ?? 96}px`;
+  stickEl.style.top = `${y ?? window.innerHeight - 96}px`;
+}
+placeStick();
+function releaseStick() {
+  stickId = null;
+  touch.mx = touch.my = 0;
+  knobEl.style.transform = '';
+  stickEl.classList.remove('active');
+  placeStick();
+}
+touchLayer.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('.tbtn')) return;
+  e.preventDefault();
+  if (e.clientX < window.innerWidth * 0.42 && stickId === null) {
+    stickId = e.pointerId;
+    stickX = e.clientX;
+    stickY = e.clientY;
+    placeStick(stickX, stickY);
+    stickEl.classList.add('active');
+  } else if (lookId === null) {
+    lookId = e.pointerId;
+    lookX = e.clientX;
+    lookY = e.clientY;
+  } else return;
+  capture(touchLayer, e.pointerId);
+});
+touchLayer.addEventListener('pointermove', (e) => {
+  if (e.pointerId === stickId) {
+    let dx = e.clientX - stickX;
+    let dy = e.clientY - stickY;
+    const d = Math.hypot(dx, dy);
+    if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+    knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    touch.mx = dx / STICK_R;
+    touch.my = dy / STICK_R;
+  } else if (e.pointerId === lookId) {
+    if (state === 'playing') {
+      const s = 0.0052 * settings.sensitivity;
+      player.yaw -= (e.clientX - lookX) * s;
+      player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - (e.clientY - lookY) * s));
+    }
+    lookX = e.clientX;
+    lookY = e.clientY;
+  }
+});
+const touchEnd = (e) => {
+  if (e.pointerId === stickId) {
+    releaseStick();
+    // sprint switches itself off once you let go of the stick
+    touch.run = false;
+    $('t-run').classList.remove('on');
+  }
+  if (e.pointerId === lookId) lookId = null;
+};
+touchLayer.addEventListener('pointerup', touchEnd);
+touchLayer.addEventListener('pointercancel', touchEnd);
+
+// touch: buttons
+function touchButton(id, down, up) {
+  const b = $(id);
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    capture(b, e.pointerId);
+    b.classList.add('down');
+    down();
+  });
+  const release = () => {
+    if (!b.classList.contains('down')) return;
+    b.classList.remove('down');
+    up?.();
+  };
+  b.addEventListener('pointerup', release);
+  b.addEventListener('pointercancel', release);
+  b.addEventListener('lostpointercapture', release);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+touchButton('t-eyes', () => state === 'playing' && setEyes(true), () => state === 'playing' && setEyes(keys.has('Space')));
+touchButton('t-use', () => state === 'playing' && interact());
+touchButton('t-run', () => {
+  touch.run = !touch.run;
+  $('t-run').classList.toggle('on', touch.run);
+});
+touchButton('t-light', () => state === 'playing' && toggleFlashlight());
+touchButton('t-pause', () => (state === 'paused' ? resume() : pause()));
 
 // ---- interaction -----------------------------------------------------------------
 
@@ -483,10 +625,16 @@ function updatePlayer(dt) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(f);
   if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
   if (keys.has('KeyA') || keys.has('ArrowLeft')) wish.sub(right);
+  let analog = 1;
+  const stick = Math.min(1, Math.hypot(touch.mx, touch.my));
+  if (stick > 0.15 && wish.lengthSq() === 0) {
+    wish.addScaledVector(f, -touch.my).addScaledVector(right, touch.mx);
+    analog = Math.max(0.35, Math.min(1, (stick - 0.15) / 0.7)); // a light push creeps
+  }
   const moving = wish.lengthSq() > 0;
   if (moving) wish.normalize();
 
-  const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && moving && !player.eyesClosed;
+  const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.run) && moving && !player.eyesClosed;
   const sprinting = wantsSprint && !player.exhausted && player.stamina > 0;
   if (sprinting) {
     player.stamina = Math.max(0, player.stamina - dt);
@@ -497,6 +645,7 @@ function updatePlayer(dt) {
   }
   let speed = player.eyesClosed ? PLAYER.blind : sprinting ? PLAYER.sprint : PLAYER.walk;
   if (player.exhausted) speed *= 0.8;
+  if (!sprinting) speed *= analog;
   const k = 1 - Math.exp(-dt * 10);
   player.vel.lerp(wish.multiplyScalar(speed), k);
   player.pos.addScaledVector(player.vel, dt);
@@ -598,7 +747,9 @@ function updateHud(dt, rate, dread) {
   ui.warning.style.opacity = rate > 0 ? (0.55 + 0.45 * Math.sin(time * 14)).toFixed(2) : '0';
   const it = state === 'playing' ? findInteractable() : null;
   ui.prompt.classList.toggle('show', !!it);
-  if (it && ui.prompt.innerHTML !== it.text) ui.prompt.innerHTML = it.text;
+  const promptText = it && (touch.on ? it.text.replace('<kbd>E</kbd>', '<kbd>USE</kbd>') : it.text);
+  if (it && ui.prompt.innerHTML !== promptText) ui.prompt.innerHTML = promptText;
+  if (touch.on) $('t-use').classList.toggle('ready', !!it);
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) ui.toast.classList.remove('show');

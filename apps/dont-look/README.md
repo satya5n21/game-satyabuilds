@@ -21,6 +21,10 @@ npm run build:dont-look
   slowly. Lockers (E) hide you completely while it wanders past. Once it is enraged, nothing hides you.
 - **Noise.** Sprinting, slamming a locker, or opening the gate makes noise. If it hears you it stops,
   turns toward the sound, and wanders over, which usually means it is now facing you.
+- **Phones and tablets.** Play in landscape. Your left thumb drags a floating stick to move, and your
+  right thumb drags anywhere else to look. Hold **EYES** to close your eyes; **USE** lights up when there
+  is something to pick up or hide in; **RUN** toggles sprinting until you let go of the stick; **LIGHT**
+  toggles the flashlight. The game pauses if you turn the phone upright or switch apps.
 - **Its behaviour.** It wanders the facility crying, often toward your area, and sometimes sits in a
   corner with its face in its hands (mostly safe unless you get in front of it and close).
 
