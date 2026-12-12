@@ -61,6 +61,17 @@
         "apps/space-racer"
       ],
       "port": 5183
+    },
+    {
+      "name": "northbound",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/northbound/vite.config.js",
+        "apps/northbound"
+      ],
+      "port": 5184
     }
   ]
 }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Northbound: a quiet drive through the snow, built twice by two different AI models. Astra 6.3 by default, Opus 5.5 one click away." />
+    <meta name="theme-color" content="#071325" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Northbound</title>
+    <link rel="stylesheet" href="./src/shell.css" />
+  </head>
+  <body>
+    <div id="stage"></div>
+
+    <!-- Bottom-left: swap between the two builds of the same prompt. -->
+    <button id="swap" type="button" aria-live="polite">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4" />
+      </svg>
+      <span id="swap-label"></span>
+    </button>
+
+    <noscript><p class="nojs">Northbound needs JavaScript.</p></noscript>
+    <script type="module" src="./src/shell.js"></script>
+  </body>
+</html>

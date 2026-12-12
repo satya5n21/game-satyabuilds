@@ -1,0 +1,27 @@
+{
+  "id": "northbound",
+  "number": 6,
+  "order": 60,
+  "title": "Northbound",
+  "category": "One prompt, two AI drivers",
+  "description": "A quiet drive north through alpine snow, written twice from the same prompt. Astra 6.3 opens by default; tap the corner icon to swap in the Opus 5.5 version and compare.",
+  "tag": "Driving, two builds",
+  "cta": "Drive",
+  "accent": "#9fe6ff",
+  "status": "prototype",
+  "date": "2026-12-12",
+  "route": "/northbound/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "touch"
+  ],
+  "capture": {
+    "waitMs": 6000,
+    "hide": ["#swap"]
+  }
+}
