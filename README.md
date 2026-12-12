@@ -24,6 +24,7 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | 4 | [Don't Look](apps/dont-look/): hide from SCP-096 in a breached Foundation site (Three.js + Vite) | `/dont-look/` | `npm run dev:dont-look` (port 5182) |
 | 5 | [Space Racer](apps/space-racer/): an arcade racer on a track orbiting the Earth (Three.js + Vite) | `/space-racer/` | `npm run dev:space-racer` (port 5183) |
 | 6 | [Northbound](apps/northbound/): a snowy mountain drive built twice from one prompt, Astra 6.3 and Opus 5.5 (Three.js + Vite) | `/northbound/` | `npm run dev:northbound` (port 5184) |
+| 7 | [Skybreak](apps/skybreak/): a first-person destruction time trial built by Astra 6.3 (Three.js + cannon-es + Vite) | `/skybreak/` | `npm run dev:skybreak` (port 5185) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 

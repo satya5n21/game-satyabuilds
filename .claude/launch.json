@@ -72,6 +72,17 @@
         "apps/northbound"
       ],
       "port": 5184
+    },
+    {
+      "name": "skybreak",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/skybreak/vite.config.js",
+        "apps/skybreak"
+      ],
+      "port": 5185
     }
   ]
 }

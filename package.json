@@ -7,7 +7,8 @@
         "apps/the-stars-remain",
         "apps/dont-look",
         "apps/space-racer",
-        "apps/northbound"
+        "apps/northbound",
+        "apps/skybreak"
     ],
     "scripts": {
         "capture": "node scripts/capture-stills.mjs",
@@ -18,14 +19,16 @@
         "dev:dont-look": "npm run dev -w apps/dont-look",
         "dev:space-racer": "npm run dev -w apps/space-racer",
         "dev:northbound": "npm run dev -w apps/northbound",
+        "dev:skybreak": "npm run dev -w apps/skybreak",
         "build:still-water": "npm run build -w apps/still-water",
         "build:lantern-drift": "npm run build -w apps/lantern-drift",
         "build:the-stars-remain": "npm run build -w apps/the-stars-remain",
         "build:dont-look": "npm run build -w apps/dont-look",
         "build:space-racer": "npm run build -w apps/space-racer",
         "build:northbound": "npm run build -w apps/northbound",
+        "build:skybreak": "npm run build -w apps/skybreak",
         "build:site": "node scripts/build-hub.mjs",
-        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:site && node scripts/build-static.mjs",
+        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:skybreak && npm run build:site && node scripts/build-static.mjs",
         "build": "npm run build:static",
         "preview": "npm run build:static && wrangler dev",
         "deploy": "npm run build:static && wrangler deploy"
