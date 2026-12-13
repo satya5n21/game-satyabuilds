@@ -83,6 +83,17 @@
         "apps/skybreak"
       ],
       "port": 5185
+    },
+    {
+      "name": "docking-bay-7",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/docking-bay-7/vite.config.js",
+        "apps/docking-bay-7"
+      ],
+      "port": 5186
     }
   ]
 }

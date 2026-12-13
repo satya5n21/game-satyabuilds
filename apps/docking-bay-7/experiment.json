@@ -1,0 +1,26 @@
+{
+  "id": "docking-bay-7",
+  "number": 8,
+  "order": 80,
+  "title": "Docking Bay 7",
+  "category": "Escape Helios Ring",
+  "description": "Alien parasites have overrun Helios Ring. Fight through the crew quarters, hack the observation deck airlock and reach the last shuttle before it undocks.",
+  "tag": "Sci-fi FPS",
+  "cta": "Board the shuttle",
+  "accent": "#53eeff",
+  "status": "prototype",
+  "date": "2026-12-13",
+  "route": "/docking-bay-7/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "pointer-lock"
+  ],
+  "capture": {
+    "waitMs": 6000
+  }
+}
