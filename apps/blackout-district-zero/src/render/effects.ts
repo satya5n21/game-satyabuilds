@@ -83,8 +83,8 @@ export class Effects {
   }
 
   eject(from: Vector3, right: V3, shell: boolean, base: V3): void {
-    const i = this.nextCasing++ % CASINGS, r = (a: number, b: number): number => a + Math.random() * (b - a), k = r(1.7, 2.7);
-    this.casings[i] = { p: from.clone(), v: new Vector3(right.x * k + base.x, r(1.2, 2.1), right.z * k + base.z).add(rnd(0.3)), q: new Quaternion().random(), w: rnd(26), life: 9, shell, bounces: 0 };
+    const i = this.nextCasing++ % CASINGS, r = (a: number, b: number): number => a + Math.random() * (b - a), k = r(1.5, 3.1);
+    this.casings[i] = { p: from.clone(), v: new Vector3(right.x * k + base.x, r(1.2, 2.1), right.z * k + base.z).add(rnd(0.55)), q: new Quaternion().random(), w: rnd(26), life: 9, shell, bounces: 0 };
     (shell ? this.casingMesh : this.shellMesh).setMatrixAt(i, HIDE);
   }
 

@@ -110,3 +110,27 @@ test('an enemy never starts seeing the player without a clear line of sight', ()
   }
   assert.ok(checks > 15, `only ${checks} sightings`);
 });
+
+test('advancing on a hidden player gains ground, one squad member at a time', () => {
+  const gains: number[] = [], places = [{ show: [-20, 10], hide: [-28.6, 14] }, { show: [-20, 2], hide: [-22, -14] }, { show: [16, 14], hide: [24, 26] }];
+  for (const p of places) for (let seed = 1; seed <= 8; seed++) {
+    const g = new GameSim(buildYard(), { seed, enemies: false }), squad = new Squad('push'), from = new Map<Enemy, number>();
+    g.squads.push(squad);
+    for (const [i, x] of [-6, -2, 4].entries()) g.enemies.push(new Enemy(g, 500 + i, squad, { tier: 'soldier', pos: { x, y: 0, z: 12 }, yaw: Math.atan2(-(p.show[0] - x), -(p.show[1] - 12)), route: [{ x, y: 0, z: 12 }], weapon: 'ar6' }));
+    // The player shows up, then hides and stays there.
+    g.player.body.pos = { x: p.show[0], y: 0, z: p.show[1] };
+    run(g, 1.6); g.player.dead = false;
+    g.player.body.pos = { x: p.hide[0], y: 0, z: p.hide[1] };
+    run(g, 20, idleInput(), () => {
+      g.player.health = 100;
+      assert.ok(g.enemies.filter((e) => e.task === 'advance').length <= 1, 'one at a time');
+      for (const e of g.enemies) {
+        const d = Math.hypot(e.pos.x - p.hide[0], e.pos.z - p.hide[1]), a = from.get(e);
+        if (e.task === 'advance') { if (a === undefined) from.set(e, d); } else if (a !== undefined) { gains.push(a - d); from.delete(e); }
+      }
+    });
+  }
+  gains.sort((a, b) => a - b);
+  console.log(`${gains.length} advances, median gain ${gains[gains.length >> 1].toFixed(1)} m`);
+  assert.ok(gains.length >= 5 && gains[gains.length >> 1] >= 3);
+});

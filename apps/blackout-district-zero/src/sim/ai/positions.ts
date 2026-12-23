@@ -19,7 +19,7 @@ export const hiddenFrom = (w: CollisionWorld, p: V3, threatEye: V3): boolean =>
 /** Best nearby cover against a threat, preferring places that can shoot back. */
 export function findCover(
   w: CollisionWorld, nav: NavGrid, rng: Rng, from: V3, threatEye: V3, taken: V3[],
-  want: { maxMove: number; minThreat: number; idealThreat: number; awayFrom?: boolean },
+  want: { maxMove: number; minThreat: number; idealThreat: number; awayFrom?: boolean; /** Only cover at least this many metres nearer to the threat. */ closer?: number },
 ): CoverPick | null {
   const near: { s: number; i: number }[] = [];
   const dNow = dist2d(from, threatEye);
@@ -28,7 +28,7 @@ export function findCover(
     const move = dist2d(c.pos, from) + Math.abs(c.pos.y - from.y) * 3;
     if (move > want.maxMove) continue;
     const threat = dist2d(c.pos, threatEye);
-    if (threat < want.minThreat || (want.awayFrom && threat < dNow + 2)) continue;
+    if (threat < want.minThreat || (want.awayFrom && threat < dNow + 2) || (want.closer && threat > dNow - want.closer)) continue;
     if (taken.some((t) => dist2d(t, c.pos) < 1.8 && Math.abs(t.y - c.pos.y) < 1.5)) continue;
     near.push({ i, s: move + Math.abs(threat - want.idealThreat) * 0.55 + rng.next() * 4 });
   }

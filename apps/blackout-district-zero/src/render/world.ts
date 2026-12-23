@@ -106,9 +106,9 @@ export class WorldView {
     const r = new Rng(42), n = 74, geo = new BoxGeometry(1, 1, 1);
     geo.translate(0, 0.5, 0);
     const mat = new ShaderMaterial({
-      uniforms: { ...this.shared }, vertexShader: /* glsl */ `varying vec3 vWorld; varying vec3 vN; varying float vId;
+      uniforms: { ...this.shared }, vertexShader: /* glsl */ `varying vec3 vWorld; varying vec3 vN; flat varying float vId;
         void main() { vec4 w = instanceMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); vId = instanceMatrix[3].x * 3.1 + instanceMatrix[3].z; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */ `varying vec3 vWorld; varying vec3 vN; varying float vId; ${FOG_GLSL}
+      fragmentShader: /* glsl */ `varying vec3 vWorld; varying vec3 vN; flat varying float vId; ${FOG_GLSL}
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main() {
           float u = abs(vN.x) > 0.5 ? vWorld.z : vWorld.x; vec2 g = vec2(u / 1.9, vWorld.y / 3.1), c = floor(g), q = fract(g);

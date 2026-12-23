@@ -94,11 +94,11 @@ export function buildSurfaces(size: number, aniso: number): Record<MaterialId, S
     const stone = step(0.52, 0.8, grit[i]) * 0.09, c = crack(i, 0.0055) * step(0.42, 0.6, low[i]), t = 0.235 + low[i] * 0.09 + stone + (fine[i] - 0.5) * 0.07 - c * 0.13;
     return [t * 1.01, t, t * 0.985, 0.9 - stone, grit[i] * 0.55 + fine[i] * 0.5 - c * 1.6];
   });
-  const brick = M(2, 0, 3.4, (i, u, v) => {
+  const brick = M(2, 0, 2.4, (i, u, v) => {
     const rows = 26, y = v * rows, row = Math.floor(y), x = u * 8 + (row % 2) * 0.5, col = Math.floor(x), fx = x - col, fy = y - row;
     const mortar = 1 - step(0.02, 0.05, Math.min(fx, 1 - fx)) * step(0.07, 0.17, Math.min(fy, 1 - fy));
     const id = ((((col % 8) * 73 + row * 151) * 2654435761) >>> 0) / 4294967296, t = 0.72 + id * 0.42 + (fine[i] - 0.5) * 0.35, dirt = step(0.5, 0.85, streak[i]) * 0.2;
-    return [mix(0.42 * t, 0.42, mortar) - dirt * 0.4, mix(0.225 * t, 0.39, mortar) - dirt * 0.3, mix(0.17 * t, 0.35, mortar) - dirt * 0.25, 0.92, (1 - mortar) * 1.2 + fine[i] * 0.5];
+    return [mix(0.35 * t, 0.37, mortar) - dirt * 0.4, mix(0.215 * t, 0.345, mortar) - dirt * 0.3, mix(0.175 * t, 0.31, mortar) - dirt * 0.25, 0.92, (1 - mortar) * 1.2 + fine[i] * 0.5];
   });
   const wood = M(2, 0, 2.2, (_i, u, v) => {
     const plank = u * 10, id = ((Math.floor(plank) * 2654435761) >>> 0) / 4294967296, edge = step(0, 0.05, Math.min(plank % 1, 1 - (plank % 1)));

@@ -400,7 +400,7 @@ export class Enemy {
       maxMove: kind === 'retreat' ? 24 : kind === 'advance' ? 17 : 13,
       minThreat: this.def.kind === 'shotgun' ? 4 : 6,
       idealThreat: kind === 'retreat' ? d + 12 : kind === 'advance' ? Math.max(6, Math.min(d - 6, this.ideal())) : Math.max(d * 0.95, this.ideal() * 0.7),
-      awayFrom: kind === 'retreat',
+      awayFrom: kind === 'retreat', closer: kind === 'advance' ? 3 : undefined,
     });
     if (!pick) return false;
     this.cover = pick;
@@ -437,13 +437,23 @@ export class Enemy {
     const allies = this.squad.alive().filter((e) => e !== this && e.awareness === 'combat');
     const canFlank = (!this.squad.flanker || this.squad.flanker.dead || this.squad.flanker.task !== 'flank') && !this.broke;
     if (canFlank && allies.length > 0 && this.suppression < 0.4 && r.chance(t.flank * (unseen > 1.5 ? 0.9 : 0.4)) && this.startFlank(allies[0])) return;
-    if (unseen > 2 && !this.broke && r.chance(0.35 + t.aggression * 0.5) && this.seekCover('advance')) {
-      if (allies.length) this.say('advancing');
+    const a = this.squad.advancer, canAdvance = !this.broke && (!a || a === this || a.dead || a.task !== 'advance');
+    if (unseen > 1.5 && canAdvance && r.chance(0.35 + t.aggression * 0.6) && this.seekCover('advance')) {
+      this.squad.advancer = this;
+      if (allies.length) { this.say('advancing'); this.askForCover(allies); }
       return;
     }
     if (this.seekCover('toCover')) return;
     this.setTask('engage', r.range(1, 2.2));
     this.sidestep();
+  }
+
+  /** A squadmate in cover keeps the target's head down while this one moves. */
+  private askForCover(allies: Enemy[]): void {
+    const mate = allies.find((e) => e.task === 'inCover' && e.rounds >= 4 && e.reloading <= 0 && e.suppression < 0.5 && e.known && e.known.error < 4);
+    if (!mate) return;
+    mate.setTask('peek', this.g.rng.range(2, 3));
+    mate.suppressShots = this.g.rng.int(4, 8);
   }
 
   private sidestep(): void {
@@ -522,7 +532,7 @@ export class Enemy {
     if (this.suppression > 0.55 && this.taskT < this.taskDur + 2.5) { if (this.g.rng.chance(0.01)) this.say('suppressed'); return; }
     if (this.rounds <= 0) { if (this.taskT > 14) this.beginHunt(); return; }
     if (unseen > 11) { this.beginHunt(); return; }
-    if (this.peeks >= 3 || (unseen > 5 && this.peeks >= 1)) { this.peeks = 0; this.next(unseen); if (this.task !== 'inCover') return; }
+    if (this.peeks >= 3 || (unseen > 2.5 && this.peeks >= 1)) { this.peeks = 0; this.next(unseen); if (this.task !== 'inCover') return; }
     this.peeks++;
     this.setTask('peek', this.g.rng.range(1.5, 2.8));
     // Fire at the last known position now and then to keep the player down.

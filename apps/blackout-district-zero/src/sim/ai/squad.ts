@@ -8,6 +8,8 @@ export class Squad {
   /** Members allowed to shoot at full accuracy, so a group does not delete the player at once. */
   readonly tokens: { holder: Enemy; until: number }[] = [];
   flanker: Enemy | null = null;
+  /** The one member moving up while the others cover. */
+  advancer: Enemy | null = null;
   lastCallout = -99;
   /** When this squad last fired at the player. The first burst after a calm spell is a warning. */
   lastFired = -99;

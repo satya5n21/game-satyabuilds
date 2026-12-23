@@ -214,7 +214,7 @@ export class ViewModel {
 
   /** Bandaging the left forearm, or an injector into it. */
   private poseMedical(item: 'bandage' | 'medkit', t: number, dur: number): void {
-    const up = ramp(t, 0.12, 0.45) * (1 - ramp(t, dur - 0.35, dur)), y = lerp(-0.45, -0.115, up);
+    const up = ramp(t, 0.12, 0.45) * (1 - ramp(t, dur - 0.35, dur)), y = lerp(-0.45, item === 'bandage' ? -0.055 : -0.115, up);
     const left: Hold = { pos: new Vector3(0.05, y, -0.33), quat: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -1.25).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.5)) };
     const target = new Vector3(-0.045, y - 0.005, -0.285);
     let p: Vector3;
