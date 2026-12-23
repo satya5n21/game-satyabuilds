@@ -1,11 +1,17 @@
 import { type V3, rightOf } from '../core/math.ts';
 import { MATERIAL_SURFACE, type MaterialId, type SurfaceId } from '../data/surfaces.ts';
 import { BULLET, MOVE, SIGHT } from '../sim/collision.ts';
-import type { BoxDef, DoorDef, LampDef, PaneDef, PropDef, PropKind } from './types.ts';
+import type { ContainerKind } from '../data/loot.ts';
+import type { BoxDef, ContainerDef, DoorDef, LampDef, PaneDef, PropDef, PropKind } from './types.ts';
 
 export const SOLID = MOVE | SIGHT | BULLET;
 /** Face bits for `skip`. */
 export const FACE = { px: 1, nx: 2, py: 4, ny: 8, pz: 16, nz: 32 } as const;
+
+/** Where hands reach a container: distance ahead of its centre, and height. */
+const REACH_AT: Record<ContainerKind, [ahead: number, up: number]> = {
+  desk: [-0.46, 0.6], cabinet: [0.32, 0.8], locker: [0.35, 1.2], crate: [0, 0], duffel: [0, 0.4], safe: [0.36, 0.45], register: [0, 0.3], medBox: [0.2, 0.4], ammoBox: [0, 0.66], fridge: [0.42, 1.1], suitcase: [0, 0.34], toolChest: [0.34, 0.6], dresser: [0.33, 0.6], car: [0.4, 1.02],
+};
 
 export interface BoxOptions { yaw?: number; flags?: number; surface?: SurfaceId; visible?: boolean; skip?: number; texels?: number }
 
@@ -24,7 +30,27 @@ export class LevelBuilder {
   readonly lamps: LampDef[] = [];
   readonly doors: DoorDef[] = [];
   readonly panes: PaneDef[] = [];
+  readonly containers: ContainerDef[] = [];
   private seed = 1;
+
+  /** A prop that can be searched. */
+  loot(kind: Exclude<ContainerKind, 'car'>, x: number, z: number, yaw = 0, o: { y?: number; size?: number } = {}): void {
+    this.prop(kind, x, z, yaw, o);
+    const [a, up] = kind === 'crate' ? [0, (o.size ?? 1) + 0.1] : REACH_AT[kind];
+    this.containers.push({ id: `c${this.containers.length}`, kind, pos: { x: x - Math.sin(yaw) * a, y: (o.y ?? 0) + up, z: z - Math.cos(yaw) * a } });
+  }
+  /** A parked car whose glove box can be reached through the side window. */
+  lootCar(x: number, z: number, yaw: number, y = 0): void {
+    this.prop('car', x, z, yaw, { y });
+    const r = rightOf(yaw), f = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+    for (const s of [1]) this.containers.push({ id: `c${this.containers.length}`, kind: 'car', pos: { x: x + r.x * 0.98 * s + f.x * 0.2, y: y + 1, z: z + r.z * 0.98 * s + f.z * 0.2 } });
+  }
+  /** Drivable slope with fine invisible steps under it. Climbs along yaw 0 = -Z from `z`. */
+  ramp(x: number, z: number, y0: number, y1: number, width: number, length: number): void {
+    const n = Math.ceil((y1 - y0) / 0.105), rise = (y1 - y0) / n, run = length / n;
+    this.props.push({ kind: 'ramp', x, y: y0, z, yaw: 0, seed: this.seed++, dims: [width, y1 - y0, length] });
+    for (let i = 0; i < n; i++) { const top = y0 + rise * (i + 1); this.collider(x, Math.max(y0 - 0.02, top - 0.4), z - (i + 0.5) * run, width, Math.min(0.4, top - y0 + 0.02), run, 'concrete'); }
+  }
 
   box(x: number, y: number, z: number, w: number, h: number, d: number, mat: MaterialId, o: BoxOptions = {}): void {
     if (w <= 0.001 || h <= 0.001 || d <= 0.001) return;
@@ -140,6 +166,31 @@ export class LevelBuilder {
       case 'forklift': part(0, 0.1, -0.2, 1.1, 1.05, 2, 'steel'); part(0, 0.1, 1, 0.9, 2, 0.16, 'steel', MOVE | BULLET); break;
       case 'generator': part(0, 0, 0, 1.1, 1.25, 2.1, 'steel'); break;
       case 'fence': part(0, 0, 0, size ?? 3, 2.1, 0.06, 'sheet', MOVE); break;
+      case 'duffel': part(0, 0, 0, 0.75, 0.32, 0.36, 'fabric', MOVE); break;
+      case 'safe': part(0, 0, 0, 0.62, 0.82, 0.56, 'steel'); break;
+      case 'register': break;
+      case 'fridge': part(0, 0, 0, 0.72, 1.8, 0.7, 'sheet'); break;
+      case 'toolChest': part(0, 0, 0, 0.85, 0.92, 0.5, 'steel'); break;
+      case 'dresser': part(0, 0, 0, 1.15, 0.9, 0.5, 'wood'); break;
+      case 'bed': part(0, 0, 0, 1.5, 0.52, 2.05, 'fabric'); break;
+      case 'sofa': part(0, 0, 0, 1.95, 0.45, 0.85, 'fabric'); part(0, 0.45, -0.32, 1.95, 0.38, 0.2, 'fabric'); break;
+      case 'stove': part(0, 0, 0, 0.62, 0.9, 0.62, 'steel'); break;
+      case 'counter': part(0, 0, 0, size ?? 2.4, 1.02, 0.62, 'wood'); break;
+      case 'rack': part(0, 0, 0, size ?? 2.4, 1.52, 0.62, 'sheet'); break;
+      case 'bus': part(0, 0.35, 0, 2.5, 0.95, 10.4, 'steel'); part(0, 1.3, 0, 2.46, 1.1, 10.3, 'glass', MOVE | BULLET); part(0, 2.4, 0, 2.5, 0.55, 10.4, 'sheet'); part(0, 0, 3.4, 2.3, 0.5, 1, 'fabric'); part(0, 0, -3.1, 2.3, 0.5, 1, 'fabric'); break;
+      case 'trafficLight': part(0, 0, 0, 0.16, 3.4, 0.16, 'steel'); break;
+      case 'bench': part(0, 0, 0, 1.7, 0.46, 0.5, 'wood'); break;
+      case 'planter': part(0, 0, 0, size ?? 1.6, 0.62, 0.8, 'concrete'); break;
+      case 'mapTable': part(0, 0, 0, 2.2, 0.92, 1.2, 'wood'); break;
+      case 'stash': part(0, 0, 0, 2.6, 2.1, 0.62, 'steel'); break;
+      case 'acUnit': part(0, 0, 0, 1.3, 1, 0.9, 'sheet'); break;
+      case 'waterTank': part(0, 0, 0, 1.9, 2.5, 1.9, 'steel'); break;
+      case 'tent': for (const s of [-1.48, 1.48]) part(s, 0, 0, 0.06, 1.75, 4, 'fabric', SIGHT); part(0, 0, -2, 3, 2.2, 0.06, 'fabric', SIGHT); break;
+      case 'blastDoor': part(0, 0, 0, 2.4, 2.6, 0.3, 'steel'); break;
+      case 'corkboard': part(0, 0, 0, 1.9, 0.02, 0.06, 'wood', 0); break;
+      case 'tree': part(0, 0, 0, 0.34, 3, 0.34, 'wood'); break;
+      case 'hatch': part(0, 0, 0, 1.3, 0.1, 1.3, 'steel'); break;
+      case 'awning': case 'phone': case 'ramp':
       case 'monitor': case 'cone': case 'papers': case 'sign': case 'strip': case 'pipe': case 'cable': case 'chair': case 'target': case 'radiator': case 'tarp': case 'weeds': case 'suitcase': break;
     }
   }

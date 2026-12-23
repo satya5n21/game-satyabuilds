@@ -14,21 +14,20 @@ import { Rng } from '../src/core/rng.ts';
 import { MATERIAL_ALBEDO } from '../src/data/surfaces.ts';
 import { type Face, type FaceLayout, layoutFaces } from '../src/levels/faces.ts';
 import type { LampDef, LevelDef } from '../src/levels/types.ts';
-import { buildYard } from '../src/levels/yard.ts';
+import { LEVELS, type LevelId } from '../src/levels/index.ts';
 import { buildProps } from '../src/render/props.ts';
 import { BULLET, CollisionWorld } from '../src/sim/collision.ts';
 
 const VERSION = 5;
 const RAYS = 72, PROP_RAYS = 28, PROBE_RAYS = 56, BOUNCES = 4;
 const RANGE = 6;
-const PROBE = { step: { x: 1, y: 1.4, z: 1 }, y0: 0.6, ny: 5 };
-const LEVELS: Record<string, () => LevelDef> = { yard: buildYard };
+const PROBE = { step: { x: 1, y: 1.4, z: 1 }, y0: 0.6, layers: 5 };
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'baked');
 
 interface Scene { level: LevelDef; layout: FaceLayout; world: CollisionWorld; bare: CollisionWorld; albedo: Float32Array }
 
 function scene(id: string): Scene {
-  const level = LEVELS[id](), layout = layoutFaces(level.boxes);
+  const level = LEVELS[id as LevelId](), layout = layoutFaces(level.boxes);
   // `world` includes stand-ins for props, for contact shadows. `bare` leaves them out, for lighting the props themselves.
   const world = new CollisionWorld(), bare = new CollisionWorld();
   level.boxes.forEach((b, i) => {
@@ -176,14 +175,14 @@ const shared = (n: number): SharedArrayBuffer => new SharedArrayBuffer(n);
 const encode = (v: number): number => Math.round(Math.sqrt(clamp01(v / RANGE)) * 255);
 
 async function bake(id: string, ifStale: boolean): Promise<void> {
-  const s = scene(id), { layout, level } = s;
+  const s = scene(id as LevelId), { layout, level } = s;
   const props = [...buildProps(level.props)].map(([finish, g]) => ({ finish, pos: g.attributes.position.array as Float32Array, nor: g.attributes.normal.array as Float32Array, count: g.attributes.position.count }));
   const hash = createHash('sha1').update(JSON.stringify([VERSION, RAYS, level, props.map((q) => [q.finish, q.count, createHash('sha1').update(q.pos).digest('hex')])])).digest('hex');
   const metaPath = join(outDir, `${id}.json`);
   if (ifStale) try { if (JSON.parse(readFileSync(metaPath, 'utf8')).hash === hash) { console.log(`[bake] ${id} is up to date`); return; } } catch { /* not baked yet */ }
   const t0 = performance.now(), W = layout.width, H = layout.height, size = W * H;
   const texels = layout.faces.reduce((n, f) => n + f.rw * f.rh, 0), verts = props.reduce((n, q) => n + q.count, 0);
-  const B = level.bounds, nx = Math.round(B.maxX - B.minX) + 1, nz = Math.round(B.maxZ - B.minZ) + 1, probes = nx * nz * PROBE.ny;
+  const B = level.bounds, nx = Math.round(B.maxX - B.minX) + 1, nz = Math.round(B.maxZ - B.minZ) + 1, ny = level.probeLayers ?? PROBE.layers, probes = nx * nz * ny;
   console.log(`[bake] ${id}: ${layout.faces.length} faces, ${texels} texels in ${W}x${H}, ${probes} probes, ${verts} prop vertices`);
   const buffers = {
     direct: shared(size * 12), sun: shared(size * 12), hits: shared(texels * RAYS * 4), valid: shared(size), list: shared(texels * 12), lit: shared(size * 12),
@@ -228,7 +227,7 @@ async function bake(id: string, ifStale: boolean): Promise<void> {
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${id}.png`), png(W, H, rgb));
   writeFileSync(join(outDir, `${id}.bin`), bin);
-  writeFileSync(metaPath, JSON.stringify({ hash, range: RANGE, width: W, height: H, probes: { n: [nx, PROBE.ny, nz], min: { x: B.minX, y: PROBE.y0, z: B.minZ }, step: PROBE.step }, props: props.map((g) => ({ finish: g.finish, count: g.count })) }));
+  writeFileSync(metaPath, JSON.stringify({ hash, range: RANGE, width: W, height: H, probes: { n: [nx, ny, nz], min: { x: B.minX, y: PROBE.y0, z: B.minZ }, step: PROBE.step }, props: props.map((g) => ({ finish: g.finish, count: g.count })) }));
   console.log(`[bake] ${id} finished in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }
 

@@ -21,8 +21,8 @@ export type PropKind =
   | 'car' | 'van' | 'barrier' | 'barrel' | 'lamp' | 'pallet' | 'sandbags' | 'crate' | 'shelf' | 'table' | 'desk' | 'chair' | 'cabinet' | 'pipe'
   | 'cable' | 'dumpster' | 'cone' | 'rubble' | 'tyres' | 'strip' | 'floodlight' | 'papers' | 'sign' | 'bunk' | 'ammoBox' | 'medBox' | 'board'
   | 'target' | 'locker' | 'radiator' | 'fence' | 'tarp' | 'forklift' | 'generator' | 'armourRack' | 'monitor' | 'weeds' | 'suitcase'
-  | 'duffel' | 'safe' | 'register' | 'fridge' | 'toolChest' | 'dresser' | 'bed' | 'sofa' | 'stove' | 'bath' | 'bus' | 'trafficLight' | 'bench' | 'planter' | 'awning' | 'counter' | 'rack'
-  | 'ramp' | 'flare' | 'mapTable' | 'phone' | 'stash' | 'acUnit' | 'waterTank' | 'bollard' | 'tent' | 'hatch' | 'blastDoor' | 'corkboard' | 'pillarSign' | 'tree' | 'ambulance';
+  | 'duffel' | 'safe' | 'register' | 'fridge' | 'toolChest' | 'dresser' | 'bed' | 'sofa' | 'stove' | 'bus' | 'trafficLight' | 'bench' | 'planter' | 'awning' | 'counter' | 'rack'
+  | 'ramp' | 'mapTable' | 'phone' | 'stash' | 'acUnit' | 'waterTank' | 'tent' | 'hatch' | 'blastDoor' | 'corkboard' | 'tree';
 
 export interface PropDef { kind: PropKind; x: number; y: number; z: number; yaw: number; seed: number; size?: number; text?: string; /** Width, height and length, for props without a fixed size. */ dims?: [number, number, number] }
 
