@@ -51,7 +51,7 @@ try {
     for (const [id, key] of [['ar6', 'Digit1'], ['vesk9', 'Digit1'], ['brack12', 'Digit1'], ['tarnp9', 'Digit3']] as const) {
       await fresh([id]); await sleep(150); if (id === 'tarnp9') await b.tap(key); await sleep(1200); await put(-34, 0.05, 6, 0, 0); assert.equal(await get('h.weapon.def.id'), id);
       const a = await get<number>('g.shotsFired'); await press('right', true); await sleep(600); const y = await get<number>('p.pitch'); await press('left', true); await sleep(1000); await shot(`fire-${id}`); const climb = await get<number>('Math.max(p.pitch, p.eyePitch ?? p.pitch)'); await press('left', false); await press('right', false); await sleep(300);
-      const n = (await get<number>('g.shotsFired')) - a; assert.ok(n >= 1, `${id} fired ${n}`); const t = await get<number>('g.time'); await b.tap('KeyR'); await b.until('bdz.sim.player.hands.state === "ready" && bdz.sim.player.hands.weapon.chambered', 8); rows.push(`${id}: ${n} shots/s, reload ${((await get<number>('g.time')) - t).toFixed(1)} s, climb ${((climb - y) * 57.3).toFixed(1)}°`);
+      const n = (await get<number>('g.shotsFired')) - a; assert.ok(n >= 1, `${id} fired ${n}`); const t = await get<number>('g.time'); await b.tap('KeyR'); await b.until('bdz.sim.player.hands.state === "ready" && bdz.sim.player.hands.weapon.chambered', 8); rows.push(`${id}: ${n} fired while held, reload ${((await get<number>('g.time')) - t).toFixed(1)} s, climb ${((climb - y) * 57.3).toFixed(1)}°`);
     }
     return rows.join('; ');
   });
