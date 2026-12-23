@@ -1,6 +1,6 @@
 import {
   BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, IcosahedronGeometry, InstancedMesh, type IUniform, Matrix4, Mesh, MeshStandardMaterial,
-  Object3D, PMREMGenerator, PlaneGeometry, Quaternion, Scene, ShaderMaterial, type Texture, Vector2, Vector3, type WebGLRenderer, AdditiveBlending, CanvasTexture, ConeGeometry, DoubleSide, SRGBColorSpace,
+  Object3D, PMREMGenerator, PlaneGeometry, Quaternion, Scene, ShaderMaterial, type Texture, Vector2, Vector3, type WebGLRenderer, AdditiveBlending, CanvasTexture, ConeGeometry, DoubleSide, FrontSide, SRGBColorSpace,
 } from 'three';
 import { Rng } from '../core/rng.ts';
 import type { MaterialId } from '../data/surfaces.ts';
@@ -82,7 +82,7 @@ export class WorldView {
       const geo = new BufferGeometry(), S = surfaces[id];
       geo.setAttribute('position', new BufferAttribute(new Float32Array(g.pos), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array(g.nor), 3)); geo.setAttribute('tangent', new BufferAttribute(new Float32Array(g.tan), 4));
       geo.setAttribute('uv', new BufferAttribute(new Float32Array(g.uv), 2)); geo.setAttribute('uv1', new BufferAttribute(new Float32Array(g.uv1), 2)); geo.setIndex(g.idx);
-      const mat = lit(new MeshStandardMaterial({ map: S.map, normalMap: S.normal, normalScale: new Vector2(1, 1), lightMap: baked.lightmap, roughness: 1, metalness: S.metal }), { light: 'map', shared: this.shared, macro: true, puddles: id === 'asphalt' });
+      const mat = lit(new MeshStandardMaterial({ map: S.map, normalMap: S.normal, normalScale: new Vector2(1, 1), lightMap: baked.lightmap, roughness: 1, metalness: S.metal, shadowSide: FrontSide }), { light: 'map', shared: this.shared, macro: true, puddles: id === 'asphalt' });
       const mesh = new Mesh(geo, mat);
       mesh.castShadow = id !== 'asphalt'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       this.scene.add(mesh);
@@ -135,7 +135,7 @@ export class WorldView {
   }
 
   private addGlass(level: LevelDef): void {
-    const mat = new MeshStandardMaterial({ color: 0x8fa3a6, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.2, envMapIntensity: 1.1, side: DoubleSide, depthWrite: false });
+    const mat = new MeshStandardMaterial({ color: 0x8fa3a6, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.2, envMapIntensity: 1.1, side: DoubleSide, depthWrite: false, forceSinglePass: true });
     for (const p of level.panes) {
       const m = new Mesh(new PlaneGeometry(p.hx * 2, p.hy * 2), mat);
       m.position.set(p.x, p.y, p.z); m.rotation.y = p.yaw; m.renderOrder = 5;
@@ -188,7 +188,7 @@ export class WorldView {
     const mat = (c: number): ShaderMaterial => new ShaderMaterial({
       transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { uC: { value: new Color(c) } },
       vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
-      fragmentShader: 'uniform vec3 uC; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float e = pow(abs(dot(normalize(vN), vV)), 2.2); gl_FragColor = vec4(uC * e * pow(vUv.y, 1.7) * 0.16, 1.0); }',
+      fragmentShader: 'uniform vec3 uC; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float e = pow(abs(dot(normalize(vN), vV)), 2.2); gl_FragColor = vec4(uC * e * pow(clamp(vUv.y, 0.0, 1.0), 1.7) * 0.16, 1.0); }',
     });
     const warm = mat(0xffa95a);
     for (const p of level.props) if (p.kind === 'lamp' && p.size) {

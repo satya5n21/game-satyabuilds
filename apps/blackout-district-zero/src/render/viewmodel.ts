@@ -28,7 +28,7 @@ export class ViewModel {
   private arms: { r: Arm; l: Arm };
   private mats: ReturnType<typeof finish>[] = [];
   private sun = new DirectionalLight(0xffffff, 1); private flashLight = new PointLight(0xffb066, 0, 2.5, 1.6);
-  private flash: Mesh; private flashT = 0; private flashSize = 0.2;
+  private flash: Mesh; private flashT = 0; private flashSize = 0.2; private aimed = 0;
   private roll: Group; private injector: Group;
   private kickZ: Spring = spring(); private kickUp: Spring = spring(); private kickRoll: Spring = spring(); private bump: Spring = spring(); private dip: Spring = spring();
   private lagX: Spring = spring(); private lagY: Spring = spring();
@@ -63,7 +63,7 @@ export class ViewModel {
     return a;
   }
 
-  onShot(): void { this.flashT = 0.045; this.flash.rotation.z = Math.random() * 6.28; this.flash.scale.setScalar(this.flashSize * (0.8 + Math.random() * 0.45)); }
+  onShot(): void { this.flashT = 0.045; this.flash.rotation.z = Math.random() * 6.28; this.flash.scale.setScalar(this.flashSize * (0.8 + Math.random() * 0.45) * (1 - this.aimed * 0.35)); }
   /** Back to rest, for a new game. */
   reset(): void { this.shots = 0; this.flashT = 0; this.sprint = this.tilt = this.moving = this.low = 0; for (const s of [this.kickZ, this.kickUp, this.kickRoll, this.bump, this.dip, this.lagX, this.lagY]) s.x = s.v = 0; }
   /** Small knock used by reload clicks and landings. */
@@ -86,7 +86,7 @@ export class ViewModel {
     const k = w?.def.recoil ?? { stiffness: 400, damping: 24 };
     stepSpring(this.kickZ, 0, k.stiffness, k.damping, dt); stepSpring(this.kickUp, 0, k.stiffness * 0.8, k.damping, dt); stepSpring(this.kickRoll, 0, k.stiffness * 0.7, k.damping * 0.8, dt);
     stepSpring(this.bump, 0, 260, 17, dt); stepSpring(this.dip, 0, 130, 15, dt);
-    const heavy = w ? lerp(0.6, 1.25, clamp01((w.def.weight - 0.9) / 2.8)) : 1, ads = smooth(h.ads);
+    const heavy = w ? lerp(0.6, 1.25, clamp01((w.def.weight - 0.9) / 2.8)) : 1, ads = smooth(h.ads); this.aimed = ads;
     const lag = this.swayScale * heavy * lerp(1, 0.28, ads);
     stepSpring(this.lagX, clamp(look.x / Math.max(dt, 0.004), -7, 7) * 0.0085 * lag, 170, 20, dt); stepSpring(this.lagY, clamp(look.y / Math.max(dt, 0.004), -7, 7) * 0.007 * lag, 170, 20, dt);
     this.sprint = damp(this.sprint, p.sprinting && h.state !== 'reload' && h.state !== 'shell' ? 1 : 0, 10, dt); this.moving = damp(this.moving, p.airborne ? 0 : clamp01(p.speed / 3.5), 9, dt);
@@ -103,17 +103,17 @@ export class ViewModel {
       const breathe = Math.sin(g.time * 1.5) * 0.0016 * (1 - ads);
       pos.x += bx + this.lagX.x - this.side * 0.012 * (1 - ads); pos.y += by + breathe - this.lagY.x + this.dip.x * lerp(1, 0.4, ads) - p.crouch * 0.006 * (1 - ads); pos.z += this.kickZ.x + p.obstruction * 0.09 * (1 - ads);
       rx = this.kickUp.x + this.lagY.x * 1.6 + p.obstruction * 0.75 + this.bump.x; ry = this.lagX.x * -1.9 + bx * 0.9 + 0.02 * (1 - ads); rz = this.kickRoll.x + this.lagX.x * 2.2 - this.side * 0.05 * (1 - ads) - p.crouch * 0.045 * (1 - ads) - p.lean * 0.05;
-      if (this.sprint > 0.001) { const s = this.sprint, pistol = w.def.kind === 'pistol'; pos.x -= (pistol ? 0.02 : 0.045) * s; pos.y -= (pistol ? 0.03 : 0.045) * s; pos.z += 0.04 * s; ry += (pistol ? 0.1 : 0.72) * s; rx -= (pistol ? 0.7 : 0.38) * s; rz += (pistol ? 0 : 0.3) * s + Math.cos(st) * 0.045 * s; }
+      if (this.sprint > 0.001) { const s = this.sprint, pistol = w.def.kind === 'pistol'; pos.x += (pistol ? 0 : 0.005) * s; pos.y -= (pistol ? 0.02 : 0.015) * s; pos.z += 0.03 * s; ry += (pistol ? 0.15 : 0.85) * s; rx += (pistol ? 0.55 : -0.2) * s; rz += (pistol ? 0.1 : 0.34) * s + Math.cos(st) * 0.045 * s; }
       const down = h.state === 'draw' ? 1 - smooth(t / h.dur) : h.state === 'holster' ? smooth(t / h.dur) : h.state === 'use' ? ramp(t, 0, 0.3) : 0, d = Math.max(down, this.low);
       pos.y -= d * 0.3; pos.x += d * 0.03; rx -= d * 0.75; rz -= d * 0.35;
       if (h.state === 'inspect') {
         const q = t / h.dur, env = ramp(q, 0, 0.12) * (1 - ramp(q, 0.88, 1)), a = lerp(0.95, -0.85, ramp(q, 0.4, 0.58));
         pos.x -= 0.075 * env; pos.y += 0.045 * env; pos.z -= 0.03 * env; ry += a * env; rz += a * -0.55 * env; rx += 0.16 * env + Math.sin(q * 14) * 0.012 * env;
       }
-      if (h.state === 'check') { const e = ramp(t, 0, 0.3) * (1 - ramp(t, h.dur - 0.3, h.dur)); pos.x -= 0.03 * e; pos.y += 0.035 * e; rz -= 0.62 * e; rx += 0.28 * e; ry += 0.16 * e; }
+      if (h.state === 'check') { const e = ramp(t, 0, 0.3) * (1 - ramp(t, h.dur - 0.3, h.dur)); pos.x -= 0.04 * e; pos.y += 0.09 * e; rz -= 0.6 * e; rx += 0.3 * e; ry += 0.22 * e; }
       if (this.tilt > 0.001) {
         const q = this.tilt * (h.state === 'reload' ? 1 - ramp(t, h.dur - 0.3, h.dur) * 0.6 : 1), tube = w.def.reload.type === 'tube', pistol = w.def.kind === 'pistol';
-        pos.x -= (tube ? 0.02 : 0.03) * q; pos.y += (tube ? 0.05 : pistol ? 0.03 : 0.028) * q; pos.z += 0.012 * q; rz += (tube ? 0.75 : -0.36) * q; rx += (tube ? 0.32 : 0.24) * q; ry += (tube ? 0.12 : 0.1) * q;
+        pos.x -= (tube ? 0.035 : 0.045) * q; pos.y += (tube ? 0.075 : pistol ? 0.055 : 0.095) * q; pos.z += (pistol ? 0.02 : -0.01) * q; rz += (tube ? 0.95 : -0.42) * q; rx += (tube ? 0.3 : 0.3) * q; ry += (tube ? 0.16 : 0.2) * q;
       }
       // Aim offset: scaled so the sights sit exactly where the bullets go despite the different field of view.
       ry += p.aimYaw * ratio; rx += p.aimPitch * ratio;
@@ -134,7 +134,9 @@ export class ViewModel {
       const z = m.muzzle.clone().applyQuaternion(rot).add(pos);
       this.flash.position.copy(z); this.flashLight.position.copy(z).add(new Vector3(0, 0.05, 0.05));
       const f = Math.tan((worldFov * DEG) / 2) / Math.tan((this.camera.fov * DEG) / 2), place = (v: Vector3, out: Vector3, far: number): void => { out.set(v.x * f, v.y * f, v.z).multiplyScalar(far).applyQuaternion(world.quaternion).add(world.position); };
-      place(z, this.muzzle, 1); place(m.eject.clone().applyQuaternion(rot).add(pos), this.eject, 1);
+      place(z, this.muzzle, 1); 
+      // Further along the same line of sight, where a real casing would already be small.
+      place(m.eject.clone().applyQuaternion(rot).add(pos), this.eject, 2.1);
     }
   }
 

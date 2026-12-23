@@ -76,10 +76,10 @@ export function buildSurfaces(size: number, aniso: number): Record<MaterialId, S
     const t = tone * (0.72 + low[i] * 0.4 + (fine[i] - 0.5) * 0.28 + (grit[i] - 0.5) * 0.12) * (1 - step(0.55, 0.8, streak[i]) * rain) * (1 - seam * 0.45) * (1 - hole * 0.6);
     return [t * (1 + warm), t, t * (1 - warm * 1.3), 0.86 + fine[i] * 0.12, fine[i] * 0.5 + grit[i] * 0.2 - seam * 1.2 - hole * 1.4 - crack(i, 0.004) * 0.4];
   });
-  const corrugated = (r: number, g: number, b: number, ribs: number, rust: number, metal: number): Surface => M(2, metal, 5, (i, u) => {
+  const corrugated = (r: number, g: number, b: number, ribs: number, rust: number, metal: number): Surface => M(2, metal, 3, (i, u) => {
     const w = (u * ribs) % 1, prof = step(0.05, 0.22, w) - step(0.55, 0.72, w);
     const k = step(0.62 - rust * 0.25, 0.75, low[i] * 0.6 + streak[i] * 0.5), t = 0.78 + mid[i] * 0.3 + prof * 0.06 + (grit[i] - 0.5) * 0.06;
-    return [mix(r * t, 0.34 * (0.6 + fine[i] * 0.6), k), mix(g * t, 0.2 * (0.6 + fine[i] * 0.5), k), mix(b * t, 0.12 * (0.6 + fine[i] * 0.4), k), mix(0.5 + fine[i] * 0.2, 0.92, k), prof * 2.2 + fine[i] * (0.05 + k * 0.4)];
+    return [mix(r * t, 0.29 * (0.6 + fine[i] * 0.6), k), mix(g * t, 0.19 * (0.6 + fine[i] * 0.5), k), mix(b * t, 0.13 * (0.6 + fine[i] * 0.4), k), mix(0.5 + fine[i] * 0.2, 0.92, k), prof * 2.2 + fine[i] * (0.05 + k * 0.4)];
   });
   const plaster = (r: number, g: number, b: number): Surface => M(3, 0, 1.3, (i, _u, v) => {
     const chip = step(0.66, 0.7, mid[i] * 0.7 + low[i] * 0.3), t = 0.8 + low[i] * 0.25 + (fine[i] - 0.5) * 0.08 - step(0.62, 0.95, streak[i]) * 0.09 - (v < 0.04 ? 0.1 : 0);
@@ -117,7 +117,7 @@ export function buildSurfaces(size: number, aniso: number): Record<MaterialId, S
 
   return {
     asphalt, concrete: concrete(0.62, 0.02, 0.2), concreteDark: concrete(0.44, 0, 0), brick, plaster: plaster(0.68, 0.65, 0.57), plasterGreen: plaster(0.47, 0.56, 0.5),
-    corrugated: corrugated(0.5, 0.52, 0.52, 10, 0.55, 0.45), containerRed: corrugated(0.47, 0.17, 0.12, 7, 0.45, 0.25), containerBlue: corrugated(0.17, 0.29, 0.39, 7, 0.35, 0.25),
-    containerOchre: corrugated(0.6, 0.42, 0.17, 7, 0.4, 0.25), steel, steelDark, wood, tile, roof, dirt, hazard, sandbag: dirt, glass: steel,
+    corrugated: corrugated(0.5, 0.52, 0.52, 10, 0.55, 0.45), containerRed: corrugated(0.42, 0.17, 0.13, 7, 0.45, 0.25), containerBlue: corrugated(0.17, 0.29, 0.39, 7, 0.35, 0.25),
+    containerOchre: corrugated(0.5, 0.4, 0.23, 7, 0.4, 0.25), steel, steelDark, wood, tile, roof, dirt, hazard, sandbag: dirt, glass: steel,
   };
 }

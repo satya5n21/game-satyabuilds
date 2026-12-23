@@ -18,7 +18,7 @@ export interface WeaponModel {
   materials: ReturnType<typeof finish>[];
 }
 
-const GUN = 0x1b1d1f, GUN2 = 0x26292c, POLY = 0x1d1f20, TAN = 0x6a5b43, OLIVE = 0x3b4030, STEEL = 0x55595c, WOOD = 0x5b3a22, BRASS = 0xa8843c;
+const GUN = 0x1b1d1f, GUN2 = 0x26292c, POLY = 0x1d1f20, TAN = 0x4d483b, OLIVE = 0x3b4030, STEEL = 0x55595c, WOOD = 0x402c1e, BRASS = 0xa8843c;
 
 type PartName = 'body' | keyof WeaponModel['parts'];
 
@@ -72,7 +72,7 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     const handle = k('handle'); handle.box('metal', GUN2, [-0.03, 0.058, -0.052], [0.026, 0.009, 0.012]); handle.bevel('metal', STEEL, [-0.043, 0.058, -0.052], [0.009, 0.015, 0.02], 0.003);
     magazine(k('mag'), [[-0.102, -0.02], [-0.04, -0.02], [-0.044, -0.085], [-0.058, -0.145], [-0.08, -0.2], [-0.14, -0.178], [-0.12, -0.13], [-0.105, -0.075]], 0.023, OLIVE);
     return { muzzle: new Vector3(0, 0.044, -0.59), eject: new Vector3(0.024, 0.048, -0.02), sight: new Vector3(0, 0.118, 0.052), relief: 0.15, right: hold(0, -0.072, 0.07, euler(-0.3, 0, 0)), left: hold(0, 0.026, -0.255, UNDER),
-      magHold: hold(0, -0.12, -0.083, euler(0.32, 0, 0)), boltHold: hold(-0.05, 0.05, -0.05, euler(0.2, 0.2, 0.9)), hip: new Vector3(0.105, -0.152, -0.27) };
+      magHold: hold(0, -0.12, -0.083, euler(0.32, 0, 0)), boltHold: hold(-0.05, 0.05, -0.05, euler(0.2, 0.2, 0.9)), hip: new Vector3(0.1, -0.14, -0.365) };
   },
   vesk9(k) {
     const b = k('body');
@@ -93,7 +93,7 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     const handle = k('handle'); handle.box('metal', GUN, [-0.028, 0.05, -0.125], [0.02, 0.008, 0.01]); handle.ball('metal', STEEL, [-0.04, 0.05, -0.125], 0.0085);
     magazine(k('mag'), [[-0.098, -0.02], [-0.062, -0.02], [-0.063, -0.12], [-0.072, -0.215], [-0.108, -0.21], [-0.1, -0.12]], 0.022, 0x26282a);
     return { muzzle: new Vector3(0, 0.038, -0.292), eject: new Vector3(0.025, 0.042, -0.03), sight: new Vector3(0, 0.1, 0.055), relief: 0.17, right: hold(0, -0.07, 0.068, euler(-0.22, 0, 0)), left: hold(0, -0.022, -0.139, euler(-0.08, 0, 0)),
-      magHold: hold(0, -0.135, -0.083, euler(0.12, 0, 0)), boltHold: hold(-0.05, 0.042, -0.125, euler(0.2, 0.2, 0.9)), hip: new Vector3(0.1, -0.142, -0.25) };
+      magHold: hold(0, -0.135, -0.083, euler(0.12, 0, 0)), boltHold: hold(-0.05, 0.042, -0.125, euler(0.2, 0.2, 0.9)), hip: new Vector3(0.095, -0.13, -0.345) };
   },
   brack12(k) {
     const b = k('body');
@@ -110,7 +110,7 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     const pump = k('pump'); pump.side('matte', WOOD, [[-0.335, -0.004], [-0.185, -0.004], [-0.18, 0.03], [-0.34, 0.03]], 0.044, [0, 0, 0], 0.01, 3); for (let i = 0; i < 9; i++) pump.box('matte', 0x3f2716, [0, 0.013, -0.325 + i * 0.0165], [0.0465, 0.026, 0.006]);
     const shell = k('shell'); shell.tube('matte', 0x7c1f19, [0, 0, -0.012], 0.0098, 0.046, 12); shell.tube('metal', BRASS, [0, 0, 0.017], 0.0101, 0.012, 12);
     return { muzzle: new Vector3(0, 0.046, -0.575), eject: new Vector3(0.026, 0.038, -0.02), sight: new Vector3(0, 0.087, 0.05), relief: 0.17, right: hold(0, -0.052, 0.105, euler(-0.75, 0, 0)), left: hold(0, 0.004, -0.26, UNDER),
-      magHold: hold(0, -0.045, -0.03, UNDER), boltHold: hold(0, 0.004, -0.26, UNDER), hip: new Vector3(0.108, -0.142, -0.27) };
+      magHold: hold(0, -0.045, -0.03, UNDER), boltHold: hold(0, 0.004, -0.26, UNDER), hip: new Vector3(0.105, -0.135, -0.385) };
   },
   tarnp9(k) {
     const b = k('body');
@@ -125,7 +125,7 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     for (const x of [-1, 1]) s.box('paint', 0xd8d2bd, [x * 0.0065, 0.0482, 0.0578], [0.0018, 0.0022, 0.0006]);
     magazine(k('mag'), [[0.022, -0.02], [0.055, -0.02], [0.07, -0.118], [0.074, -0.124], [0.014, -0.118], [0.016, -0.108]], 0.019, 0x2a2c2e);
     return { muzzle: new Vector3(0, 0.028, -0.122), eject: new Vector3(0.016, 0.038, -0.03), sight: new Vector3(0, 0.0515, 0.054), relief: 0.4, right: hold(0.001, -0.052, 0.04, euler(-0.14, 0, 0)), left: hold(-0.008, -0.06, 0.03, euler(-0.14, -0.35, 0)),
-      magHold: hold(0, -0.13, 0.045, euler(-0.14, 0, 0)), boltHold: hold(0, 0.03, 0.04, euler(1.2, 0, 1.5)), hip: new Vector3(0.09, -0.125, -0.4) };
+      magHold: hold(0, -0.13, 0.045, euler(-0.14, 0, 0)), boltHold: hold(0, 0.03, 0.04, euler(1.2, 0, 1.5)), hip: new Vector3(0.082, -0.108, -0.44) };
   },
 };
 
@@ -136,13 +136,19 @@ function magazine(k: Kit, outline: [number, number][], w: number, color: number)
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.box('matte', 0x15171a, [s * (w / 2 - 0.0003), top - 0.07 - i * 0.022, z - (top < 0 ? i * 0.004 : 0)], [0.0014, 0.0045, 0.022]);
 }
 
+type Built = { geo: [PartName, Map<Finish, BufferGeometry>][]; info: Omit<WeaponModel, 'root' | 'parts' | 'materials'> };
+const built = new Map<string, Built>();
+
 /** Assembles a weapon. The world copy (`fog` on) is merged into one piece to save draw calls. */
 export function buildWeapon(id: WeaponId, shared: Shared, fog: boolean): WeaponModel {
-  const kits = new Map<PartName, Kit>(), root = new Group(), parts: WeaponModel['parts'] = {}, mats = new Map<Finish, ReturnType<typeof finish>>();
-  const spare = new Kit(), info = BUILD[id]((name) => { if (fog && name === 'shell') return spare; const p = fog ? 'body' : name; if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; });
-  for (const [name, kit] of kits) {
+  // Shapes are shared by every copy, so a dropped weapon costs nothing to show.
+  const key = `${id}:${fog}`; let b = built.get(key);
+  if (!b) built.set(key, (b = shape(id, fog)));
+  const { geo: shapes, info } = b, root = new Group(), parts: WeaponModel['parts'] = {}, mats = new Map<Finish, ReturnType<typeof finish>>();
+  const clone = (h: Hold): Hold => ({ pos: h.pos.clone(), quat: h.quat.clone() });
+  for (const [name, list] of shapes) {
     const g = new Group();
-    for (const [f, geo] of kit.build()) {
+    for (const [f, geo] of list) {
       if (!mats.has(f)) mats.set(f, finish(f, 'object', shared, fog));
       const m = new Mesh(geo, mats.get(f)); m.castShadow = fog; m.frustumCulled = fog; g.add(m);
     }
@@ -150,7 +156,13 @@ export function buildWeapon(id: WeaponId, shared: Shared, fog: boolean): WeaponM
     if (name !== 'body') parts[name] = g;
   }
   if (parts.shell) parts.shell.visible = false;
-  return { root, parts, ...info, materials: [...mats.values()] };
+  return { root, parts, ...info, right: clone(info.right), left: clone(info.left), magHold: clone(info.magHold), boltHold: clone(info.boltHold), materials: [...mats.values()] };
+}
+
+function shape(id: WeaponId, fog: boolean): Built {
+  const kits = new Map<PartName, Kit>();
+  const spare = new Kit(), info = BUILD[id]((name) => { if (fog && name === 'shell') return spare; const p = fog ? 'body' : name; if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; });
+  return { geo: [...kits].map(([n, k]) => [n, k.build()]), info };
 }
 
 const GLOVE = 0x24262a, GLOVE2 = 0x34373b, SLEEVE = 0x43483a;

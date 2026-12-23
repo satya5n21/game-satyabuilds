@@ -12,6 +12,14 @@ interface Play { gain?: number; rate?: number; bus?: 'effects' | 'voices'; delay
 
 const MAX_VOICES = 56, SPEED_OF_SOUND = 343;
 
+/** Reverb data must match the device's sample rate, unlike ordinary buffers. */
+function resample(s: Float32Array, rate: number): Float32Array {
+  if (rate === RATE) return s;
+  const k = RATE / rate, out = new Float32Array(Math.floor(s.length / k));
+  for (let i = 0; i < out.length; i++) { const x = i * k, j = Math.floor(x), f = x - j; out[i] = s[j] * (1 - f) + (s[j + 1] ?? 0) * f; }
+  return out;
+}
+
 /** Plays simulation events. Distance, walls and rooms shape every sound the same way they shape what enemies hear. */
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -21,15 +29,19 @@ export class Sound {
   private volumes: Volumes; private live = 0; private g: GameSim | null = null;
   private eye: V3 = { x: 0, y: 0, z: 0 };
   /** 0 under open sky, 1 in a closed room. */
-  indoor = 0; private indoorGoal = 0; private probeT = 0; private breathT = 0; private heartT = 0; private muted = true;
+  indoor = 0; private indoorGoal = 0; private probeT = 0; private breathT = 0; private heartT = 0; private muted = true; private broken = false;
 
   constructor(volumes: Volumes) { this.volumes = volumes; this.bank = buildBank(); }
 
   /** Browsers only allow sound after a click or key press. */
   start(): void {
-    if (this.ctx) { void this.ctx.resume(); return; }
-    let c: AudioContext;
-    try { c = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
+    if (this.broken) return;
+    // Without a working sound device the game stays silent but playable.
+    try { this.build(new AudioContext({ latencyHint: 'interactive' })); } catch (e) { this.ctx = null; this.broken = true; console.warn('Sound is unavailable', e); }
+  }
+
+  private build(c: AudioContext): void {
     this.ctx = c;
     for (const [k, takes] of this.bank) this.buffers.set(k, takes.map((s) => { const b = c.createBuffer(1, s.length, RATE); b.copyToChannel(s as Float32Array<ArrayBuffer>, 0); return b; }));
     const gain = (v: number, to: AudioNode): GainNode => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -37,7 +49,7 @@ export class Sound {
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 20000; this.tone.connect(limit);
     this.master = gain(0, this.tone);
     this.bus = { effects: gain(1, this.master), voices: gain(1, this.master), ambience: gain(1, this.master) };
-    const reverb = (kind: 'room' | 'street'): GainNode => { const v = c.createConvolver(), [l, r] = impulse(kind, new Rng(kind.length)), b = c.createBuffer(2, l.length, RATE); b.copyToChannel(l as Float32Array<ArrayBuffer>, 0); b.copyToChannel(r as Float32Array<ArrayBuffer>, 1); v.buffer = b; v.connect(this.bus.effects); return gain(0, v); };
+    const reverb = (kind: 'room' | 'street'): GainNode => { const v = c.createConvolver(), [l, r] = impulse(kind, new Rng(kind.length)).map((s) => resample(s, c.sampleRate)), b = c.createBuffer(2, l.length, c.sampleRate); b.copyToChannel(l as Float32Array<ArrayBuffer>, 0); b.copyToChannel(r as Float32Array<ArrayBuffer>, 1); v.buffer = b; v.connect(this.bus.effects); return gain(0, v); };
     this.room = reverb('room'); this.street = reverb('street');
     const loop = (key: string, to: AudioNode): void => { const s = c.createBufferSource(); s.buffer = this.buffers.get(key)![0]; s.loop = true; s.connect(to); s.start(); };
     this.windTone = c.createBiquadFilter(); this.windTone.type = 'lowpass'; this.windTone.frequency.value = 2500;

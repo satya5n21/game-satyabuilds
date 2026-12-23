@@ -25,7 +25,7 @@ export class Hud {
   private body: Panel; private hp: HTMLElement; private hpText: HTMLElement; private vest: HTMLElement; private vestText: HTMLElement; private supplies: HTMLElement;
   private stamina: Panel; private staminaBar: HTMLElement; private stance: Panel; private prompt: HTMLElement; private bleeding: HTMLElement; private objective: Panel; private notices: HTMLElement; private captions: HTMLElement; private damage: HTMLElement;
   private dot: HTMLElement; private cross: HTMLElement; private marker: HTMLElement; private markerT = 0; private fps: HTMLElement; private use: HTMLElement; private useBar: HTMLElement;
-  private arcs: { el: HTMLElement; from: V3; t: number }[] = []; private lines: { el: HTMLElement; pos: V3; t: number; arrow: HTMLElement }[] = [];
+  private arcs: { el: HTMLElement; from: V3; t: number }[] = []; private lines: { el: HTMLElement; pos: V3; t: number; arrow: HTMLElement; text: string }[] = [];
   private text = new Map<HTMLElement, string>(); private last = { stance: '', slot: -1, state: '', item: -1 };
 
   constructor(parent: HTMLElement, settings: Settings) {
@@ -77,12 +77,14 @@ export class Hud {
           a.style.setProperty('--w', String(clamp01(0.45 + e.damage / 60))); this.arcs.push({ el: a, from, t: 1.6 });
           if (this.arcs.length > 6) this.arcs.shift()!.el.remove();
           this.body.show(5);
-        } else if (e.attacker === 0) { this.markerT = e.killed ? 0.32 : 0.16; this.marker.classList.toggle('kill', e.killed); this.marker.classList.toggle('armour', e.armoured && !e.killed); }
+        } else if (e.attacker === 0) { this.markerT = e.killed ? 0.32 : 0.16; this.marker.classList.toggle('kill', e.killed); this.marker.classList.toggle('armour', e.armoured && !e.killed); if (e.killed) this.showObjective(g, 3); }
         return;
       case 'callout': {
         if (!this.s.captions) return;
+        // Several enemies saying the same thing at once read as one line.
+        if (this.lines.some((x) => x.text === e.line && x.t > 1.2)) return;
         const l = el('caption', this.captions), arrow = el('arrow', l, 'span'), t = el('line', l, 'span'); t.textContent = LINES[e.line].text;
-        this.lines.push({ el: l, pos: e.pos, t: 2.6, arrow });
+        this.lines.push({ el: l, pos: e.pos, t: 2.6, arrow, text: e.line });
         if (this.lines.length > 4) this.lines.shift()!.el.remove();
         return;
       }

@@ -80,10 +80,10 @@ export class App {
   /** Draws one frame with everything in it, so nothing has to compile during a fight. */
   private warm(): void {
     const g = this.fresh(true); g.update(0.016, this.bot?.drive(g, 0.016) ?? new Bot().drive(g, 0.016));
-    this.resize(); this.cast.update(g, 0.016); this.effects.update(g, new Vector3(), 0.016); this.world.update(g, new Vector3(), 0); this.hands.update(g, this.camera, 60, { x: 0, y: 0 }, 0.016); this.hands.showAll(true);
+    this.resize(); this.cast.update(g, 0.016); this.effects.update(g, new Vector3(), 0.016); this.world.update(g, new Vector3(), 0); this.hands.update(g, this.camera, 60, { x: 0, y: 0 }, 0.016); this.hands.showAll(true); this.effects.showAll();
     const hidden: { frustumCulled: boolean }[] = [];
     this.world.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; hidden.push(o); } });
-    this.camera.position.set(0, 3, 20); this.draw(true);
+    this.camera.position.set(0, 3, 20); this.mode = 'play'; this.draw(true); this.mode = 'title';
     for (const o of hidden) o.frustumCulled = true;
     this.hands.showAll(false); this.cast.clear(); this.effects.reset(); this.hands.reset(); g.events.length = 0;
   }
@@ -236,14 +236,14 @@ export class App {
     this.world.update(g, c.position, this.time); this.cast.update(g, dt); this.effects.update(g, c.position, dt); this.hands.update(g, c, fov, look, dt);
     // Eyes adapt between daylight and dark rooms.
     const f = dirFrom(p.yaw, p.pitch), a = this.baked.field.sample(eye), b = this.baked.field.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
-    this.exposure = damp(this.exposure, 2 * Math.min(1.75, Math.max(0.85, (0.34 / Math.max(l, 0.02)) ** 0.42)), 2.2, dt || 1);
+    this.exposure = damp(this.exposure, 2 * Math.min(1.75, Math.max(0.85, (0.15 / Math.max(l, 0.012)) ** 0.45)), 2.2, dt || 1);
   }
   private sprintFov = 0;
 
   /** Slow camera move behind the title. */
   private drift(dt: number): void {
     const t = this.time * 0.05, c = this.camera;
-    c.position.set(-24 + Math.sin(t) * 2.5, 2.1 + Math.sin(t * 0.7) * 0.25, 5.5 + Math.cos(t * 0.8) * 1.2); c.rotation.set(0.045, -1.32 + Math.sin(t * 0.9) * 0.07, 0, 'YXZ'); c.fov = 52; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    c.position.set(16.5 + Math.sin(t) * 1.6, 1.9 + Math.sin(t * 0.7) * 0.2, 1.5 + Math.cos(t * 0.8) * 0.8); c.rotation.set(0.085, 1.5 + Math.sin(t * 0.9) * 0.06, 0, 'YXZ'); c.fov = 50; c.updateProjectionMatrix(); c.updateMatrixWorld();
     this.world.update(this.sim, c.position, this.time); this.cast.update(this.sim, dt); this.effects.update(this.sim, c.position, dt); this.exposure = 2;
   }
 

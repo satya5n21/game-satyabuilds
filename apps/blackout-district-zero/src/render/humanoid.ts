@@ -30,7 +30,7 @@ const APART: [number, number, number][] = [[J.head, J.pelvis, 0.52], [J.knL, J.k
 type Outfit = { helmet: boolean; vest: boolean; variant: number };
 
 function outfit(o: Outfit): BufferGeometry {
-  const cloth = [0x4b4f43, 0x545246, 0x44494a][o.variant], dark = 0x2b2d2b, skin = 0x9a7560, ash = 0xa9a79f, boots = 0x1d1b19, gear = [0x3a3b30, 0x343a3a, 0x413c30][o.variant];
+  const cloth = [0x4b4f43, 0x545246, 0x44494a][o.variant], dark = 0x2b2d2b, skin = 0x7a5f50, ash = 0x86847b, boots = 0x1d1b19, gear = [0x3a3b30, 0x343a3a, 0x413c30][o.variant];
   const kits = new Map<Part, Kit>(), k = (p: Part): Kit => { if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; };
   const limb = (p: Part, len: number, r0: number, r1: number, c: number): Kit => {
     const n = 5, q = k(p);
@@ -53,7 +53,7 @@ function outfit(o: Outfit): BufferGeometry {
   }
   // Head, scarf and headgear
   const h = k('head');
-  h.cyl('matte', skin, [0, 0.03, 0.01], 0.052, 0.09, 10).ball('matte', skin, [0, 0.165, -0.005], 0.098, [0.86, 1.14, 1], 14).box('matte', 0x86624f, [0, 0.155, -0.101], [0.022, 0.034, 0.024]);
+  h.cyl('matte', skin, [0, 0.03, 0.01], 0.052, 0.09, 10).ball('matte', skin, [0, 0.165, -0.005], 0.098, [0.86, 1.14, 1], 14).box('matte', 0x6c5244, [0, 0.155, -0.101], [0.022, 0.034, 0.024]);
   h.ball('matte', ash, [0, 0.105, -0.012], 0.099, [0.93, 0.72, 1.04], 12).cyl('matte', ash, [0, 0.055, 0.006], 0.082, 0.05, 12, [0, 0, 0], 0.072);
   for (const s of [-1, 1]) h.box('matte', 0x15110f, [s * 0.034, 0.178, -0.09], [0.028, 0.011, 0.014]);
   if (o.helmet) {
@@ -223,8 +223,15 @@ export class Cast {
   }
   private geometry(o: Outfit): BufferGeometry { const key = `${o.helmet}${o.vest}${o.variant}`; let g = this.outfits.get(key); if (!g) this.outfits.set(key, (g = outfit(o))); return g; }
 
+  private kept: Body | null = null;
+  /** Frees a body. The first one's material stays, because its compiled shader is shared by all later bodies. */
+  private drop(b: Body): void {
+    this.group.remove(b.mesh, b.gun.root); b.mesh.skeleton.dispose();
+    if (!this.kept) this.kept = b; else b.material.dispose();
+  }
+
   clear(): void {
-    for (const b of this.bodies.values()) { this.group.remove(b.mesh, b.gun.root); b.mesh.skeleton.dispose(); b.material.dispose(); }
+    for (const b of this.bodies.values()) this.drop(b);
     for (const o of this.items.values()) this.group.remove(o);
     this.bodies.clear(); this.items.clear();
   }
@@ -234,7 +241,7 @@ export class Cast {
 
   update(g: GameSim, dt: number): void {
     const live = new Set(g.enemies.map((e) => e.id));
-    for (const [id, b] of this.bodies) if (!live.has(id)) { this.group.remove(b.mesh, b.gun.root); b.mesh.skeleton.dispose(); b.material.dispose(); this.bodies.delete(id); }
+    for (const [id, b] of this.bodies) if (!live.has(id)) { this.drop(b); this.bodies.delete(id); }
     for (const e of g.enemies) {
       let b = this.bodies.get(e.id);
       if (!b) { b = new Body(this.geometry({ vest: e.tier.vest > 0, helmet: e.helmet > 0, variant: Math.floor(e.look * 2.999) }), this.shared, e.def.id); this.bodies.set(e.id, b); this.group.add(b.mesh, b.gun.root); }

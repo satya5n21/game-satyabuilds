@@ -34,12 +34,12 @@ export function buildYard(): LevelDef {
   b.prop('board', -28.2, 30.9, 0);
   b.prop('locker', -36.9, 31.4, 0);
   b.prop('bunk', -28, 19.6, 0);
-  b.prop('strip', -32.4, 25, Math.PI / 2, { y: 3.12 });
-  b.prop('strip', -32.4, 21, Math.PI / 2, { y: 3.12 });
+  b.prop('strip', -32.4, 25, Math.PI / 2, { y: 3.12, size: 1 });
+  b.prop('strip', -32.4, 21, Math.PI / 2, { y: 3.12, size: 1 });
   b.prop('cable', -29, 28, 0, { y: 0.06 });
   b.prop('papers', -30, 24, 0.4, { y: 0.06 });
-  b.lamp(p(-32.4, 25, 2.95), [1, 0.86, 0.68], 7, { radius: 0.5 });
-  b.lamp(p(-32.4, 21, 2.95), [1, 0.86, 0.68], 5, { radius: 0.5 });
+  b.lamp(p(-32.4, 25, 2.95), [1, 0.86, 0.68], 17, { radius: 0.5 });
+  b.lamp(p(-32.4, 21, 2.95), [1, 0.86, 0.68], 11, { radius: 0.5 });
 
   // ---- Firing lane ----
   b.wall(lane.x1, 17.85, lane.x1, -12, 0, 3, 0.3, 'concrete', [], { texels: 3 });

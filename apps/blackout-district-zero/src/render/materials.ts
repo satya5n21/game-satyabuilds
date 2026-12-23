@@ -36,18 +36,20 @@ export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, o.shared, { uBaked: baked });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;${o.light === 'vertex' ? '\nattribute vec3 aBaked; varying vec3 vBaked;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;${o.detail ? ' varying vec3 vSpot; varying vec3 vSpotN;' : ''}${o.light === 'vertex' ? '\nattribute vec3 aBaked; varying vec3 vBaked;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #ifdef USE_INSTANCING
           vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
         #endif
         vWorldN = inverseTransformDirection(transformedNormal, viewMatrix);
-        ${o.light === 'vertex' ? 'vBaked = aBaked;' : ''}`);
+        ${o.light === 'vertex' ? 'vBaked = aBaked;' : ''}
+        ${o.detail ? (o.light === 'object' ? `vSpot = position * ${o.fog === false ? '5.5' : '2.4'}; vSpotN = normal;` : 'vSpot = vWorld * 0.9; vSpotN = vWorldN;') : ''}`);
     let f = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWorld; varying vec3 vWorldN; uniform float uRange; uniform sampler2D uMacro; uniform vec3 uBaked;
         ${o.light === 'vertex' ? 'varying vec3 vBaked;' : ''}
+        ${o.detail ? 'varying vec3 vSpot; varying vec3 vSpotN;' : ''}
         ${FOG_GLSL}
         float puddle = 0.0;`)
       .replace('#include <lights_fragment_maps>', /* glsl */ `
@@ -69,8 +71,8 @@ export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * sampledDiffuseColor.a;\n${o.puddles ? 'roughnessFactor = mix(roughnessFactor * 0.92, 0.07, puddle);' : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.puddles ? 'normal = normalize(mix(normal, normalize(vNormal), puddle * 0.97));' : ''}`);
     if (o.detail) f = f.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-        vec3 w = abs(vWorldN); w /= (w.x + w.y + w.z);
-        vec3 grime = texture2D(uMacro, vWorld.zy * 0.9).rgb * w.x + texture2D(uMacro, vWorld.xz * 0.9).rgb * w.y + texture2D(uMacro, vWorld.xy * 0.9).rgb * w.z;
+        vec3 w = abs(vSpotN); w /= (w.x + w.y + w.z + 1e-4);
+        vec3 grime = texture2D(uMacro, vSpot.zy).rgb * w.x + texture2D(uMacro, vSpot.xz).rgb * w.y + texture2D(uMacro, vSpot.xy).rgb * w.z;
         diffuseColor.rgb *= 0.62 + grime.g * 0.5 + grime.b * 0.28;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (grime.g - 0.5) * 0.4, 0.05, 1.0);');
     s.fragmentShader = f;
@@ -83,7 +85,7 @@ export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial
 export function finish(kind: 'matte' | 'paint' | 'metal' | 'glow', light: LightSource, shared: Shared, fog = true): ReturnType<typeof lit> {
   const m = new MeshStandardMaterial({
     vertexColors: true, side: DoubleSide, shadowSide: DoubleSide,
-    roughness: { matte: 0.88, paint: 0.48, metal: 0.42, glow: 1 }[kind], metalness: { matte: 0, paint: 0.15, metal: 0.8, glow: 0 }[kind],
+    roughness: { matte: 0.88, paint: 0.48, metal: 0.5, glow: 1 }[kind], metalness: { matte: 0, paint: 0.15, metal: 0.72, glow: 0 }[kind],
   });
   if (kind === 'glow') { m.emissive = new Color(1, 1, 1); m.emissiveIntensity = 2.6; }
   const l = lit(m, { light, shared, detail: kind !== 'glow', fog });

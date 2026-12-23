@@ -56,8 +56,14 @@ export class Effects {
   reset(): void {
     this.bits = []; this.casings = []; this.nextHole = 0;
     for (let i = 0; i < HOLES; i++) this.holes.setMatrixAt(i, HIDE);
-    this.holes.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < CASINGS; i++) { this.casingMesh.setMatrixAt(i, HIDE); this.shellMesh.setMatrixAt(i, HIDE); }
+    for (const l of this.lights) l.t = 0;
+    for (const f of this.flashes) f.t = 0;
+    this.holes.instanceMatrix.needsUpdate = this.casingMesh.instanceMatrix.needsUpdate = this.shellMesh.instanceMatrix.needsUpdate = true;
   }
+
+  /** Shows what is normally hidden, so shaders compile during loading. The next update hides it again. */
+  showAll(): void { for (const f of this.flashes) f.mesh.visible = true; }
 
   private bit(b: Partial<Bit> & { p: Vector3; v: Vector3; life: number; size: number }): void {
     if (this.bits.length >= MAX) this.bits.shift();
