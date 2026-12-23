@@ -58,7 +58,7 @@ export class ViewModel {
   private item(fill: (k: Kit) => void): Group { const g = new Group(), k = new Kit(); fill(k); this.mesh(k.build(), g); g.visible = false; this.root.add(g); return g; }
   private arm(left: boolean): Arm {
     const a: Arm = { hand: new Group(), fore: new Group(), upper: new Group(), left };
-    this.mesh(buildHand(left, HAND_R, !left), a.hand); this.mesh(buildArm(FORE, 0.047, 0.031), a.fore); this.mesh(buildArm(UPPER, 0.062, 0.05), a.upper);
+    this.mesh(buildHand(left, HAND_R, !left), a.hand); this.mesh(buildArm(FORE, 0.041, 0.029), a.fore); this.mesh(buildArm(UPPER, 0.054, 0.044), a.upper);
     this.root.add(a.hand, a.fore, a.upper);
     return a;
   }

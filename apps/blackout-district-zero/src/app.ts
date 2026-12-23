@@ -23,7 +23,7 @@ import { type Quality, loadSettings, saveSettings } from './ui/settings.ts';
 type Mode = 'title' | 'play' | 'pause' | 'dead';
 
 const QUALITY: Record<Quality, { shadow: number; samples: number; bloom: boolean; pixels: number }> = {
-  low: { shadow: 1024, samples: 0, bloom: false, pixels: 1280 * 720 }, medium: { shadow: 2048, samples: 2, bloom: true, pixels: 1920 * 1080 }, high: { shadow: 3072, samples: 4, bloom: true, pixels: 2560 * 1440 },
+  low: { shadow: 1024, samples: 0, bloom: false, pixels: 1280 * 720 }, medium: { shadow: 2048, samples: 4, bloom: true, pixels: 1920 * 1080 }, high: { shadow: 3072, samples: 4, bloom: true, pixels: 2560 * 1440 },
 };
 
 /** Ties the simulation to the screen, the speakers and the player's hands. */

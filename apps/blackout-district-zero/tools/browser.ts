@@ -37,6 +37,8 @@ export class Browser {
     };
     await b.send('Runtime.enable'); await b.send('Log.enable'); await b.send('Page.enable');
     await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    // Without focus a headless page may not capture the mouse.
+    await b.send('Page.bringToFront'); await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await b.send('Page.navigate', { url });
     return b;
   }

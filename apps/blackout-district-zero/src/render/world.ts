@@ -113,6 +113,8 @@ export class WorldView {
         void main() {
           float u = abs(vN.x) > 0.5 ? vWorld.z : vWorld.x; vec2 g = vec2(u / 1.9, vWorld.y / 3.1), c = floor(g), q = fract(g);
           float win = step(0.27, q.x) * step(q.x, 0.73) * step(0.34, q.y) * step(q.y, 0.8) * step(0.12, hash(c * 1.7 + vId)) * step(abs(vN.y), 0.5) * step(4.0, vWorld.y);
+          // Far away the windows blend into the wall instead of shimmering.
+          win = mix(win, 0.22 * step(4.0, vWorld.y), smoothstep(0.16, 0.42, max(fwidth(g.x), fwidth(g.y))));
           float sunny = max(0.0, -dot(vN, uSunDir));
           float band = step(q.y, 0.12) * 0.25; vec3 base = mix(vec3(0.075, 0.075, 0.08), vec3(0.14, 0.1, 0.08), hash(vec2(vId, 1.0))) * (0.75 - band + sunny * vec3(2.0, 1.2, 0.7));
           vec3 glass = vec3(0.02, 0.024, 0.032) + pow(sunny, 2.0) * uFogSun * step(0.82, hash(c + vId)) * 1.8;
