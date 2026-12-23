@@ -1,0 +1,24 @@
+{
+  "name": "blackout-district-zero",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "bake": "node tools/bake.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
+    "build": "tsc --noEmit && node tools/bake.ts --if-stale && vite build",
+    "verify": "npm run check && npm run test && npm run build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.181.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/three": "^0.181.0",
+    "typescript": "~5.9.3",
+    "vite": "^5.4.10"
+  }
+}

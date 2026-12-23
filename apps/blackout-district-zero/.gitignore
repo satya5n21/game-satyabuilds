@@ -1,0 +1,4 @@
+dist/
+node_modules/
+# Generated from the level by tools/bake.ts, automatically when it is stale.
+public/baked/

@@ -1,0 +1,11 @@
+{
+  "id": "blackout-district-zero",
+  "number": 10,
+  "order": 100,
+  "title": "Blackout: District Zero",
+  "category": "Tactical extraction",
+  "description": "An evacuated district, a communications blackout nobody explained, and three armed factions. Go in on contract, take what matters and get out alive.",
+  "tag": "Extraction FPS",
+  "accent": "#d98a3d",
+  "status": "planned"
+}

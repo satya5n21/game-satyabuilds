@@ -9,7 +9,8 @@
         "apps/space-racer",
         "apps/northbound",
         "apps/skybreak",
-        "apps/docking-bay-7"
+        "apps/docking-bay-7",
+        "apps/blackout-district-zero"
     ],
     "scripts": {
         "capture": "node scripts/capture-stills.mjs",
@@ -22,6 +23,7 @@
         "dev:northbound": "npm run dev -w apps/northbound",
         "dev:skybreak": "npm run dev -w apps/skybreak",
         "dev:docking-bay-7": "npm run dev -w apps/docking-bay-7",
+        "dev:blackout-district-zero": "npm run dev -w apps/blackout-district-zero",
         "build:still-water": "npm run build -w apps/still-water",
         "build:lantern-drift": "npm run build -w apps/lantern-drift",
         "build:the-stars-remain": "npm run build -w apps/the-stars-remain",
@@ -30,6 +32,7 @@
         "build:northbound": "npm run build -w apps/northbound",
         "build:skybreak": "npm run build -w apps/skybreak",
         "build:docking-bay-7": "npm run build -w apps/docking-bay-7",
+        "build:blackout-district-zero": "npm run build -w apps/blackout-district-zero",
         "build:site": "node scripts/build-hub.mjs",
         "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:skybreak && npm run build:docking-bay-7 && npm run build:site && node scripts/build-static.mjs",
         "build": "npm run build:static",

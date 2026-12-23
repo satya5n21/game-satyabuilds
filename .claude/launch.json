@@ -94,6 +94,17 @@
         "apps/docking-bay-7"
       ],
       "port": 5186
+    },
+    {
+      "name": "blackout-district-zero",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/blackout-district-zero/vite.config.ts",
+        "apps/blackout-district-zero"
+      ],
+      "port": 5188
     }
   ]
 }
