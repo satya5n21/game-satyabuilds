@@ -8,8 +8,11 @@ Newest state first. Read this and [GAME_SPEC.md](GAME_SPEC.md) to continue; noth
 |---|---|
 | 0 Setup | Done |
 | 1 Playable FPS foundation | Done, acceptance test passes with real input (`tools/playthrough.ts`) |
-| 2 Satisfying combat | Built and tested by machine. **Waiting for the user's playtest of the gunplay** |
-| 3 Extraction loop | Not started. Do not start before the playtest |
+| 2 Satisfying combat | Built and tested by machine. No playtest result has been reported |
+| 3 Extraction loop | Done, acceptance test passes with real input (`tools/loop.ts`) |
+| 4 Full District Zero | Not started |
+
+Milestone 3 began because the user asked for it, without feedback on the gunplay. The playtest list below is still open and covers both milestones.
 
 Branch `blackout-district-zero`. The game is marked `planned` in `experiment.json`, so the hub does not link to it, and it is not part of `build:static`.
 
@@ -21,6 +24,11 @@ Branch `blackout-district-zero`. The game is marked `planned` in `experiment.jso
 - **Weapons:** rifle, SMG, pump shotgun, pistol. Recoil patterns, spread by stance and movement, aiming, tactical and empty reloads with individual magazines, shell-by-shell loading, fire modes, magazine check, inspection, pickup and switching. Bullets land within 0.1 pixel of the sights at 8 m.
 - **Damage:** hit zones, vest and helmet durability, bleeding, bandage, medkit, suppression, penetration by material, and a cap so no single shot kills from full health.
 - **Enemies:** Guard and Soldier tiers. Sight builds up over time and needs a clear line. Hearing uses the same events the player hears. They patrol, search, take cover, peek, flank, advance one at a time under covering fire, retreat, reload and call out what they are doing.
+- **Extraction loop:** main menu, hideout, contract board, stash and loadout, supplier, deployment by one of three entries, objective, loot, a ten-second countdown at one of three open ways out, results, rewards. Dying or abandoning costs the loadout and nothing else. A free kit is always there.
+- **Contracts:** recover intelligence, retrieve supplies, eliminate an officer. Generated for six places, three risk levels, with optional goals and three clients. 42 random deployments, walked by the bot with its health kept up, could all be finished after the fixes listed below; twelve are part of the tests.
+- **Inventory:** grid with stacking, turning, drag and drop, worn slots, weight, item details, lootable containers and bodies. The game keeps running while it is open.
+- **Saving:** in the browser, with a version, a checksum and a backup copy. A damaged save falls back to the backup. Closing the page during a deployment gives the loadout back. Export and import as a file.
+- **Downtown:** flats, shops, records office, garage, relief lot, courtyard, streets. About 100 containers. Tests check that every one, and every patrol point, entry and exit, can be reached.
 - **Level:** the yard, with armoury, firing lane, two-storey registry, depot with mezzanine, checkpoint and containers. Doors and breakable glass.
 - **Interface:** title, pause, settings (controls, keys, view, graphics, sound; saved in the browser), death screen that explains the cause, contextual HUD, captions. Menus checked at 1024×640, 1920×1080 and 2560×1080.
 - **Rendering:** baked light, one shadowed sun, HDR with bloom, dynamic resolution.
@@ -29,6 +37,9 @@ Branch `blackout-district-zero`. The game is marked `planned` in `experiment.jso
 
 These run without errors, but only a person can say whether they are good. They are the playtest list.
 
+- Whether the loop makes you want to go again: length of a deployment, value of loot, prices, contract pay
+- Whether Downtown is easy to read, and dark rooms are dark enough but not too dark
+- How the inventory handles in practice
 - How each weapon feels: recoil, weight, aiming speed, and whether the four really differ in use
 - Difficulty and fairness, and whether fights stay fun
 - How everything sounds. No one has listened yet; tests only prove that sounds exist, differ and do not clip
@@ -38,10 +49,12 @@ These run without errors, but only a person can say whether they are good. They 
 
 - Firefox and Safari (only Edge was used), high-refresh monitors
 - Any computer other than this one
+- Export and import of saves through the real file dialogs (the format itself is tested)
+- Economy over many deployments
 
 ## Incomplete by design
 
-Flashlight (Milestone 4), attachments and weapon condition (5), grenades, two more primaries, Heavy and Elite tiers and bosses (4 and 6), inventory, contracts, extraction, hideout and saved progress (3). The title screen therefore has no Continue button.
+Flashlight, documents, conditional ways out, weather, alarms, other zones and factions (Milestone 4), attachments, repair, unlocks and hideout upgrades (5), grenades, two more primaries, Elite tier and bosses (6). Reputation is counted and shown, but does not unlock anything yet.
 
 ## Placeholders
 
@@ -50,12 +63,24 @@ Flashlight (Milestone 4), attachments and weapon condition (5), grenades, two mo
 
 ## Known problems
 
-- Once an enemy loses the player, finding them again takes about 16 s (median over 75 runs), and in about a third of runs more than 20 s. Squads close in, but a patient player can wait them out. Decide after the playtest whether that is too easy.
-- The build is one 779 kB script (229 kB compressed), most of it three.js.
+- Starting takes about 9 s: sounds, textures, Downtown and shaders are all made while loading.
+- One frame of 50 ms in a minute of Downtown, unexplained. The 233 ms frame from Milestone 2 is also still unexplained, but was not seen again.
+- The build is one 910 kB script (274 kB compressed), most of it three.js.
 
 ## Performance
 
 Target: 60 fps average at 1920×1080 on Medium with a GTX 1650, Ryzen 5 5500U and 16 GB. Measured on that hardware in Edge, resolution scaling off, with a bot playing.
+
+**Downtown (Milestone 3)**
+
+| Run | Average | Median / 99th percentile frame | Slow frames |
+|---|---|---|---|
+| Medium, 60 seconds at 60 Hz | 60 fps | 16.7 / 17.3 ms | 1 of 3,601 over 20 ms, worst 50 ms |
+| High, 25 seconds at 60 Hz | 60 fps | 16.7 / 17.3 ms | 1 of 1,500 over 20 ms, worst 33 ms |
+
+Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a frame limit the browser's graphics queue fills up and single frames take over 50 ms; that does not happen at 60 Hz. No ten-minute run was made Downtown.
+
+**The yard (Milestone 2)**
 
 | Run | Average | Median / 99th percentile frame | Slow frames |
 |---|---|---|---|
@@ -77,6 +102,11 @@ Target: 60 fps average at 1920×1080 on Medium with a GTX 1650, Ryzen 5 5500U an
 - **No asset files.** Nothing to license or download, and the game stays small.
 - **Light is baked** because real-time global light would not fit the target hardware.
 - **Two enemies at most aim properly at once,** and the first burst at an unaware player is a warning.
+- **A simple supplier in Milestone 3.** Money needs a use. Stock and prices are fixed; the full economy is Milestone 5.
+- **A deployment works on a copy of the loadout.** The save keeps what the player left with until the outcome is booked, so a crash costs nothing.
+- **Ways out near the entry stay shut,** so every deployment crosses the map.
+- **Squads never start in view of the entry.**
+- **Clear air indoors, and eyes that adapt further,** because the flashlight comes in Milestone 4.
 - **Ammunition is an estimate** by default; an exact counter is a setting.
 
 ## Tuning changes
@@ -84,11 +114,16 @@ Target: 60 fps average at 1920×1080 on Medium with a GTX 1650, Ryzen 5 5500U an
 | Change | Why | Effect |
 |---|---|---|
 | "Advance" must end at least 3 m nearer, one member at a time, with a squadmate covering | It chose the nearest cover, usually where the enemy already stood | Ground gained per advance: median 0.0 m to 6.3 m. Nearest approach to a hidden player: 15.3 m to 11.5 m. Time to find the player did not change |
+| Squads start out of sight of the entry | Some stood in the open street when the player arrived | 60 quiet arrivals: first noticed after 6 s at the earliest, 7 noticed within 30 s |
+| Search after losing the player: left alone | The "16 s to be found" from Milestone 2 came from teleporting the player. Measured again with a player who really runs and hides | Found after 4.7 s in the yard and 2.5 s Downtown (medians of 52 and 74 runs) |
 | Brick less saturated, less relief | Too orange, too noisy | Judged from screenshots |
 | Bandage held higher | It happened below the screen | Checked in screenshots |
 
 ## Fixed along the way
 
+- Path searches took up to 30 ms when the target was on another floor. They now use walking distances from twelve landmarks: updates over 6 ms fell from 434 to 5 in about 28,000. The grid is kept between visits, so a new deployment's simulation starts in 2 ms instead of about 400.
+- Open doors blocked people beside the doorway, and in Kestrel Court they shut off the corridor. Paths keep clear of open leaves, and flat doors open inwards.
+- Outdoor fog was drawn at full strength inside dark rooms and turned them grey.
 - Shaders compiled during play and caused 55–90 ms freezes: every material is now drawn once while loading, soldier shaders are kept, and weapon shapes are shared.
 - Sound failed on 48 kHz devices because reverb was prepared at 44.1 kHz. It is resampled now, and a sound failure can no longer stop the game.
 - Glowing dashes in the lamp light came from raising a slightly negative number to a power.
@@ -97,6 +132,8 @@ Target: 60 fps average at 1920×1080 on Medium with a GTX 1650, Ryzen 5 5500U an
 
 ## Next
 
-1. The user plays the yard and reports on the playtest list above.
-2. Tune gunplay and difficulty from that.
-3. Milestone 3: Downtown, inventory and loot, hideout with mission board and stash, contracts, extraction, saving.
+1. The user plays a few deployments and reports on the playtest list above.
+2. Tune gunplay, difficulty and pay from that.
+3. Milestone 4: the other three zones, factions and the Heavy tier, alarms, conditional ways out, documents, weather, flashlight.
+
+Scripts for checking: `tools/loop.ts`, `features.ts`, `playthrough.ts` (real input, dev server running), `deployments.ts` (bot, no screen), `perf.ts`, `hitches.ts`, `built.ts`.

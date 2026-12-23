@@ -6,24 +6,24 @@ export type LightSource = 'map' | 'vertex' | 'object';
 
 /** Values shared by every material in a level. */
 export interface Shared {
-  uRange: IUniform<number>; uSunDir: IUniform<Vector3>; uFogTint: IUniform<Color>; uFogSun: IUniform<Color>; uFogDensity: IUniform<number>; uMacro: IUniform<Texture | null>; uFlash: IUniform<number>;
+  uRange: IUniform<number>; uSunDir: IUniform<Vector3>; uFogTint: IUniform<Color>; uFogSun: IUniform<Color>; uFogDensity: IUniform<number>; /** Metres of clear air around the eye, inside buildings. */ uFogClear: IUniform<number>; uMacro: IUniform<Texture | null>; uFlash: IUniform<number>;
 }
 
 export function sharedUniforms(level: LevelDef, macro: Texture, range: number): Shared {
   const { sun, fog } = level;
   return {
     uRange: { value: range }, uSunDir: { value: new Vector3(sun.dir.x, sun.dir.y, sun.dir.z) }, uFogTint: { value: new Color(...fog.color) },
-    uFogSun: { value: new Color(...sun.color).multiplyScalar(0.95) }, uFogDensity: { value: fog.density }, uMacro: { value: macro }, uFlash: { value: 0 },
+    uFogSun: { value: new Color(...sun.color).multiplyScalar(0.95) }, uFogDensity: { value: fog.density }, uFogClear: { value: 0 }, uMacro: { value: macro }, uFlash: { value: 0 },
   };
 }
 
 /** Height-aware fog that glows towards the sun. Shared by materials, sky backdrop and effects. */
 export const FOG_GLSL = /* glsl */ `
-uniform vec3 uSunDir; uniform vec3 uFogTint; uniform vec3 uFogSun; uniform float uFogDensity;
+uniform vec3 uSunDir; uniform vec3 uFogTint; uniform vec3 uFogSun; uniform float uFogDensity; uniform float uFogClear;
 vec3 districtFog(vec3 color, vec3 world) {
   vec3 ray = world - cameraPosition; float d = length(ray); vec3 dir = ray / max(d, 1e-4);
   float low = exp(-max(0.0, (world.y + cameraPosition.y) * 0.5) * 0.09);
-  float f = 1.0 - exp(-pow(d * uFogDensity * (0.5 + 0.8 * low), 1.4));
+  float f = 1.0 - exp(-pow(max(0.0, d - uFogClear) * uFogDensity * (0.5 + 0.8 * low), 1.4));
   float s = pow(max(0.0, -dot(dir, uSunDir)), 5.0);
   return mix(color, mix(uFogTint, uFogSun, s * 0.62), f);
 }`;

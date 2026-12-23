@@ -18,6 +18,7 @@ import { Post } from './render/post.ts';
 import { ViewModel } from './render/viewmodel.ts';
 import { WorldView } from './render/world.ts';
 import { makeMag, makeWeapon } from './sim/armoury.ts';
+import { SIGHT } from './sim/collision.ts';
 import { type Carry, magItem, packCarry, unpackCarry } from './sim/inventory.ts';
 import { Bot } from './sim/bot.ts';
 import type { GameEvent } from './sim/events.ts';
@@ -385,6 +386,8 @@ export class App {
     if (Math.abs(c.fov - fov) > 1e-3) c.fov = fov;
     c.updateProjectionMatrix(); c.updateMatrixWorld();
     this.world.update(g, c.position, this.time); this.cast.update(g, dt); this.effects.update(g, c.position, dt); this.hands.update(g, c, fov, look, dt);
+    // Mist stays outside: under a roof the air is clear for a few metres.
+    const roof = g.world.raycast(eye, { x: 0, y: 1, z: 0 }, 5, SIGHT); this.world.shared.uFogClear.value = damp(this.world.shared.uFogClear.value, roof ? 13 : 0, 2.5, dt || 1);
     // Eyes adapt between daylight and dark rooms.
     const f = dirFrom(p.yaw, p.pitch), a = this.baked.field.sample(eye), b = this.baked.field.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
     // There is no torch yet, so eyes reach further into the dark than they would.

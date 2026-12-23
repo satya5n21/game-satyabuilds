@@ -71,7 +71,7 @@ export function buildDowntown(): LevelDef {
     b.prop('bed', -26.7, -24.7, N, { y }); if (f !== 1) b.loot('duffel', -24, -24.8, 0.3, { y }); else b.loot('safe', -22.5, -25.4, N, { y });
     if (f) { b.loot('locker', -31.5, -7, W, { y }); b.prop('crate', -28.8, -7.4, 0.2, { y, size: 0.8 }); b.prop('crate', -29.8, -7.1, 0.5, { y, size: 0.6 }); }
     // A few lamps still run off a generator on the roof.
-    for (const [x, z, on] of [[-40, -16, f !== 1], [-30, -16, true], [-20, -16, f === 1], [-41, -11, f === 1], [-19, -11, f === 0], [-35, -21.8, f === 2]] as [number, number, boolean][]) { b.prop('strip', x, z, z === -16 ? E : S, { y: y + h - 0.05, size: on ? 1 : 0 }); if (on) b.lamp(p(x, z, y + h - 0.2), [1, 0.82, 0.6], 6.5, { radius: 0.4 }); }
+    for (const [x, z, on] of [[-40, -16, f !== 1], [-30, -16, true], [-20, -16, f === 1], [-41, -11, f !== 0], [-19, -11, f !== 1], [-35, -21.8, f !== 1], [-19.6, -21, f !== 0]] as [number, number, boolean][]) { b.prop('strip', x, z, z === -16 ? E : S, { y: y + h - 0.05, size: on ? 1 : 0 }); if (on) b.lamp(p(x, z, y + h - 0.2), [1, 0.82, 0.6], 6.5, { radius: 0.4 }); }
     b.lamp(p(-29, -24.8, y + h - 0.3), [1, 0.5, 0.24], 2.4);
   });
   b.prop('bench', -31.4, -11, W, { y: G }); b.loot('cabinet', -28.4, -8.4, E, { y: G }); b.prop('papers', -30, -9, 0.3, { y: G + 0.01 });

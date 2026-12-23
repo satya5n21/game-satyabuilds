@@ -91,7 +91,7 @@ export class Bot {
   private next(g: GameSim): Errand | null {
     const m = g.mission!, c = m.contract, p = g.player.pos;
     if (!m.primaryDone()) {
-      if (c.item) { const left = g.pickups.filter((q) => !q.taken && q.item.id === c.item).sort((a, b) => dist2d(a.pos, p) - dist2d(b.pos, p))[0]; if (left) return { pos: left.pos, near: 1.35, pick: true }; }
+      if (c.item) { const left = g.pickups.filter((q) => !q.taken && q.item.id === c.item).sort((a, b) => a.id - b.id)[0]; if (left) return { pos: left.pos, near: 1.35, pick: true }; }
       else { const man = g.enemies.find((e) => !e.dead && e.title); if (man) return { pos: man.pos, near: 1, pick: false }; }
     }
     const out = [...m.exits].sort((a, b) => dist2d(a.pos, p) - dist2d(b.pos, p))[0];
