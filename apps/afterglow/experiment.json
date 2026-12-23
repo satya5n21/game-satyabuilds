@@ -21,9 +21,9 @@
     "keyboard"
   ],
   "capture": {
-    "waitMs": 7000,
+    "waitMs": 4000,
     "hide": [
-      "#title-card"
+      "#menus"
     ]
   }
 }
