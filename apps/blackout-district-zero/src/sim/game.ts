@@ -322,7 +322,7 @@ export class GameSim {
       consider(p.pos, 0.36, () => ({ kind: 'weapon', label: `Take ${p.item.def.name}`, pickup: p }));
     }
     for (const s of this.level.stations) {
-      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: 'Restart the exercise' }[s.kind];
+      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise' }[s.kind];
       consider(s.pos, 0.45, () => ({ kind: 'station', label, station: s }), false);
     }
     for (const e of this.enemies) {

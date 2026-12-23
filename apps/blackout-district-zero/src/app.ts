@@ -1,0 +1,267 @@
+import { PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { Sound } from './audio/sound.ts';
+import { DEG, clamp01, damp, dirFrom, lerp, ramp, rightOf, smooth, spring, stepSpring } from './core/math.ts';
+import { TIERS } from './data/enemies.ts';
+import { WEAPONS, type WeaponId } from './data/weapons.ts';
+import { buildYard } from './levels/yard.ts';
+import { type BakedLight, loadBaked } from './render/bakedLight.ts';
+import { Effects } from './render/effects.ts';
+import { Cast } from './render/humanoid.ts';
+import { Post } from './render/post.ts';
+import { ViewModel } from './render/viewmodel.ts';
+import { WorldView } from './render/world.ts';
+import { makeMag, makeWeapon } from './sim/armoury.ts';
+import { Bot } from './sim/bot.ts';
+import type { GameEvent } from './sim/events.ts';
+import { GameSim } from './sim/game.ts';
+import { PLAYER } from './data/balance.ts';
+import { Hud } from './ui/hud.ts';
+import { Input } from './ui/input.ts';
+import { Menus } from './ui/menus.ts';
+import { type Quality, loadSettings, saveSettings } from './ui/settings.ts';
+
+type Mode = 'title' | 'play' | 'pause' | 'dead';
+
+const QUALITY: Record<Quality, { shadow: number; samples: number; bloom: boolean; pixels: number }> = {
+  low: { shadow: 1024, samples: 0, bloom: false, pixels: 1280 * 720 }, medium: { shadow: 2048, samples: 2, bloom: true, pixels: 1920 * 1080 }, high: { shadow: 3072, samples: 4, bloom: true, pixels: 2560 * 1440 },
+};
+
+/** Ties the simulation to the screen, the speakers and the player's hands. */
+export class App {
+  readonly settings = loadSettings();
+  sim!: GameSim;
+  mode: Mode = 'title';
+  /** Plays by itself, for soak tests (`?bot`). */
+  bot: Bot | null = null;
+  readonly renderer: WebGLRenderer;
+  private canvas: HTMLCanvasElement; private camera = new PerspectiveCamera(60, 1, 0.04, 700); private level = buildYard(); private baked!: BakedLight;
+  private world!: WorldView; private cast!: Cast; private effects!: Effects; private hands!: ViewModel; private post!: Post; private sound!: Sound; private hud!: Hud; private menus!: Menus; private input!: Input;
+  private last = 0; private time = 0; private deadT = 0; private exposure = 2; private dirty = true; private staleT = 0; private retry = 0; private cause: string[] = []; private wasLoadout: WeaponId[] = [];
+  private roll = spring(); private punch = spring(); private dip = spring();
+  private auto = 1; private slowT = 0; private fastT = 0; private failed = 0; private avg = 1 / 60; private size = { w: 0, h: 0, samples: -1 };
+  /** Frame times in milliseconds: whole frame interval and the part spent in script. */
+  readonly stats = { frames: [] as number[], script: [] as number[] };
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.renderer = new WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false, stencil: false });
+    this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false;
+  }
+
+  async load(ui: HTMLElement, progress: (part: number, text: string) => Promise<void>): Promise<void> {
+    await progress(0.1, 'Reading light data');
+    this.baked = await loadBaked(this.level.id);
+    await progress(0.3, 'Making materials');
+    this.world = new WorldView(this.renderer, this.level, this.baked, 512);
+    await progress(0.65, 'Making sounds');
+    this.sound = new Sound(this.settings);
+    await progress(0.8, 'Preparing the yard');
+    this.cast = new Cast(this.world.scene, this.world.shared); this.effects = new Effects(this.world.scene, this.world.shared); this.post = new Post(this.renderer);
+    this.sim = this.fresh();
+    this.hands = new ViewModel(this.world.shared, this.world.environment, this.sim.level);
+    this.effects.onCasing = (p, shell, surface) => this.sound.casing(p, shell, surface);
+    this.input = new Input(this.settings, this.canvas); this.hud = new Hud(ui, this.settings);
+    this.menus = new Menus(ui, this.settings, {
+      play: () => { this.start([]); }, resume: () => { this.capture(); }, restart: () => { this.start([]); }, again: () => { this.start(this.wasLoadout); }, quit: () => { this.toTitle(); },
+      changed: () => { this.apply(); saveSettings(this.settings); }, sound: (k) => { this.sound.start(); this.sound.ui(k); },
+    });
+    this.apply();
+    await progress(0.92, 'Compiling shaders');
+    this.warm();
+    document.addEventListener('pointerlockchange', () => this.lockChanged());
+    addEventListener('resize', () => { this.dirty = true; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play' && !this.bot) this.pause(); });
+    this.toTitle();
+    requestAnimationFrame((t) => { this.last = t; this.frame(t); });
+  }
+
+  private fresh(enemies = false): GameSim { return new GameSim(this.level, { seed: (Math.random() * 1e9) | 0, light: this.baked.field, enemies }); }
+
+  /** Draws one frame with everything in it, so nothing has to compile during a fight. */
+  private warm(): void {
+    const g = this.fresh(true); g.update(0.016, this.bot?.drive(g, 0.016) ?? new Bot().drive(g, 0.016));
+    this.resize(); this.cast.update(g, 0.016); this.effects.update(g, new Vector3(), 0.016); this.world.update(g, new Vector3(), 0); this.hands.update(g, this.camera, 60, { x: 0, y: 0 }, 0.016); this.hands.showAll(true);
+    const hidden: { frustumCulled: boolean }[] = [];
+    this.world.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; hidden.push(o); } });
+    this.camera.position.set(0, 3, 20); this.draw(true);
+    for (const o of hidden) o.frustumCulled = true;
+    this.hands.showAll(false); this.cast.clear(); this.effects.reset(); this.hands.reset(); g.events.length = 0;
+  }
+
+  // ---- Settings and size ----------------------------------------------------------------------------------------
+
+  private apply(): void {
+    const q = QUALITY[this.settings.quality];
+    this.world.setShadowSize(q.shadow); this.post.bloom = q.bloom; this.hands.swayScale = this.settings.sway; this.sound.setVolumes(this.settings); this.dirty = true;
+    if (!this.settings.autoScale) this.auto = 1;
+  }
+
+  private resize(): void {
+    const q = QUALITY[this.settings.quality], cw = Math.max(2, innerWidth), ch = Math.max(2, innerHeight), native = Math.min(devicePixelRatio || 1, 2), fit = Math.min(1, Math.sqrt(q.pixels / (cw * ch * native * native)));
+    const k = native * fit * this.settings.scale * this.auto, w = Math.max(2, Math.round((cw * k) / 2) * 2), h = Math.max(2, Math.round((ch * k) / 2) * 2);
+    this.camera.aspect = this.hands.camera.aspect = cw / ch; this.hands.camera.updateProjectionMatrix();
+    if (w === this.size.w && h === this.size.h && q.samples === this.size.samples) return;
+    this.size = { w, h, samples: q.samples }; this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.post.resize(w, h, q.samples);
+  }
+
+  /** Trades resolution for a steady frame rate, and only tries again after a while. */
+  private balance(dt: number): void {
+    this.avg = lerp(this.avg, dt, 0.06); this.failed -= dt;
+    if (!this.settings.autoScale || this.mode !== 'play') { this.slowT = this.fastT = 0; return; }
+    this.slowT = this.avg > 1 / 54 ? this.slowT + dt : 0; this.fastT = this.avg < 1 / 58 ? this.fastT + dt : 0;
+    if (this.slowT > 0.8 && this.auto > 0.56) { this.auto = Math.max(0.55, this.auto - (this.avg > 1 / 40 ? 0.15 : 0.08)); this.slowT = 0; this.failed = 25; this.dirty = true; }
+    else if (this.fastT > 6 && this.auto < 1 && this.failed <= 0) { this.auto = Math.min(1, this.auto + 0.08); this.fastT = 0; this.dirty = true; }
+  }
+
+  // ---- Modes ----------------------------------------------------------------------------------------------------
+
+  start(loadout: WeaponId[]): void {
+    this.sound.start();
+    this.sim = this.fresh(); this.cast.clear(); this.effects.reset(); this.hands.reset(); this.hud.reset(); this.input.reset(); this.deadT = 0; this.roll = spring(); this.punch = spring(); this.dip = spring();
+    const h = this.sim.player.hands;
+    if (loadout.length) {
+      loadout.forEach((id, i) => { if (WEAPONS[id].slot === 'primary') { h.give(makeWeapon(id), i); if (WEAPONS[id].reload.type === 'tube') h.shells = 24; else for (let n = 0; n < 4; n++) h.mags.push(makeMag(id)); } });
+      h.begin(h.slots[0] ? 0 : 2); this.sim.populate();
+    }
+    this.mode = 'play'; this.capture(); this.hud.showObjective(this.sim, 8);
+  }
+
+  private capture(): void {
+    this.sound.start(); this.sound.mute(false); this.menus.show(null); this.mode = this.sim.player.dead ? 'dead' : 'play'; this.input.release(); this.input.active = true; this.hud.root.classList.add('on');
+    if (this.bot || document.pointerLockElement === this.canvas) return;
+    this.lock();
+  }
+
+  /** Browsers refuse to capture the pointer for about a second after Escape, so this tries a few times. */
+  private lock(): void {
+    const failed = (): void => { if (this.mode !== 'play' || document.pointerLockElement) return; if (this.retry++ < 5) setTimeout(() => { if (this.mode === 'play' && !document.pointerLockElement) this.lock(); }, 350); else { this.retry = 0; this.pause(); } };
+    try {
+      const ask = this.canvas.requestPointerLock as (o?: { unadjustedMovement: boolean }) => Promise<void> | undefined;
+      ask.call(this.canvas, { unadjustedMovement: true })?.catch((e: DOMException) => { if (e.name === 'NotSupportedError') ask.call(this.canvas)?.catch(failed); else failed(); });
+    } catch { failed(); }
+  }
+
+  private lockChanged(): void {
+    if (document.pointerLockElement === this.canvas) { this.retry = 0; return; }
+    if (this.mode === 'play' && !this.bot) this.pause();
+  }
+
+  pause(): void { if (this.mode !== 'play') return; this.mode = 'pause'; this.input.active = false; this.input.release(); this.sound.mute(true); this.hud.root.classList.remove('on'); document.exitPointerLock(); this.menus.show('pause'); }
+
+  private toTitle(): void {
+    this.mode = 'title'; this.sim = this.fresh(); this.cast.clear(); this.effects.reset(); this.hud.reset(); this.hud.root.classList.remove('on'); this.input.active = false; this.sound.mute(true);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.menus.show('title');
+  }
+
+  // ---- Frame ----------------------------------------------------------------------------------------------------
+
+  private frame(now: number): void {
+    requestAnimationFrame((t) => this.frame(t));
+    const raw = (now - this.last) / 1000, dt = Math.min(0.05, Math.max(0.0005, raw)); this.last = now;
+    const began = performance.now();
+    if (this.mode === 'pause') {
+      // The picture stands still behind the menu, so it is only redrawn now and then.
+      this.staleT -= dt; if (this.staleT > 0 && !this.dirty) return; this.staleT = 0.25;
+    } else this.time += dt;
+    if (raw < 0.25) this.balance(raw);
+    if (this.dirty) { this.dirty = false; this.resize(); }
+    if (this.mode === 'play' || this.mode === 'dead') this.advance(dt); else if (this.mode === 'title') this.drift(dt); else this.view(0);
+    this.draw(this.mode !== 'title');
+    if (this.mode === 'play' && raw < 0.5) { const s = this.stats; s.frames.push(raw * 1000); s.script.push(performance.now() - began); if (s.frames.length > 36000) { s.frames.shift(); s.script.shift(); } }
+  }
+
+  private advance(dt: number): void {
+    const g = this.sim, p = g.player, w = p.hands.weapon, zoom = w?.def.handling.adsZoom ?? 1;
+    const bot = this.bot, yaw = p.yaw, pitch = p.pitch, look = this.input.look(zoom, smooth(p.hands.ads)), input = bot ? bot.drive(g, dt) : this.input.frame(p, dt);
+    if (bot) { look.x = yaw - p.yaw; look.y = p.pitch - pitch; } else p.look(look.x, look.y);
+    if (!bot) { if (this.input.hit('status')) { this.hud.showBody(5); this.hud.showWeapon(3); } if (this.input.hit('objective')) this.hud.showObjective(g); }
+    this.input.endFrame();
+    g.update(dt, input);
+    this.view(dt, look);
+    for (const e of g.events) this.react(e, g);
+    g.events.length = 0;
+    this.hud.update(g, dt, `${Math.round(1 / this.avg)} fps  ${this.size.w} x ${this.size.h}`);
+    this.sound.update(g, dt);
+    if (p.dead) {
+      this.deadT += dt; this.mode = 'dead'; this.hud.root.classList.remove('on');
+      if (this.deadT > 1.9 && this.menus.screen !== 'death') { if (bot) { this.start(['ar6', 'brack12']); return; } this.input.active = false; if (document.pointerLockElement) document.exitPointerLock(); this.sound.mute(true); this.menus.showDeath(this.cause); }
+    } else if (bot && g.cleared) this.start(['ar6', 'vesk9']);
+  }
+
+  private react(e: GameEvent, g: GameSim): void {
+    const p = g.player, r = rightOf(p.yaw), S = this.settings;
+    this.sound.handle(e, g); this.hud.handle(e, g); this.effects.handle(e, (id) => this.cast.muzzleOf(id));
+    switch (e.type) {
+      case 'shot': if (e.actor === 0) {
+        const d = WEAPONS[e.weapon].recoil; this.hands.onShot(); this.effects.playerShot(this.hands.muzzle, e.dir, e.weapon);
+        this.roll.v += (Math.random() - 0.5) * d.shake * 0.5 * S.shake; this.punch.v += d.shake * 0.16 * S.shake;
+      } return;
+      case 'casing': if (e.actor === 0) this.effects.eject(this.hands.eject, r, false, p.body.vel); return;
+      case 'mech':
+        if (e.actor !== 0) return;
+        if (e.sound === 'pumpBack') this.effects.eject(this.hands.eject, r, true, p.body.vel);
+        if (e.sound === 'magIn' || e.sound === 'bolt' || e.sound === 'pumpForward' || e.sound === 'shell') this.hands.knock(e.sound === 'shell' ? 0.25 : 0.55);
+        if (e.sound === 'magOut') this.hands.knock(-0.3);
+        return;
+      case 'land': if (e.actor === 0) { this.dip.v -= Math.min(e.speed, 9) * 0.13 * S.shake; this.hands.land(e.speed); } return;
+      case 'hit': if (e.victim === 0) { this.roll.v += (e.dir.x * r.x + e.dir.z * r.z) * 0.9 * S.shake; this.dip.v -= 0.25 * S.shake; } return;
+      case 'playerDied': this.cause = this.explain(e, g); this.wasLoadout = p.hands.slots.slice(0, 2).flatMap((s) => (s ? [s.def.id] : [])); if (!this.wasLoadout.length) this.wasLoadout = ['tarnp9']; return;
+    }
+  }
+
+  /** Says plainly what killed the player. */
+  private explain(e: Extract<GameEvent, { type: 'playerDied' }>, g: GameSim): string[] {
+    const who = g.enemies.find((x) => x.id === e.attacker), tally = `Hostiles down: ${g.kills}. Shots on target: ${g.shotsHit} of ${g.shotsFired}.`;
+    if (!e.zone) return ['You bled out. A bandage stops bleeding.', tally];
+    if (!who || !e.weapon) return ['You fell too far.', tally];
+    const part = e.zone === 'head' ? 'in the head' : e.zone === 'torso' ? (g.player.vest > 0 ? 'in the torso, through your vest' : 'in the torso, with your vest spent') : 'in the arm or leg';
+    return [`An Ashline ${TIERS[who.tier.id].name.toLowerCase()} shot you ${part}, from ${Math.max(1, Math.round(e.distance))} m with a ${WEAPONS[e.weapon].name}.`, tally];
+  }
+
+  /** Camera, world, bodies, effects and hands for the current state. */
+  private view(dt: number, look = { x: 0, y: 0 }): void {
+    const g = this.sim, p = g.player, S = this.settings, h = p.hands, ads = smooth(h.ads), eye = p.eye(), c = this.camera;
+    stepSpring(this.roll, 0, 210, 15, dt); stepSpring(this.punch, 0, 260, 22, dt); stepSpring(this.dip, 0, 150, 15, dt);
+    const st = p.stride * Math.PI, bob = S.sway * clamp01(p.speed / 4) * (p.airborne ? 0 : 1) * lerp(1, 0.15, ads) * (p.sprinting ? 1.7 : 1), r = rightOf(p.yaw), side = Math.cos(st) * 0.012 * bob, fall = p.dead ? smooth(this.deadT / 0.75) : 0;
+    c.position.set(eye.x + r.x * side, eye.y - Math.abs(Math.sin(st)) * 0.022 * bob + this.dip.x - fall * 0.72, eye.z + r.z * side);
+    // Only roll is shaken: turning the view would move the sights away from where bullets go.
+    const vault = p.vault ? Math.sin(p.vault.t * Math.PI) * 0.055 * S.sway : 0;
+    c.rotation.set(p.pitch - fall * p.pitch * 0.7, p.yaw, -p.lean * PLAYER.lean.roll * DEG * 0.75 + this.roll.x * 0.11 + vault + fall * 1.05 + Math.cos(st) * 0.0035 * bob, 'YXZ');
+    const wide = Math.atan(Math.tan((S.fov * DEG) / 2) * (9 / 16)), zoom = lerp(1, h.weapon?.def.handling.adsZoom ?? 1, ads), run = p.sprinting ? 1 : 0;
+    this.sprintFov = damp(this.sprintFov, run * S.sway, 7, dt);
+    const fov = (2 * Math.atan((Math.tan(wide) / zoom) * (1 + this.sprintFov * 0.045 + this.punch.x * 0.06))) / DEG;
+    if (Math.abs(c.fov - fov) > 1e-3) c.fov = fov;
+    c.updateProjectionMatrix(); c.updateMatrixWorld();
+    this.world.update(g, c.position, this.time); this.cast.update(g, dt); this.effects.update(g, c.position, dt); this.hands.update(g, c, fov, look, dt);
+    // Eyes adapt between daylight and dark rooms.
+    const f = dirFrom(p.yaw, p.pitch), a = this.baked.field.sample(eye), b = this.baked.field.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
+    this.exposure = damp(this.exposure, 2 * Math.min(1.75, Math.max(0.85, (0.34 / Math.max(l, 0.02)) ** 0.42)), 2.2, dt || 1);
+  }
+  private sprintFov = 0;
+
+  /** Slow camera move behind the title. */
+  private drift(dt: number): void {
+    const t = this.time * 0.05, c = this.camera;
+    c.position.set(-24 + Math.sin(t) * 2.5, 2.1 + Math.sin(t * 0.7) * 0.25, 5.5 + Math.cos(t * 0.8) * 1.2); c.rotation.set(0.045, -1.32 + Math.sin(t * 0.9) * 0.07, 0, 'YXZ'); c.fov = 52; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    this.world.update(this.sim, c.position, this.time); this.cast.update(this.sim, dt); this.effects.update(this.sim, c.position, dt); this.exposure = 2;
+  }
+
+  private draw(hands: boolean): void {
+    const p = this.sim.player, hurt = clamp01(p.recentDamage / 45) * (1 - ramp(p.sinceHurt, 0.1, 1.2));
+    this.renderer.info.reset();
+    this.post.render(this.world.scene, this.camera, hands && this.mode !== 'title' ? this.hands.scene : null, this.hands.camera, this.mode === 'title' ? { hurt: 0, suppress: 0, health: 1, dead: 0, time: this.time, exposure: this.exposure } : { hurt, suppress: p.dead ? 0 : p.suppression, health: p.health / 100, dead: p.dead ? smooth(this.deadT / 1.6) : 0, time: this.time, exposure: this.exposure });
+  }
+
+  // ---- Test hooks -----------------------------------------------------------------------------------------------
+
+  /** Moves the player and advances the game by hand. Only used by tests in development. */
+  debug(o: { x?: number; y?: number; z?: number; yaw?: number; pitch?: number; steps?: number; input?: Partial<ReturnType<Input['frame']>>; hold?: boolean }): void {
+    const p = this.sim.player;
+    if (o.x !== undefined) p.pos.x = o.x; if (o.y !== undefined) p.pos.y = o.y; if (o.z !== undefined) p.pos.z = o.z; if (o.yaw !== undefined) p.yaw = o.yaw; if (o.pitch !== undefined) p.pitch = o.pitch;
+    const idle = this.input.frame(p, 1 / 60);
+    for (let i = 0; i < (o.steps ?? 0); i++) { const edge = i === 0 ? o.input : { ...o.input, firePressed: false, reload: false, inspect: false, check: false, mode: false, interact: false, jump: false, slot: -1, bandage: false, medkit: false }; this.sim.update(1 / 60, { ...idle, ...edge }); this.view(1 / 60); for (const e of this.sim.events) this.react(e, this.sim); this.sim.events.length = 0; this.hud.update(this.sim, 1 / 60, ''); }
+    this.view(0); this.draw(true);
+  }
+  get info() { return { ...this.renderer.info.render, ...this.size, programs: this.renderer.info.programs?.length, geometries: this.renderer.info.memory.geometries, textures: this.renderer.info.memory.textures }; }
+}

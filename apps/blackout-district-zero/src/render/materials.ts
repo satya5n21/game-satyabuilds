@@ -1,0 +1,97 @@
+import { Color, DoubleSide, type IUniform, MeshStandardMaterial, type Texture, Vector3 } from 'three';
+import type { LevelDef } from '../levels/types.ts';
+
+/** Where a material finds its baked light: a lightmap, one value per vertex, or one value per object. */
+export type LightSource = 'map' | 'vertex' | 'object';
+
+/** Values shared by every material in a level. */
+export interface Shared {
+  uRange: IUniform<number>; uSunDir: IUniform<Vector3>; uFogTint: IUniform<Color>; uFogSun: IUniform<Color>; uFogDensity: IUniform<number>; uMacro: IUniform<Texture | null>; uFlash: IUniform<number>;
+}
+
+export function sharedUniforms(level: LevelDef, macro: Texture, range: number): Shared {
+  const { sun, fog } = level;
+  return {
+    uRange: { value: range }, uSunDir: { value: new Vector3(sun.dir.x, sun.dir.y, sun.dir.z) }, uFogTint: { value: new Color(...fog.color) },
+    uFogSun: { value: new Color(...sun.color).multiplyScalar(0.95) }, uFogDensity: { value: fog.density }, uMacro: { value: macro }, uFlash: { value: 0 },
+  };
+}
+
+/** Height-aware fog that glows towards the sun. Shared by materials, sky backdrop and effects. */
+export const FOG_GLSL = /* glsl */ `
+uniform vec3 uSunDir; uniform vec3 uFogTint; uniform vec3 uFogSun; uniform float uFogDensity;
+vec3 districtFog(vec3 color, vec3 world) {
+  vec3 ray = world - cameraPosition; float d = length(ray); vec3 dir = ray / max(d, 1e-4);
+  float low = exp(-max(0.0, (world.y + cameraPosition.y) * 0.5) * 0.09);
+  float f = 1.0 - exp(-pow(d * uFogDensity * (0.5 + 0.8 * low), 1.4));
+  float s = pow(max(0.0, -dot(dir, uSunDir)), 5.0);
+  return mix(color, mix(uFogTint, uFogSun, s * 0.62), f);
+}`;
+
+interface Options { light: LightSource; shared: Shared; puddles?: boolean; macro?: boolean; detail?: boolean; fog?: boolean }
+
+/** Extends the standard material with baked light, light-aware reflections, wear and fog. */
+export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial & { baked: IUniform<Color> } {
+  const baked: IUniform<Color> = { value: new Color(0.3, 0.3, 0.3) };
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, o.shared, { uBaked: baked });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;${o.light === 'vertex' ? '\nattribute vec3 aBaked; varying vec3 vBaked;' : ''}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #ifdef USE_INSTANCING
+          vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #endif
+        vWorldN = inverseTransformDirection(transformedNormal, viewMatrix);
+        ${o.light === 'vertex' ? 'vBaked = aBaked;' : ''}`);
+    let f = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWorld; varying vec3 vWorldN; uniform float uRange; uniform sampler2D uMacro; uniform vec3 uBaked;
+        ${o.light === 'vertex' ? 'varying vec3 vBaked;' : ''}
+        ${FOG_GLSL}
+        float puddle = 0.0;`)
+      .replace('#include <lights_fragment_maps>', /* glsl */ `
+        ${o.light === 'map' ? 'vec3 light = texture2D(lightMap, vLightMapUv).rgb; light = light * light * uRange;'
+    : o.light === 'vertex' ? 'vec3 light = vBaked * vBaked * uRange;'
+      : 'vec3 light = uBaked * mix(0.62, 1.3, vWorldN.y * 0.5 + 0.5);'}
+        // Bumps shade ambient light a little, which flat baked light cannot do by itself.
+        light *= mix(0.72, 1.08, clamp(dot(geometryNormal, normalize(vNormal)) * 2.0 - 1.0, 0.0, 1.0));
+        irradiance += light * PI;
+        #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * min(1.4, dot(light, vec3(0.3, 0.6, 0.1)) * 1.7);
+        #endif`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${o.fog === false ? 'gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 40.0);' : 'gl_FragColor.rgb = districtFog(clamp(gl_FragColor.rgb, 0.0, 40.0), vWorld);'}\nif (!(dot(gl_FragColor.rgb, vec3(1.0)) < 1000.0)) gl_FragColor.rgb = vec3(0.0);`);
+    if (o.macro) f = f.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        vec2 flat1 = abs(vWorldN.y) > 0.5 ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y);
+        vec3 big = texture2D(uMacro, flat1 * 0.043).rgb;
+        diffuseColor.rgb *= 0.72 + big.r * 0.56;
+        ${o.puddles ? 'puddle = smoothstep(0.565, 0.64, texture2D(uMacro, vWorld.xz * 0.021 + 0.31).r + (big.g - 0.5) * 0.12) * step(0.5, vWorldN.y); diffuseColor.rgb *= mix(1.0, 0.36, puddle);' : ''}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * sampledDiffuseColor.a;\n${o.puddles ? 'roughnessFactor = mix(roughnessFactor * 0.92, 0.07, puddle);' : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.puddles ? 'normal = normalize(mix(normal, normalize(vNormal), puddle * 0.97));' : ''}`);
+    if (o.detail) f = f.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec3 w = abs(vWorldN); w /= (w.x + w.y + w.z);
+        vec3 grime = texture2D(uMacro, vWorld.zy * 0.9).rgb * w.x + texture2D(uMacro, vWorld.xz * 0.9).rgb * w.y + texture2D(uMacro, vWorld.xy * 0.9).rgb * w.z;
+        diffuseColor.rgb *= 0.62 + grime.g * 0.5 + grime.b * 0.28;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (grime.g - 0.5) * 0.4, 0.05, 1.0);');
+    s.fragmentShader = f;
+  };
+  mat.customProgramCacheKey = () => `lit:${o.light}:${!!o.puddles}:${!!o.macro}:${!!o.detail}:${o.fog !== false}`;
+  return Object.assign(mat, { baked });
+}
+
+/** Material for modelled things whose colour comes from the vertices. */
+export function finish(kind: 'matte' | 'paint' | 'metal' | 'glow', light: LightSource, shared: Shared, fog = true): ReturnType<typeof lit> {
+  const m = new MeshStandardMaterial({
+    vertexColors: true, side: DoubleSide, shadowSide: DoubleSide,
+    roughness: { matte: 0.88, paint: 0.48, metal: 0.42, glow: 1 }[kind], metalness: { matte: 0, paint: 0.15, metal: 0.8, glow: 0 }[kind],
+  });
+  if (kind === 'glow') { m.emissive = new Color(1, 1, 1); m.emissiveIntensity = 2.6; }
+  const l = lit(m, { light, shared, detail: kind !== 'glow', fog });
+  if (kind === 'glow') {
+    // Glow takes its colour from the vertices.
+    const base = l.onBeforeCompile;
+    l.onBeforeCompile = (s, r) => { base.call(l, s, r); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;'); };
+    l.customProgramCacheKey = () => `glow:${light}:${fog}`;
+  }
+  return l;
+}

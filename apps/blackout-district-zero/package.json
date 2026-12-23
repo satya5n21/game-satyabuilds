@@ -8,7 +8,7 @@
     "bake": "node tools/bake.ts",
     "check": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\"",
-    "build": "tsc --noEmit && node tools/bake.ts --if-stale && vite build",
+    "build": "tsc --noEmit && vite build",
     "verify": "npm run check && npm run test && npm run build",
     "preview": "vite preview"
   },
