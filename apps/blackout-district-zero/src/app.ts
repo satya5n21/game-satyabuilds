@@ -213,6 +213,18 @@ export class App {
   }
   private leaveGame(): void { if (this.inField()) this.finish(true); this.report = null; this.profile = null; this.toTitle(); }
 
+  /** Lets the bot play the yard or whole deployments, over and over. Development only. */
+  async startBot(bot: Bot, place: 'yard' | 'downtown'): Promise<void> {
+    this.bot = bot; this.botPlace = place;
+    if (place === 'yard') { await this.travel('yard', '', () => this.fresh()); this.start(['ar6', 'brack12']); } else this.botAgain();
+  }
+  private botPlace: 'yard' | 'downtown' = 'yard';
+  private botAgain(): void {
+    if (this.botPlace === 'yard') { this.start(['ar6', 'vesk9']); return; }
+    const p = Profile.fresh((Math.random() * 2 ** 31) | 0, this.district.places!); p.accepted = p.contracts[0].id; this.bot = new Bot();
+    this.begin(this.fresh(true, { carry: p.carry, mission: p.deploy(this.district.entries![Math.floor(Math.random() * 3)].id)! })); this.capture();
+  }
+
   private async toYard(): Promise<void> { if (await this.travel('yard', 'To the training yard', () => this.fresh())) this.start([]); }
 
   private exportSave(): void {
@@ -228,7 +240,7 @@ export class App {
 
   openScreen(kind: ScreenKind, report?: Report): void {
     if (this.bot) return;
-    this.mode = 'screen'; this.input.active = false; this.input.release(); this.menus.show(null); this.sound.start(); this.sound.mute(false); this.hud.root.classList.toggle('on', kind === 'inventory');
+    this.mode = 'screen'; this.input.active = false; this.input.release(); this.menus.show(null); this.sound.start(); this.sound.mute(false); this.hud.root.classList.toggle('on', kind === 'inventory'); this.hud.root.classList.add('under');
     if (document.pointerLockElement) document.exitPointerLock();
     if (report) this.screens.showResults(report); else this.screens.show(kind);
   }
@@ -249,7 +261,7 @@ export class App {
   }
 
   private capture(): void {
-    this.sound.start(); this.sound.mute(false); this.menus.show(null); this.screens.show(null); this.mode = this.sim.player.dead ? 'dead' : 'play'; this.input.release(); this.input.active = true; this.hud.root.classList.add('on');
+    this.hud.root.classList.remove('under'); this.sound.start(); this.sound.mute(false); this.menus.show(null); this.screens.show(null); this.mode = this.sim.player.dead ? 'dead' : 'play'; this.input.release(); this.input.active = true; this.hud.root.classList.add('on');
     if (this.bot || document.pointerLockElement === this.canvas) return;
     this.lock();
   }
@@ -311,6 +323,7 @@ export class App {
     this.hud.update(g, dt, `${Math.round(1 / this.avg)} fps  ${this.size.w} x ${this.size.h}`);
     this.sound.update(g, dt);
     if (g.mission?.outcome === 'extracted') {
+      if (this.bot) { this.botAgain(); return; }
       if (this.leaveT < 0) { this.leaveT = 0; this.finish(); }
       this.leaveT += dt; if (this.leaveT > 1.1) { if (document.pointerLockElement) document.exitPointerLock(); void this.toHideout(); } return;
     }
@@ -319,8 +332,8 @@ export class App {
       // Booked at once, so closing the page now changes nothing.
       if (g.mission) this.finish();
       this.deadT += dt; this.mode = 'dead'; this.hud.root.classList.remove('on');
-      if (this.deadT > 1.9 && this.menus.screen !== 'death') { if (bot) { this.start(['ar6', 'brack12']); return; } this.input.active = false; if (document.pointerLockElement) document.exitPointerLock(); this.sound.mute(true); this.menus.showDeath(this.cause); }
-    } else if (bot && g.cleared) this.start(['ar6', 'vesk9']);
+      if (this.deadT > 1.9 && this.menus.screen !== 'death') { if (bot) { this.botAgain(); return; } this.input.active = false; if (document.pointerLockElement) document.exitPointerLock(); this.sound.mute(true); this.menus.showDeath(this.cause); }
+    } else if (bot && !g.mission && g.cleared) this.botAgain();
   }
 
   private react(e: GameEvent, g: GameSim): void {
@@ -374,7 +387,8 @@ export class App {
     this.world.update(g, c.position, this.time); this.cast.update(g, dt); this.effects.update(g, c.position, dt); this.hands.update(g, c, fov, look, dt);
     // Eyes adapt between daylight and dark rooms.
     const f = dirFrom(p.yaw, p.pitch), a = this.baked.field.sample(eye), b = this.baked.field.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
-    this.exposure = damp(this.exposure, 2 * Math.min(1.75, Math.max(0.85, (0.15 / Math.max(l, 0.012)) ** 0.45)), 2.2, dt || 1);
+    // There is no torch yet, so eyes reach further into the dark than they would.
+    const want = 2 * Math.min(3.4, Math.max(0.85, (0.15 / Math.max(l, 0.006)) ** 0.5)); this.exposure = damp(this.exposure, want, want > this.exposure ? 3 : 2.2, dt || 1);
   }
   private sprintFov = 0;
 

@@ -7,7 +7,7 @@ let step = 'start', mx = 960, my = 540;
 const done = (name: string, detail = ''): void => { console.log(`ok   ${name}${detail ? ` (${detail})` : ''}`); };
 const get = <T>(code: string): Promise<T> => b.run<T>(`const g = bdz.sim, p = g.player, h = p.hands; return ${code}`);
 const shot = async (n: string): Promise<void> => { if (out) await b.shot(`${out}/${n}.jpg`); };
-const click = async (text: string): Promise<void> => { const r = await b.run<[number, number] | null>(`const e = [...document.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(text)}); if (!e) return null; const q = e.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2];`); assert.ok(r, `no button "${text}"`); [mx, my] = r.map(Math.round); await b.mouse('mouseMoved', r[0], r[1]); await b.mouse('mousePressed', r[0], r[1], 'left'); await b.mouse('mouseReleased', r[0], r[1], 'left'); await sleep(120); };
+const click = async (text: string): Promise<void> => { const r = await b.run<[number, number] | null>(`const e = [...document.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(text)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const q = e.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2];`); assert.ok(r, `no button "${text}"`); [mx, my] = r.map(Math.round); await b.mouse('mouseMoved', r[0], r[1]); await b.mouse('mousePressed', r[0], r[1], 'left'); await b.mouse('mouseReleased', r[0], r[1], 'left'); await sleep(120); };
 /** Turns with the mouse until the crosshair is on a point. */
 const face = async (x: number, y: number, z: number): Promise<void> => {
   for (let i = 0; i < 40; i++) {

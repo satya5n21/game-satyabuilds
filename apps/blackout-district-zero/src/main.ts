@@ -26,7 +26,7 @@ if (app) {
     fill.style.transform = 'scaleX(1)'; cover.classList.add('gone'); setTimeout(() => cover.remove(), 700);
     if (import.meta.env.DEV) {
       Object.assign(window, { bdz: a, dev: (await import('./dev.ts')).devTools(a, canvas) });
-      if (new URLSearchParams(location.search).has('bot')) { a.bot = new Bot(); a.start(['ar6', 'brack12']); }
+      const bot = new URLSearchParams(location.search).get('bot'); if (bot !== null) await a.startBot(new Bot(), bot === 'downtown' ? 'downtown' : 'yard');
     }
   } catch (e) { console.error(e); fail(`The game could not start. ${e instanceof Error ? e.message : ''}`); }
 }

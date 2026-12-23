@@ -36,8 +36,10 @@ export class Menus {
 
   show(screen: Screen): void {
     if (screen === 'settings' && this.screen !== 'settings' && this.screen) this.back = this.screen;
+    const list = this.root.querySelector('.fields'), kept = list && this.screen === screen && list.getAttribute('data-tab') === this.tab ? list.scrollTop : 0;
     this.screen = screen; this.capture = null; this.root.replaceChildren(); this.root.dataset.screen = screen ?? '';
     if (screen === 'title') this.title(); else if (screen === 'pause') this.pause(); else if (screen === 'settings') this.settings(); else if (screen === 'death') this.dead(); else if (screen === 'ask') this.asking();
+    if (kept) this.root.querySelector('.fields')!.scrollTop = kept;
     this.root.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
   showDeath(lines: string[]): void { this.death = lines; this.show('death'); }
@@ -89,7 +91,7 @@ export class Menus {
     const m = make('main', 'settings', this.root), top = make('header', '', m); make('h2', '', top, 'Settings');
     const tabs = make('div', 'tabs', top); tabs.setAttribute('role', 'tablist');
     for (const t of ['Controls', 'Keys', 'View', 'Graphics', 'Sound', 'Save'] as Tab[]) { const b = this.button(tabs, t, () => { this.tab = t; this.show('settings'); }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === this.tab)); }
-    const f = make('div', 'fields', m), pct = (v: number): string => `${Math.round(v * 100)}%`;
+    const f = make('div', 'fields', m); f.dataset.tab = this.tab; const pct = (v: number): string => `${Math.round(v * 100)}%`;
     if (this.tab === 'Controls') {
       this.slider(f, 'Mouse sensitivity', 'sensitivity', (v) => v.toFixed(2)); this.slider(f, 'Sensitivity while aiming', 'adsSensitivity', (v) => v.toFixed(2)); this.toggle(f, 'Invert vertical look', 'invertY');
       this.toggle(f, 'Aim: press once to stay aimed', 'aimToggle'); this.toggle(f, 'Crouch: press once to stay down', 'crouchToggle'); this.toggle(f, 'Lean: press once to stay leaning', 'leanToggle');

@@ -44,6 +44,7 @@ function trainingKit(): Carry {
   return c;
 }
 
+const GRIDS = new WeakMap<LevelDef, NavGrid>();
 const REACH = 2.3;
 
 /** The whole running game without any presentation. */
@@ -92,7 +93,10 @@ export class GameSim {
       this.world.add({ x: q.x, y: q.y + 1.3, z: q.z, hx: 0.24, hy: 0.36, hz: 0.02, yaw: q.yaw, flags: BULLET, surface: 'steel', tag: `target:${i}` });
     });
     this.world.build();
-    this.nav = new NavGrid(this.world, level.bounds, level.spawn.pos);
+    // Open door leaves stand in the way beside their doorway, so paths keep clear of where they swing to.
+    const leaves = level.doors.map((d) => { const yaw = d.yaw + d.swing, h = d.width / 2; return { x: d.hinge.x + Math.cos(yaw) * h, y: d.hinge.y + d.height / 2, z: d.hinge.z - Math.sin(yaw) * h, hx: h, hy: d.height / 2, hz: 0.025, yaw, flags: MOVE, surface: d.mat }; });
+    // The ground never changes, so one grid serves every visit.
+    this.nav = GRIDS.get(level) ?? new NavGrid(this.world, level.bounds, level.spawn.pos, leaves); GRIDS.set(level, this.nav);
     for (const d of level.doors) {
       const box = this.world.add({ x: 0, y: d.hinge.y + d.height / 2, z: 0, hx: d.width / 2, hy: d.height / 2, hz: 0.025, flags: MOVE | SIGHT | BULLET, surface: d.mat, tag: `door:${d.id}` }, true);
       const door: Door = { def: d, box, open: d.open, swing: d.open ? 1 : 0 };
@@ -129,6 +133,23 @@ export class GameSim {
     if (it.wear !== undefined) it.wear = Math.round(it.wear * this.rng.range(0.4, 0.9));
   }
 
+  /** Where on which route someone begins. Nobody may stand in view of a player who has only just arrived. */
+  private startOf(routes: V3[][], i: number): [V3[], number] {
+    const from = this.mission?.entry.pos, first = routes[i % routes.length];
+    if (!from) return [first, this.rng.int(0, first.length - 1)];
+    const eye = { x: from.x, y: from.y + 1.6, z: from.z };
+    // His own route first, then the others, each from a random point.
+    for (let r = 0; r < routes.length; r++) {
+      const route = routes[(i + r) % routes.length], s = this.rng.int(0, route.length - 1);
+      for (let k = 0; k < route.length; k++) {
+        const n = (s + k) % route.length, q = route[n], next = route[(n + 1) % route.length], seen = (a: V3): boolean => this.world.clear(eye, { x: a.x, y: a.y + 1.5, z: a.z }, SIGHT);
+        if (dist2d(q, from) > 26 && !seen(q) && !seen({ x: q.x + (next.x - q.x) * 0.4, y: q.y, z: q.z + (next.z - q.z) * 0.4 })) return [route, n];
+      }
+    }
+    let far = 0; first.forEach((q, n) => { if (dist2d(q, from) > dist2d(first[far], from)) far = n; });
+    return [first, far];
+  }
+
   /** Places a fresh set of enemies on random patrol routes. */
   populate(groups: GroupDef[] = this.mission ? this.mission.groups() : this.level.groups): void {
     this.enemies = [];
@@ -139,8 +160,7 @@ export class GameSim {
       this.squads.push(squad);
       const routes = this.rng.shuffle([...g.routes]);
       g.members.forEach((m, i) => {
-        const route = routes[i % routes.length];
-        const start = this.rng.int(0, route.length - 1);
+        const [route, start] = this.startOf(routes, i);
         const ordered = [...route.slice(start), ...route.slice(0, start)];
         const node = this.nav.nearest(ordered[0]);
         const pos = this.nav.pos(node);

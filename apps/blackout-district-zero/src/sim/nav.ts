@@ -21,15 +21,17 @@ export class NavGrid {
   private readonly minX: number; private readonly minZ: number;
   private readonly g: Float32Array; private readonly parent: Int32Array; private readonly mark: Int32Array; private readonly closed: Int32Array;
   private search = 1;
+  /** Walking distance from a few far-apart nodes to every node. Two such distances bound the way between two nodes, stairs included. */
+  private readonly marks: Float32Array[] = [];
 
-  constructor(world: CollisionWorld, bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, seed: V3) {
+  constructor(world: CollisionWorld, bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, seed: V3, leaves: Parameters<CollisionWorld['add']>[0][] = []) {
     this.minX = bounds.minX; this.minZ = bounds.minZ;
     this.nx = Math.ceil((bounds.maxX - bounds.minX) / CELL);
     this.nz = Math.ceil((bounds.maxZ - bounds.minZ) / CELL);
     const cells = this.nx * this.nz;
     const X: number[] = [], Y: number[] = [], Z: number[] = [], start = new Int32Array(cells + 1);
     // Doors are ignored: agents open them.
-    const doors = world.dynamic.splice(0);
+    const doors = world.dynamic.splice(0); for (const l of leaves) world.add(l, true);
     for (let k = 0; k < this.nz; k++) for (let i = 0; i < this.nx; i++) {
       start[k * this.nx + i] = X.length;
       const cx = this.minX + (i + 0.5) * CELL, cz = this.minZ + (k + 0.5) * CELL;
@@ -84,6 +86,16 @@ export class NavGrid {
       for (let d = 0; d < 8; d++) if (links[a * 8 + d] < 0) missing++;
       this.edge[a] = missing;
     }
+    // Each landmark is the spot farthest on foot from all earlier ones.
+    if (first >= 0) {
+      const closest = new Float32Array(n).fill(Infinity); let from = first;
+      for (let m = 0; m < 12; m++) {
+        const d = this.flood(from); this.marks.push(d);
+        let far = 0;
+        for (let a = 0; a < n; a++) { if (!seen[a]) continue; if (d[a] < closest[a]) closest[a] = d[a]; if (closest[a] > far && closest[a] < Infinity) { far = closest[a]; from = a; } }
+        if (far < 4) break;
+      }
+    }
     // Cover: a reachable node with a chest-high obstacle right beside it.
     for (let a = 0; a < n; a++) {
       if (!seen[a] || !this.edge[a]) continue;
@@ -98,11 +110,21 @@ export class NavGrid {
       }
       if (any) this.cover.push({ node: a, pos: { x: x[a], y: y[a], z: z[a] }, low });
     }
-    world.dynamic.push(...doors);
+    world.dynamic.splice(0, Infinity, ...doors);
   }
 
   reachable(node: number): boolean { return node >= 0 && this.reachFlag[node] === 1; }
   pos(node: number): V3 { return { x: this.x[node], y: this.y[node], z: this.z[node] }; }
+  /** Walking distance from one node to all others. */
+  private flood(from: number): Float32Array {
+    const d = new Float32Array(this.count).fill(Infinity), heap = [from], key = [0]; d[from] = 0;
+    while (heap.length) {
+      const k = key[0], a = popHeap(heap, key); if (k > d[a] + 1e-4) continue;
+      for (let i = 0; i < 8; i++) { const b = this.links[a * 8 + i]; if (b < 0) continue; const c = d[a] + (i < 4 ? CELL : CELL * 1.414); if (c < d[b] - 1e-5) { d[b] = c; pushHeap(heap, key, b, c); } }
+    }
+    return d;
+  }
+
   neighbours(node: number): number[] {
     const out: number[] = [];
     for (let d = 0; d < 8; d++) { const b = this.links[node * 8 + d]; if (b >= 0) out.push(b); }
@@ -148,10 +170,13 @@ export class NavGrid {
     const s = this.nearest(from), e = this.nearest(to);
     if (s < 0 || e < 0) return null;
     const id = ++this.search;
-    const ex = this.x[e], ez = this.z[e], ey = this.y[e];
+    const ex = this.x[e], ez = this.z[e], marks = this.marks, goal = marks.map((m) => m[e]);
+    // Slightly greedy: hugging walls costs extra, which the estimate knows nothing about.
     const h = (a: number): number => {
       const dx = Math.abs(this.x[a] - ex), dz = Math.abs(this.z[a] - ez);
-      return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + Math.abs(this.y[a] - ey);
+      let best = Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
+      for (let m = 0; m < goal.length; m++) { const q = Math.abs(marks[m][a] - goal[m]); if (q > best) best = q; }
+      return best * 1.12;
     };
     const heap: number[] = [s], key: number[] = [h(s)];
     this.g[s] = 0; this.parent[s] = -1; this.mark[s] = id;

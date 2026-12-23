@@ -50,8 +50,8 @@ export function buildDowntown(): LevelDef {
     b.wall(K.x0, K.z0 + 0.15, K.x0, K.z1 - 0.15, y, H, 0.3, 'brick', [win(4.6, 0.95, 2.4, 1.5, broken(1)), up ? win(9.85, 0.95, 2.4, 1.2) : door(9.85, 'steel'), win(15, 0.95, 2.4, 1.5, broken(2))]);
     b.wall(K.x1, K.z0 + 0.15, K.x1, K.z1 - 0.15, y, H, 0.3, 'brick', [win(4.6, 0.95, 2.4, 1.5, broken(4)), win(9.85, 0.95, 2.4, 1.2), win(15, 0.95, 2.4, 1.5, broken(5))]);
     const h = H - 0.25, wall = f === 1 ? 'plaster' : 'plasterGreen';
-    b.wall(K.x0 + 0.15, -17, K.x1 - 0.15, -17, y, h, 0.14, wall, [door(9, 'wood', 1.65, f === 1), gap(13.85, 3.4, 2.5), door(19, 'wood', -1.65)]);
-    b.wall(K.x0 + 0.15, -15, K.x1 - 0.15, -15, y, h, 0.14, wall, [door(9, 'wood', -1.65), f ? door(13.85, 'wood') : gap(13.85, 2, 2.5), f === 2 ? gap(19) : door(19, 'wood', 1.65)]);
+    b.wall(K.x0 + 0.15, -17, K.x1 - 0.15, -17, y, h, 0.14, wall, [door(9, 'wood', 1.65, f === 1), gap(13.85, 3.4, 2.5), door(19, 'wood', 1.65)]);
+    b.wall(K.x0 + 0.15, -15, K.x1 - 0.15, -15, y, h, 0.14, wall, [door(9, 'wood', -1.65), f ? door(13.85, 'wood', -1.65) : gap(13.85, 2, 2.5), f === 2 ? gap(19) : door(19, 'wood', -1.65)]);
     for (const x of [-32, -28]) { b.wall(x, K.z0 + 0.15, x, -17.07, y, h, 0.14, 'plaster'); b.wall(x, -14.93, x, K.z1 - 0.15, y, h, 0.14, 'plaster'); }
     for (const x of [-38, -22]) { b.wall(x, K.z0 + 0.15, x, -17.07, y, h, 0.12, 'plaster', [gap(6.6)]); b.wall(x, -14.93, x, K.z1 - 0.15, y, h, 0.12, 'plaster', [gap(2.4)]); }
     // Floor above, with the stairwell cut out
