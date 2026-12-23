@@ -1,0 +1,27 @@
+{
+  "id": "dont-look",
+  "number": 4,
+  "order": 40,
+  "title": "Don't Look",
+  "category": "Hide from SCP-096 in a breached Foundation site",
+  "description": "The power is out and SCP-096 is loose. Find three keycards and reach the gate, but never look at its face. Close your eyes, duck into lockers, and listen for the crying.",
+  "tag": "First-person horror",
+  "cta": "Enter the site",
+  "accent": "#e5383b",
+  "status": "prototype",
+  "date": "2026-12-09",
+  "route": "/dont-look/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "pointer-lock",
+    "touch"
+  ],
+  "capture": {
+    "waitMs": 5000
+  }
+}

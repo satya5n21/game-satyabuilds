@@ -65,7 +65,7 @@ grain, chromatic aberration, vignette and speed blur below are dropped unless as
 apps/afterglow/
   experiment.json        # manifest: id "afterglow", number 2, route "/afterglow/"
   package.json           # three + vite, same scripts as still-water
-  vite.config.js         # base './', port 5181
+  vite.config.js         # base './', port 5187
   index.html             # canvas, title screen, HUD, pause menu, ending overlay
   README.md              # how to play, controls, dev notes
   PLAN.md                # this file
@@ -113,7 +113,7 @@ Wiring into the repo (same steps as `apps/_template/README.md`):
 
 - Root `package.json`: add `apps/afterglow` to `workspaces`, add `dev:afterglow` and
   `build:afterglow`, and put `build:afterglow` into `build:static` before `build:site`.
-- `.claude/launch.json`: add an `afterglow` configuration on port 5181 so I can preview and test it.
+- `.claude/launch.json`: add an `afterglow` configuration on port 5187 so I can preview and test it.
 - Root `README.md`: add row 2 to the games table.
 - `experiment.json`: `status: "prototype"`, `media: ["webgl", "audio"]`,
   `input: ["pointer-lock", "keyboard"]`, a `capture` block that hides the title card.

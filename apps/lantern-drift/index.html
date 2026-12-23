@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Lantern Drift: row a small boat down a misty river at night and light the lanterns." />
+    <meta name="theme-color" content="#060b16" />
+    <title>Lantern Drift</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Lantern Drift 3D view"></canvas>
+
+    <!-- Title screen -->
+    <section id="title-card" class="overlay visible">
+      <div class="title-inner">
+        <p class="eyebrow">a quiet night on the river</p>
+        <h1>Lantern&nbsp;Drift</h1>
+        <p class="tagline">Light the lanterns. Follow them home.</p>
+        <button id="start-btn" class="primary" disabled>Push off</button>
+        <p class="hint">Best with headphones &middot; keyboard</p>
+        <p id="loading" class="hint">Trimming the wicks&hellip;</p>
+      </div>
+    </section>
+
+    <!-- In-game HUD -->
+    <div id="hud">
+      <div id="counter"><span class="lantern-icon"></span><span id="counter-text">0 / 30</span></div>
+      <div id="distance"></div>
+      <div id="prompt"></div>
+      <div id="reach-title"><h2></h2><p></p></div>
+      <div id="toast"></div>
+      <div id="controls-hint">
+        <span><kbd>W</kbd> row</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>S</kbd> back water</span
+        ><span><kbd>E</kbd> light a lantern</span><span><kbd>Esc</kbd> pause</span>
+      </div>
+    </div>
+
+    <!-- End card -->
+    <section id="end-card" class="overlay">
+      <div class="title-inner">
+        <p class="eyebrow">the lake</p>
+        <h1 id="end-title">All lit</h1>
+        <p class="tagline" id="end-text"></p>
+        <div class="buttons">
+          <button id="end-stay" class="primary">Keep drifting</button>
+          <button id="end-again" class="primary">Row again</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause menu -->
+    <section id="pause" class="overlay">
+      <div class="panel">
+        <header>
+          <h2>Paused</h2>
+          <button id="resume-btn" class="primary">Resume</button>
+        </header>
+        <h3>Sound</h3>
+        <label class="row"><span>Master</span><input type="range" min="0" max="1" step="0.01" data-setting="master" /></label>
+        <label class="row"><span>Ambience</span><input type="range" min="0" max="1" step="0.01" data-setting="ambience" /></label>
+        <label class="row"><span>Music</span><input type="range" min="0" max="1" step="0.01" data-setting="music" /></label>
+        <footer>
+          <dl class="controls">
+            <dt>W / &uarr;</dt><dd>row</dd>
+            <dt>A D / &larr; &rarr;</dt><dd>steer</dd>
+            <dt>S / &darr;</dt><dd>back water</dd>
+            <dt>E / Enter</dt><dd>light a lantern</dd>
+            <dt>Drag</dt><dd>look around</dd>
+            <dt>M</dt><dd>mute</dd>
+            <dt>H</dt><dd>hide HUD</dd>
+            <dt>Esc</dt><dd>pause</dd>
+          </dl>
+        </footer>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

@@ -21,6 +21,81 @@
       "port": 5180
     },
     {
+      "name": "lantern-drift",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/lantern-drift/node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/lantern-drift/vite.config.js",
+        "apps/lantern-drift"
+      ],
+      "port": 5181
+    },
+    {
+      "name": "the-stars-remain",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:the-stars-remain"
+      ],
+      "port": 5178
+    },
+    {
+      "name": "dont-look",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/dont-look/vite.config.js",
+        "apps/dont-look"
+      ],
+      "port": 5182
+    },
+    {
+      "name": "space-racer",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/space-racer/vite.config.js",
+        "apps/space-racer"
+      ],
+      "port": 5183
+    },
+    {
+      "name": "northbound",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/northbound/vite.config.js",
+        "apps/northbound"
+      ],
+      "port": 5184
+    },
+    {
+      "name": "skybreak",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/skybreak/vite.config.js",
+        "apps/skybreak"
+      ],
+      "port": 5185
+    },
+    {
+      "name": "docking-bay-7",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/docking-bay-7/vite.config.js",
+        "apps/docking-bay-7"
+      ],
+      "port": 5186
+    },
+    {
       "name": "afterglow",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -29,7 +104,7 @@
         "apps/afterglow/vite.config.js",
         "apps/afterglow"
       ],
-      "port": 5181
+      "port": 5187
     },
     {
       "name": "metropolis",
@@ -37,7 +112,7 @@
       "runtimeArgs": [
         "apps/metropolis/serve.mjs"
       ],
-      "port": 5182
+      "port": 5188
     }
   ]
 }

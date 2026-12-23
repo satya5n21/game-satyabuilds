@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Don't Look: hide from SCP-096 in a breached Foundation site. Find three keycards and escape without ever seeing its face." />
+    <meta name="theme-color" content="#050506" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Don't Look</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Don't Look 3D view"></canvas>
+
+    <!-- Screen effects -->
+    <div id="fx" aria-hidden="true">
+      <div id="slats"></div>
+      <div id="vignette"></div>
+      <div id="redflash"></div>
+      <div id="grain"></div>
+      <div id="eyelid-top" class="eyelid"></div>
+      <div id="eyelid-bottom" class="eyelid"></div>
+      <div id="blackout"></div>
+    </div>
+
+    <!-- In-game HUD -->
+    <div id="hud">
+      <div id="objective">
+        <div class="cards"><span data-card="1"></span><span data-card="2"></span><span data-card="3"></span></div>
+        <p id="objective-text">Find the three keycards</p>
+      </div>
+      <div id="crosshair"></div>
+      <div id="warning">DON'T LOOK</div>
+      <div id="prompt"></div>
+      <div id="toast"></div>
+      <div id="meters">
+        <div class="meter" id="exposure">
+          <svg viewBox="0 0 24 14" class="eye"><path d="M1 7c3-4 6.5-6 11-6s8 2 11 6c-3 4-6.5 6-11 6S4 11 1 7z" /><circle cx="12" cy="7" r="3" /></svg>
+          <div class="bar"><i></i></div>
+        </div>
+        <div class="meter" id="stamina"><div class="bar"><i></i></div></div>
+      </div>
+      <div id="controls-hint" class="k">
+        <span><kbd>WASD</kbd> move</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> close eyes</span
+        ><span><kbd>E</kbd> use / hide</span><span><kbd>F</kbd> flashlight</span><span><kbd>Esc</kbd> pause</span>
+      </div>
+    </div>
+
+    <!-- Touch controls (phones and tablets) -->
+    <div id="touch" aria-hidden="true">
+      <div id="stick"><div id="stick-knob"></div></div>
+      <button class="tbtn" id="t-eyes">
+        <svg viewBox="0 0 24 14"><path d="M1 4c3 4 6.5 6 11 6s8-2 11-6M5 8l-2 3M12 10v3M19 8l2 3" /></svg>Eyes
+      </button>
+      <button class="tbtn" id="t-use">Use</button>
+      <button class="tbtn" id="t-run">Run</button>
+      <button class="tbtn" id="t-light">Light</button>
+      <button class="tbtn" id="t-pause" aria-label="Pause">II</button>
+    </div>
+
+    <!-- Title screen -->
+    <section id="title-card" class="overlay visible">
+      <div class="title-inner">
+        <p class="eyebrow">Site-19 &middot; Sector C &middot; Containment breach</p>
+        <h1>Don't Look</h1>
+        <p class="tagline">SCP-096 is out of its cell. Find three keycards and reach Gate&nbsp;B.<br />Whatever you do, never see its face.</p>
+        <button id="start-btn" class="primary" disabled>Enter the site</button>
+        <ul class="rules">
+          <li><b>Listen.</b> It cries when it wanders. The crying tells you where it is.</li>
+          <li><b>Look away.</b> <span class="k">Hold <kbd>Space</kbd> to close your eyes, or hide in a locker with <kbd>E</kbd>.</span
+            ><span class="t">Hold <kbd>EYES</kbd> to close your eyes, or hide in a locker with <kbd>USE</kbd>.</span></li>
+          <li><b>Don't run near it.</b> It hears you sprint, and it turns to look.</li>
+        </ul>
+        <p class="hint"><span class="k">Best with headphones &middot; mouse &amp; keyboard</span><span class="t">Best with headphones &middot; play in landscape</span></p>
+        <p id="loading" class="hint">Restoring emergency power&hellip;</p>
+      </div>
+      <p class="credit">
+        Based on <a href="https://scp-wiki.wikidot.com/scp-096" target="_blank" rel="noopener">SCP-096</a> by Dr Dan,
+        from the SCP Foundation wiki, licensed <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>.
+      </p>
+    </section>
+
+    <!-- End card -->
+    <section id="end-card" class="overlay">
+      <div class="title-inner">
+        <p class="eyebrow" id="end-eyebrow">Incident report</p>
+        <h1 id="end-title">Terminated</h1>
+        <p class="tagline" id="end-text"></p>
+        <p class="stats" id="end-stats"></p>
+        <p class="tip" id="end-tip"></p>
+        <div class="buttons">
+          <button id="end-again" class="primary">Try again</button>
+          <button id="end-title-btn" class="ghost">Title</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause menu -->
+    <section id="pause" class="overlay">
+      <div class="panel">
+        <header>
+          <h2>Paused</h2>
+          <button id="resume-btn" class="primary">Resume</button>
+        </header>
+        <p class="rotate t">Turn your phone sideways to keep playing.</p>
+        <label class="row"><span>Volume</span><input type="range" min="0" max="1" step="0.01" data-setting="volume" /></label>
+        <label class="row"><span>Look sensitivity</span><input type="range" min="0.3" max="2.5" step="0.05" data-setting="sensitivity" /></label>
+        <dl class="controls t">
+          <dt>Left thumb</dt><dd>move</dd>
+          <dt>Right thumb</dt><dd>look around</dd>
+          <dt>EYES (hold)</dt><dd>close your eyes</dd>
+          <dt>USE</dt><dd>pick up, hide in locker, open gate</dd>
+          <dt>RUN</dt><dd>sprint on / off (loud)</dd>
+          <dt>LIGHT</dt><dd>flashlight</dd>
+        </dl>
+        <dl class="controls k">
+          <dt>W A S D</dt><dd>move</dd>
+          <dt>Shift</dt><dd>run (loud)</dd>
+          <dt>Space / right mouse</dt><dd>close your eyes</dd>
+          <dt>E</dt><dd>pick up, hide in locker, open gate</dd>
+          <dt>F</dt><dd>flashlight</dd>
+          <dt>M</dt><dd>mute</dd>
+          <dt>Esc</dt><dd>pause</dd>
+        </dl>
+        <button id="quit-btn" class="ghost">Quit to title</button>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

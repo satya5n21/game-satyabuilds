@@ -19,7 +19,15 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | # | Game | Route | Dev |
 | --- | --- | --- | --- |
 | 1 | [Still Water](apps/still-water/): a cozy pool rooms walking sim (Three.js + Vite) | `/still-water/` | `npm run dev:still-water` (port 5180) |
-| 3 | [Metropolis](apps/metropolis/): a walkable living city, one self-contained `index.html` (Three.js from a CDN) | `/metropolis/` | `npm run dev:metropolis` (port 5182) |
+| 2 | [Lantern Drift](apps/lantern-drift/): a quiet night row down a foggy river, lighting lanterns (Three.js + Vite) | `/lantern-drift/` | `npm run dev:lantern-drift` (port 5181) |
+| 3 | [The Stars Remain](apps/the-stars-remain/): explore a star-lit world and discover a monolith (React + Three.js + Vite) | `/the-stars-remain/` | `npm run dev:the-stars-remain` (port 5178) |
+| 4 | [Don't Look](apps/dont-look/): hide from SCP-096 in a breached Foundation site (Three.js + Vite) | `/dont-look/` | `npm run dev:dont-look` (port 5182) |
+| 5 | [Space Racer](apps/space-racer/): an arcade racer on a track orbiting the Earth (Three.js + Vite) | `/space-racer/` | `npm run dev:space-racer` (port 5183) |
+| 6 | [Northbound](apps/northbound/): a snowy mountain drive built twice from one prompt, Astra 6.3 and Opus 5.5 (Three.js + Vite) | `/northbound/` | `npm run dev:northbound` (port 5184) |
+| 7 | [Skybreak](apps/skybreak/): a first-person destruction time trial built by Astra 6.3 (Three.js + cannon-es + Vite) | `/skybreak/` | `npm run dev:skybreak` (port 5185) |
+| 8 | [Docking Bay 7](apps/docking-bay-7/): a first-person sci-fi escape shooter (Three.js + Vite) | `/docking-bay-7/` | `npm run dev:docking-bay-7` (port 5186) |
+| 9 | [Afterglow](apps/afterglow/): a sunset glider flight over a sea of clouds and floating islands (Three.js + Vite) | `/afterglow/` | `npm run dev:afterglow` (port 5187) |
+| 10 | [Metropolis](apps/metropolis/): a walkable living city, one self-contained `index.html` (Three.js from a CDN) | `/metropolis/` | `npm run dev:metropolis` (port 5188) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 
@@ -44,3 +52,7 @@ npm run deploy
 The homepage is at `/` and each game at its manifest's `route`. For Cloudflare Workers Builds, set the
 project root to the repository root, the **Build command** to `npm run build`, and the **Deploy
 command** to `npx wrangler deploy`. `deployment/public` is generated and not committed.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

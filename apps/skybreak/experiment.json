@@ -1,0 +1,26 @@
+{
+  "id": "skybreak",
+  "number": 7,
+  "order": 70,
+  "title": "Skybreak",
+  "category": "Smash everything against the clock",
+  "description": "A first-person destruction time trial across six sections. Run, jump and shoot your way through props that shatter under physics, and slow time down on the biggest hits. Built by Astra 6.3 (ChatGPT).",
+  "tag": "Destruction time trial",
+  "cta": "Break it",
+  "accent": "#ffbf38",
+  "status": "prototype",
+  "date": "2026-12-12",
+  "route": "/skybreak/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "pointer-lock"
+  ],
+  "capture": {
+    "waitMs": 6000
+  }
+}

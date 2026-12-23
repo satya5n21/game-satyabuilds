@@ -6,3 +6,7 @@
 # Add a block like this for each game whose build emits hashed files, e.g. /my-game/assets/*
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The Stars Remain also ships an un-hashed theme_song.mp3 in assets/, so only cache the hashed bundles.
+/the-stars-remain/assets/index-*
+  Cache-Control: public, max-age=31536000, immutable
