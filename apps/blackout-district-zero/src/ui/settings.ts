@@ -1,6 +1,6 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'walk' | 'crouch' | 'jump' | 'leanLeft' | 'leanRight' | 'fire' | 'aim' | 'reload' | 'check' | 'mode' | 'inspect'
-  | 'slot1' | 'slot2' | 'slot3' | 'bandage' | 'medkit' | 'interact' | 'status' | 'objective';
+  | 'slot1' | 'slot2' | 'slot3' | 'bandage' | 'medkit' | 'food' | 'interact' | 'inventory' | 'status' | 'objective';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -21,15 +21,15 @@ export const DEFAULTS: Settings = {
   master: 0.8, effects: 1, voices: 1, ambience: 0.8,
   keys: {
     forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', walk: 'KeyX', crouch: 'KeyC', jump: 'Space', leanLeft: 'KeyQ', leanRight: 'KeyE',
-    fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', check: 'KeyT', mode: 'KeyB', inspect: 'KeyV', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', bandage: 'Digit4', medkit: 'Digit5',
-    interact: 'KeyF', status: 'KeyH', objective: 'Tab',
+    fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', check: 'KeyT', mode: 'KeyB', inspect: 'KeyV', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', bandage: 'Digit4', medkit: 'Digit5', food: 'Digit6',
+    interact: 'KeyF', inventory: 'KeyI', status: 'KeyH', objective: 'Tab',
   },
 };
 
 export const ACTION_LABEL: Record<Action, string> = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', sprint: 'Sprint', walk: 'Walk quietly (on/off)', crouch: 'Crouch', jump: 'Jump or vault', leanLeft: 'Lean left', leanRight: 'Lean right',
-  fire: 'Fire', aim: 'Aim', reload: 'Reload', check: 'Check magazine', mode: 'Switch fire mode', inspect: 'Inspect weapon', slot1: 'First primary', slot2: 'Second primary', slot3: 'Sidearm', bandage: 'Use bandage', medkit: 'Use medkit',
-  interact: 'Interact', status: 'Check health and armour', objective: 'Show objective',
+  fire: 'Fire', aim: 'Aim', reload: 'Reload', check: 'Check magazine', mode: 'Switch fire mode', inspect: 'Inspect weapon', slot1: 'First primary', slot2: 'Second primary', slot3: 'Sidearm', bandage: 'Use bandage', medkit: 'Use medkit', food: 'Eat or drink',
+  interact: 'Interact', inventory: 'Inventory', status: 'Check health and armour', objective: 'Show objective',
 };
 
 /** Limits for every number, used by the menu and when loading. */

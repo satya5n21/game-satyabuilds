@@ -7,7 +7,7 @@ export type ActorId = number;
 export type Zone = 'head' | 'torso' | 'limb';
 export type MechSound =
   | 'magOut' | 'magIn' | 'bolt' | 'boltLock' | 'pumpBack' | 'pumpForward' | 'shell' | 'dry' | 'selector' | 'draw' | 'holster' | 'rustle'
-  | 'magTap' | 'bandage' | 'medkit' | 'pickup';
+  | 'magTap' | 'bandage' | 'medkit' | 'pickup' | 'search' | 'open';
 export type Callout =
   | 'suspicious' | 'nothing' | 'contact' | 'lost' | 'searching' | 'reloading' | 'flanking' | 'covering' | 'advancing' | 'hit' | 'manDown'
   | 'retreat' | 'suppressed' | 'giveUp' | 'body';
@@ -35,5 +35,9 @@ export type GameEvent = { noise?: number } & (
   | { type: 'heal'; item: 'bandage' | 'medkit' }
   | { type: 'notice'; text: string }
   | { type: 'cleared' }
+  | { type: 'station'; kind: 'missions' | 'stash' | 'supplier' | 'deploy' | 'range' | 'leave' }
+  | { type: 'opened'; name: string }
+  | { type: 'objective'; text: string; done: boolean }
+  | { type: 'extract'; phase: 'start' | 'tick' | 'left' | 'done'; name: string; left: number }
   | { type: 'playerDied'; attacker: ActorId; weapon: WeaponId | null; zone: Zone | null; distance: number }
 );

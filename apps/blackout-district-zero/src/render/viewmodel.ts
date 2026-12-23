@@ -186,7 +186,7 @@ export class ViewModel {
     const toCam = (q: Hold): Hold => ({ pos: q.pos.clone().applyQuaternion(this.gun.quaternion).add(this.gun.position), quat: this.gun.quaternion.clone().multiply(q.quat) });
     const blend = (a: Hold, b: Hold, k: number, arc = 0): Hold => ({ pos: a.pos.clone().lerp(b.pos, k).add(new Vector3(-arc * 0.6, -arc, 0).multiplyScalar(Math.sin(k * Math.PI))), quat: a.quat.clone().slerp(b.quat, k) });
     this.roll.visible = this.injector.visible = false;
-    if (h.state === 'use' && h.using) { this.poseMedical(h.using, t, h.dur); return; }
+    if (h.state === 'use' && h.using) { this.poseMedical(h.using.kind, t, h.dur); return; }
     if (!m || !w) { for (const a of [this.arms.r, this.arms.l]) this.place(a, { pos: new Vector3(a.left ? -0.2 : 0.2, -0.6, -0.1), quat: new Quaternion() }); return; }
     const right = toCam(m.right);
     const gripLocal: Hold = { pos: m.left.pos.clone(), quat: m.left.quat }; if (m.parts.pump) gripLocal.pos.z += m.parts.pump.position.z;
@@ -213,7 +213,7 @@ export class ViewModel {
   }
 
   /** Bandaging the left forearm, or an injector into it. */
-  private poseMedical(item: 'bandage' | 'medkit', t: number, dur: number): void {
+  private poseMedical(item: 'bandage' | 'medkit' | 'food', t: number, dur: number): void {
     const up = ramp(t, 0.12, 0.45) * (1 - ramp(t, dur - 0.35, dur)), y = lerp(-0.45, item === 'bandage' ? -0.055 : -0.115, up);
     const left: Hold = { pos: new Vector3(0.05, y, -0.33), quat: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -1.25).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.5)) };
     const target = new Vector3(-0.045, y - 0.005, -0.285);
@@ -222,6 +222,9 @@ export class ViewModel {
       const a = t * 7.2, wind = ramp(t, 0.45, 0.7) * (1 - ramp(t, dur - 0.5, dur - 0.3));
       p = target.clone().add(new Vector3(0.015 + Math.sin(t * 1.6) * 0.022, Math.cos(a) * 0.062 * wind + 0.03, Math.sin(a) * 0.055 * wind + 0.02));
       this.roll.visible = up > 0.05; this.roll.position.copy(p); this.roll.rotation.set(-a, 0.3, 0);
+    } else if (item === 'food') {
+      // Something small brought to the mouth a few times.
+      const bite = Math.max(0, Math.sin(t * 4.2)) * up; p = target.clone().add(new Vector3(0.03, 0.06 + bite * 0.07, 0.03 + bite * 0.06));
     } else {
       const press = ramp(t, 0.9, 1.15) * (1 - ramp(t, dur - 1, dur - 0.7));
       p = target.clone().add(new Vector3(0.05, 0.165 - press * 0.055, 0.03));

@@ -6,14 +6,16 @@ import { buildYard } from '../src/levels/yard.ts';
 import { loadedRounds, makeMag, makeWeapon } from '../src/sim/armoury.ts';
 import { damageAt, penetrate } from '../src/sim/ballistics.ts';
 import { GameSim } from '../src/sim/game.ts';
+import { magItem } from '../src/sim/inventory.ts';
 import { type PlayerInput, idleInput } from '../src/sim/player.ts';
 
 const DT = 1 / 120;
 function range(weapon: WeaponId, mags = 3): GameSim {
   const g = new GameSim(buildYard(), { seed: 7, enemies: false });
   const h = g.player.hands, slot = WEAPONS[weapon].slot === 'primary' ? 0 : 2;
-  h.mags = []; h.slots[slot] = makeWeapon(weapon);
-  if (WEAPONS[weapon].reload.type === 'tube') h.shells = mags * 4; else for (let i = 0; i < mags; i++) h.mags.push(makeMag(weapon));
+  for (const m of h.carry.mags()) h.carry.detach(m);
+  h.give(makeWeapon(weapon), slot);
+  if (WEAPONS[weapon].reload.type === 'tube') h.carry.give('12ga', mags * 4); else for (let i = 0; i < mags; i++) h.carry.stow(magItem(makeMag(weapon)));
   h.begin(slot);
   g.player.body.pos = { x: -34, y: 0, z: 14 }; g.player.yaw = 0;
   run(g, 1.2);
@@ -54,7 +56,7 @@ test('tactical reload keeps the chambered round and the partly used magazine', (
   assert.deepEqual(h.mags.map((m) => m.rounds).sort((a, b) => a - b), [left - 1, 30, 30]);
 });
 
-test('empty reload takes longer, chambers a round and drops the empty magazine', () => {
+test('empty reload takes longer, chambers a round and pockets the empty magazine', () => {
   const g = range('ar6'), h = g.player.hands;
   run(g, 3.2, { fire: true });
   assert.equal(loadedRounds(h.weapon!), 0);
@@ -63,7 +65,7 @@ test('empty reload takes longer, chambers a round and drops the empty magazine',
   run(g, 0.7);
   assert.equal(h.state as string, 'ready');
   assert.equal(loadedRounds(h.weapon!), 30);
-  assert.equal(h.mags.length, 2);
+  assert.deepEqual(h.mags.map((m) => m.rounds).sort((a, b) => a - b), [0, 30, 30]);
 });
 
 test('rounds are conserved when a reload is interrupted by switching', () => {

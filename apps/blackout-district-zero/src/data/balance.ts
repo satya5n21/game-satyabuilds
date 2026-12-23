@@ -7,7 +7,7 @@ export const PLAYER = {
   lean: { offset: 0.42, roll: 13, rate: 7 },
   vault: { min: 0.5, max: 1.32, reach: 0.85, time: 0.52 },
   /** Weight in kg carried for free, and where movement is at its slowest. */
-  weight: { free: 9, heavy: 32, slow: 0.78 },
+  weight: { free: 13, heavy: 42, slow: 0.74 },
   /** No single shot, all pellets included, may deal more than this to the player. */
   maxShotDamage: 88,
 };

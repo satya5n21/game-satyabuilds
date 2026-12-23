@@ -252,8 +252,8 @@ export class Cast {
     const there = new Set(g.pickups.map((p) => p.id));
     for (const [id, o] of this.items) if (!there.has(id)) { this.group.remove(o); this.items.delete(id); }
     for (const p of g.pickups) {
-      if (this.items.has(p.id)) continue;
-      const m = buildWeapon(p.item.def.id, this.shared, true);
+      if (this.items.has(p.id) || !p.item.weapon) continue;
+      const m = buildWeapon(p.item.weapon!.def.id, this.shared, true);
       m.root.position.set(p.pos.x, p.pos.y, p.pos.z); m.root.rotation.set(0, p.yaw, Math.PI / 2, 'YXZ');
       if (g.light) { const [r, gg, b] = g.light.sample(p.pos); for (const x of m.materials) x.baked.value.setRGB(r, gg, b); }
       this.group.add(m.root); this.items.set(p.id, m.root);

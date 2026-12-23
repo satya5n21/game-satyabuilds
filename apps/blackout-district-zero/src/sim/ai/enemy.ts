@@ -16,7 +16,7 @@ import type { Knowledge, Squad } from './squad.ts';
 export type Awareness = 'unaware' | 'suspicious' | 'searching' | 'combat';
 export type Task = 'patrol' | 'look' | 'sweep' | 'engage' | 'toCover' | 'inCover' | 'peek' | 'flank' | 'advance' | 'retreat' | 'hold';
 
-export interface EnemySpawn { tier: TierId; pos: V3; yaw: number; route: V3[]; weapon?: WeaponId }
+export interface EnemySpawn { tier: TierId; pos: V3; yaw: number; route: V3[]; weapon?: WeaponId; name?: string }
 
 export class Enemy {
   readonly id: number;
@@ -29,7 +29,8 @@ export class Enemy {
   readonly look: number;
   rounds: number;
   mags: number;
-  looted = false;
+  /** Set for officers. */
+  readonly title: string | undefined;
   health: number;
   vest: number;
   helmet: number;
@@ -99,13 +100,14 @@ export class Enemy {
   constructor(g: GameSim, id: number, squad: Squad, spawn: EnemySpawn) {
     this.g = g; this.id = id; this.squad = squad; squad.members.push(this);
     this.tier = TIERS[spawn.tier];
+    this.title = spawn.name;
     this.look = g.rng.next();
     this.def = WEAPONS[spawn.weapon ?? pickWeighted(this.tier.weapons, g.rng.next())];
     this.rounds = this.def.capacity;
     this.mags = this.tier.spareMags;
     this.health = this.tier.health;
     this.vest = this.tier.vest;
-    this.helmet = g.rng.chance(this.tier.helmetChance) ? 60 : 0;
+    this.helmet = !spawn.name && g.rng.chance(this.tier.helmetChance) ? 60 : 0;
     this.body = { pos: copy(spawn.pos), vel: v3(), radius: 0.28, height: 1.75, grounded: true, surface: 'concrete' };
     this.yaw = this.aimYaw = spawn.yaw;
     this.route = spawn.route;

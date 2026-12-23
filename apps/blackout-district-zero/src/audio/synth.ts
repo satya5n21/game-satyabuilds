@@ -131,6 +131,8 @@ const MECH: Record<MechSound, (r: Rng) => Samples> = {
   magTap: (r) => { const o = make(0.3); clack(o, r, 0.02, 0.6, 1.7, 0.007); clack(o, r, 0.17, 0.7, 1.2, 0.01); return finish(o, 0.32); },
   bandage: (r) => { const o = make(2.3); hiss(o, r, 0.05, 0.05, 1, 1500, 8000, { attack: 0.03 }); for (let i = 0; i < 6; i++) slide(o, r, 0.45 + i * 0.29, 0.2, 0.6, 700, 4200); return finish(o, 0.34); },
   medkit: (r) => { const o = make(3.4); for (let i = 0; i < 34; i++) hiss(o, r, 0.05 + i * 0.011, 0.004, 0.8, 1800, 8000); clack(o, r, 0.62, 0.8, 1.8, 0.008); clack(o, r, 1.15, 0.7, 2.2, 0.006); hiss(o, r, 1.18, 0.35, 0.35, 2600, 8000, { attack: 0.05 }); slide(o, r, 2.5, 0.35, 0.5, 400, 3000); return finish(o, 0.36); },
+  search: (r) => { const o = make(0.9); slide(o, r, 0, 0.2, 0.6, 300, 2600); clack(o, r, 0.24, 0.4, 0.9); slide(o, r, 0.36, 0.22, 0.7, 350, 3000); clack(o, r, 0.66, 0.3, 1.3); return finish(o, 0.3); },
+  open: (r) => { const o = make(0.35); clack(o, r, 0, 0.8, 0.8, 0.012); slide(o, r, 0.03, 0.14, 0.6, 400, 3400); clack(o, r, 0.18, 0.4, 1.2); return finish(o, 0.4); },
   pickup: (r) => { const o = make(0.32); slide(o, r, 0, 0.1, 0.6, 350, 3200); clack(o, r, 0.09, 0.6, 1); clack(o, r, 0.15, 0.4, 1.4); return finish(o, 0.44); },
 };
 

@@ -1,17 +1,22 @@
 import { approach, clamp, clamp01, lerp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { MEDICAL, NOISE } from '../data/balance.ts';
+import { ITEMS, type ItemId } from '../data/items.ts';
 import type { ReloadSeq, WeaponId } from '../data/weapons.ts';
-import { type Magazine, type WeaponItem, chamberNext, estimate, loadedRounds, makeMag } from './armoury.ts';
+import { type Magazine, type WeaponItem, chamberNext, estimate, makeMag } from './armoury.ts';
 import type { MechSound } from './events.ts';
+import { Carry, Grid, type Item, type Spot, magItem, weaponItem } from './inventory.ts';
 
 export type HandState =
   | 'empty' | 'ready' | 'draw' | 'holster' | 'reload' | 'chamber' | 'shellStart' | 'shell' | 'shellEnd' | 'inspect' | 'check' | 'use';
 
 export interface HandInput {
   fire: boolean; firePressed: boolean; ads: boolean; reload: boolean; mode: boolean; inspect: boolean; check: boolean; slot: number;
-  bandage: boolean; medkit: boolean;
+  bandage: boolean; medkit: boolean; food: boolean;
 }
+
+/** What can be used straight from the pouches. */
+export type Supply = 'bandage' | 'medkit' | 'food';
 
 /** What the weapon handling needs from its owner. */
 export interface HandHost {
@@ -27,17 +32,21 @@ export interface HandHost {
   kick(right: number, up: number): void;
   mech(sound: MechSound, noise: number): void;
   notice(text: string): void;
-  healed(item: 'bandage' | 'medkit'): void;
-  canUse(item: 'bandage' | 'medkit'): string | null;
+  used(kind: Supply, item: ItemId): void;
+  canUse(kind: Supply): string | null;
+  /** Something that no longer fits anywhere falls to the ground. */
+  spill(item: Item): void;
 }
+
+const SLOT_IDS = ['primary1', 'primary2', 'sidearm'] as const;
 
 /** The player's hands: weapon slots, magazines, firing, reloading, switching and medical items. */
 export class Handling {
-  slots: (WeaponItem | null)[] = [null, null, null];
+  /** Slots, pouches and bags. Weapons and magazines used here are the same objects the inventory screen shows. */
+  carry: Carry;
   active = 2;
-  mags: Magazine[] = [];
-  shells = 0;
-  supplies = { bandage: 0, medkit: 0 };
+  /** Weapon put away and hands free, as in the hideout. */
+  slung = false;
 
   state: HandState = 'empty';
   t = 0;
@@ -46,7 +55,7 @@ export class Handling {
   seq: ReloadSeq | null = null;
   incoming: Magazine | null = null;
   empty = false;
-  using: 'bandage' | 'medkit' | null = null;
+  using: { kind: Supply; id: ItemId } | null = null;
 
   ads = 0;
   bloom = 0;
@@ -62,22 +71,27 @@ export class Handling {
   /** Pump action: time through the current stroke, or -1. */
   pump = -1;
   private stopLoading = false;
+  /** The weapon these hands last knew about, to notice when the inventory changes it. */
+  private held: WeaponItem | null = null;
 
-  get weapon(): WeaponItem | null { return this.slots[this.active]; }
+  constructor(carry: Carry) { this.carry = carry; }
 
-  give(item: WeaponItem, slot: number): void { this.slots[slot] = item; }
+  slot(i: number): WeaponItem | null { return this.carry.slots[SLOT_IDS[i]]?.weapon ?? null; }
+  get slots(): (WeaponItem | null)[] { return [this.slot(0), this.slot(1), this.slot(2)]; }
+  get weapon(): WeaponItem | null { return this.slung ? null : this.slot(this.active); }
+  get mags(): Magazine[] { return this.carry.mags().map((i) => i.mag!); }
+  get shells(): number { return this.carry.count('12ga'); }
+  get supplies(): { bandage: number; medkit: number } { return { bandage: this.carry.count('bandage'), medkit: this.carry.count('medkit') }; }
 
-  spareMags(weapon: WeaponId): Magazine[] { return this.mags.filter((m) => m.weapon === weapon); }
+  give(item: WeaponItem | null, slot: number): void { this.carry.slots[SLOT_IDS[slot]] = item ? weaponItem(item) : null; }
+
+  spareMags(weapon: WeaponId): Magazine[] { return this.carry.mags(weapon).map((i) => i.mag!); }
   spareRounds(w: WeaponItem): number {
     return w.def.reload.type === 'tube' ? this.shells : this.spareMags(w.def.id).reduce((n, m) => n + m.rounds, 0);
   }
-
-  /** Weight of everything in the hands and pouches, in kg. */
-  weight(): number {
-    let kg = 0;
-    for (const s of this.slots) if (s) kg += s.def.weight + loadedRounds(s) * 0.012;
-    for (const m of this.mags) kg += 0.12 + m.rounds * 0.012;
-    return kg + this.shells * 0.045 + this.supplies.bandage * 0.05 + this.supplies.medkit * 0.6;
+  /** The fullest spare magazine and where it is. */
+  private best(weapon: WeaponId): Item | null {
+    return this.carry.mags(weapon).reduce<Item | null>((a, b) => (!a || b.mag!.rounds > a.mag!.rounds ? b : a), null);
   }
 
   private set(state: HandState, dur: number): void { this.state = state; this.t = 0; this.dur = dur; }
@@ -86,20 +100,30 @@ export class Handling {
   begin(slot: number): void {
     this.active = slot;
     this.pending = -1; this.seq = null; this.incoming = null; this.using = null; this.pump = -1; this.ads = 0;
+    this.held = this.weapon;
     if (this.weapon) this.set('draw', this.weapon.def.handling.draw); else this.set('empty', 0);
   }
 
-  private cancel(): void {
+  private cancel(h: HandHost): void {
     // A magazine pulled from a pouch but not seated goes back.
-    if (this.incoming) { this.mags.push(this.incoming); this.incoming = null; }
+    if (this.incoming) { const it = magItem(this.incoming); this.incoming = null; if (!this.carry.stow(it)) h.spill(it); }
     this.seq = null; this.using = null;
   }
 
-  requestSlot(slot: number): void {
-    if (slot < 0 || slot > 2 || !this.slots[slot]) return;
+  /** Follows changes made on the inventory screen: a new weapon in the slot is drawn, a missing one leaves the hands. */
+  private follow(h: HandHost): void {
+    if (this.weapon === this.held) return;
+    this.cancel(h);
+    let slot = this.active;
+    if (!this.slung && !this.slot(slot)) slot = [0, 1, 2].find((i) => this.slot(i)) ?? slot;
+    this.begin(slot);
+  }
+
+  requestSlot(slot: number, h: HandHost): void {
+    if (this.slung || slot < 0 || slot > 2 || !this.slot(slot)) return;
     if (this.state === 'holster') { this.pending = slot; return; }
     if (slot === this.active && this.state !== 'draw') return;
-    this.cancel();
+    this.cancel(h);
     this.pending = slot;
     this.set('holster', this.weapon ? this.weapon.def.handling.holster : 0.05);
   }
@@ -108,6 +132,7 @@ export class Handling {
   private free(): boolean { return this.state === 'ready' || this.state === 'inspect' || this.state === 'check'; }
 
   update(dt: number, input: HandInput, h: HandHost): void {
+    this.follow(h);
     this.sinceShot += dt;
     this.cooldown -= dt;
     this.buffer = input.firePressed ? 0.14 : this.buffer - dt;
@@ -126,21 +151,22 @@ export class Handling {
 
   private commands(input: HandInput, h: HandHost): void {
     const w = this.weapon;
-    if (input.slot >= 0) this.requestSlot(input.slot);
+    if (input.slot >= 0) this.requestSlot(input.slot, h);
     if (h.busy) return;
     if (this.state === 'use' && (input.firePressed || input.reload || h.sprinting)) {
-      h.notice('Treatment interrupted');
-      this.cancel();
+      h.notice(this.using?.kind === 'food' ? 'You put the food away' : 'Treatment interrupted');
+      this.cancel(h);
       if (w) this.set('draw', w.def.handling.draw * 0.7); else this.set('empty', 0);
       return;
     }
-    for (const item of ['bandage', 'medkit'] as const) {
-      if (!input[item] || !(this.free() || this.state === 'empty')) continue;
-      const why = this.supplies[item] <= 0 ? `No ${MEDICAL[item].name.toLowerCase()} left` : h.canUse(item);
-      if (why) { h.notice(why); continue; }
-      this.using = item;
-      this.set('use', MEDICAL[item].time);
-      h.mech(item, NOISE.reload * 0.5);
+    for (const kind of ['bandage', 'medkit', 'food'] as const) {
+      if (!input[kind] || !(this.free() || this.state === 'empty')) continue;
+      const id = kind === 'food' ? this.carry.food()?.id : this.carry.count(kind) > 0 ? kind : undefined;
+      const why = !id ? (kind === 'food' ? 'Nothing to eat' : `No ${MEDICAL[kind].name.toLowerCase()} left`) : h.canUse(kind);
+      if (why || !id) { h.notice(why!); continue; }
+      this.using = { kind, id };
+      this.set('use', kind === 'food' ? ITEMS[id].food!.time : MEDICAL[kind].time);
+      h.mech(kind === 'food' ? 'rustle' : kind, NOISE.reload * 0.5);
       return;
     }
     if (!w) return;
@@ -166,8 +192,8 @@ export class Handling {
     }
     // A loaded magazine with an empty chamber only needs the bolt.
     if (w.mag && w.mag.rounds > 0 && !w.chambered) { this.set('chamber', r.chamber); return; }
-    const best = this.spareMags(w.def.id).sort((a, b) => b.rounds - a.rounds)[0];
-    if (!best || best.rounds <= 0) { h.notice('No magazines left'); return; }
+    const best = this.best(w.def.id)?.mag;
+    if (!best || best.rounds <= 0) { h.notice(best && this.carry.count(w.def.ammo) ? 'All magazines are empty. Refill them in the inventory' : 'No magazines left'); return; }
     if (w.mag && best.rounds <= w.mag.rounds) { h.notice('No fuller magazine'); return; }
     this.empty = !w.chambered;
     this.seq = this.empty ? r.empty : r.tactical;
@@ -191,7 +217,7 @@ export class Handling {
         return;
       case 'holster':
         if (this.t >= this.dur) {
-          if (this.pending >= 0) { this.active = this.pending; this.pending = -1; }
+          if (this.pending >= 0) { this.active = this.pending; this.pending = -1; this.held = this.weapon; }
           this.bloom = 0; this.shotIndex = 0; this.pump = this.pump >= 0 ? 0 : -1;
           if (this.weapon) { this.pump = this.weapon.def.reload.type === 'tube' && !this.weapon.chambered && this.weapon.tube > 0 ? 0 : -1; this.set('draw', this.weapon.def.handling.draw); }
           else this.set('empty', 0);
@@ -211,9 +237,9 @@ export class Handling {
         return;
       case 'use':
         if (this.t >= this.dur && this.using) {
-          this.supplies[this.using]--;
-          h.healed(this.using);
+          const { kind, id } = this.using;
           this.using = null;
+          if (this.carry.spend(id)) h.used(kind, id);
           if (w) this.set('draw', w.def.handling.draw * 0.8); else this.set('empty', 0);
         }
         return;
@@ -231,13 +257,19 @@ export class Handling {
   private magReload(w: WeaponItem, seq: ReloadSeq, dt: number, h: HandHost): void {
     if (this.crossed(seq.magOut, dt)) {
       h.mech('magOut', NOISE.reload);
-      if (w.mag) { if (w.mag.rounds > 0) this.mags.push(w.mag); w.mag = null; }
+      // The old magazine goes into the pouch the new one came from, so nothing is lost and it always fits.
+      const best = this.best(w.def.id), from = best && this.carry.holderOf(best);
+      if (best && from instanceof Grid) {
+        const at: Spot = { x: best.x, y: best.y, rot: best.rot };
+        from.remove(best); this.incoming = best.mag!;
+        if (w.mag) { const old = magItem(w.mag); w.mag = null; if (!from.put(old, at) && !this.carry.stow(old)) h.spill(old); }
+      }
     }
-    if (!w.mag && !this.incoming && this.t >= seq.magOut + 0.05) {
-      const best = this.spareMags(w.def.id).sort((a, b) => b.rounds - a.rounds)[0];
+    if (!w.mag && !this.incoming && this.t < seq.magIn) {
+      // Picked up again after an interruption: the old magazine already left.
+      const best = this.best(w.def.id);
       if (!best) { this.seq = null; this.set('ready', 0); return; }
-      this.mags.splice(this.mags.indexOf(best), 1);
-      this.incoming = best;
+      this.carry.detach(best); this.incoming = best.mag!;
     }
     if (this.crossed(seq.magIn, dt) && this.incoming) {
       h.mech('magIn', NOISE.reload);
@@ -248,7 +280,7 @@ export class Handling {
   }
 
   private loadShell(w: WeaponItem, dt: number, h: HandHost): void {
-    if (this.crossed(this.dur * 0.62, dt)) { this.shells--; w.tube++; h.mech('shell', NOISE.reload * 0.8); }
+    if (this.crossed(this.dur * 0.62, dt)) { if (this.carry.spend('12ga')) { w.tube++; h.mech('shell', NOISE.reload * 0.8); } }
     if (this.t < this.dur) return;
     const r = w.def.reload;
     if (r.type !== 'tube') return;
@@ -315,10 +347,10 @@ export class Handling {
     let changed = false;
     for (const s of this.slots) {
       if (!s) continue;
-      if (s.def.reload.type === 'tube') { if (this.shells < shells) { this.shells = shells; changed = true; } continue; }
+      if (s.def.reload.type === 'tube') { if (this.shells < shells) changed = this.carry.give('12ga', shells - this.shells) || changed; continue; }
       const own = this.spareMags(s.def.id);
       for (const m of own) if (m.rounds < m.capacity) { m.rounds = m.capacity; changed = true; }
-      for (let i = own.length; i < magsPerWeapon; i++) { this.mags.push(makeMag(s.def.id)); changed = true; }
+      for (let i = own.length; i < magsPerWeapon; i++) changed = this.carry.stow(magItem(makeMag(s.def.id))) || changed;
     }
     return changed;
   }

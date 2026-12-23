@@ -5,8 +5,10 @@ import type { MechSound, Zone } from './events.ts';
 import type { WeaponItem } from './armoury.ts';
 import { type Body, BULLET, MOVE } from './collision.ts';
 import type { GameSim } from './game.ts';
-import { Handling, type HandHost, type HandInput } from './handling.ts';
+import { ITEMS, type ItemId } from '../data/items.ts';
+import { Handling, type HandHost, type HandInput, type Supply } from './handling.ts';
 import { type Pose, coneDir } from './hitbox.ts';
+import { type Carry, type Item, makeItem } from './inventory.ts';
 
 export interface PlayerInput extends HandInput {
   forward: number; right: number; sprint: boolean; walk: boolean; crouch: boolean; jump: boolean; lean: number;
@@ -15,14 +17,16 @@ export interface PlayerInput extends HandInput {
 
 export const idleInput = (): PlayerInput => ({
   forward: 0, right: 0, sprint: false, walk: false, crouch: false, jump: false, lean: 0, interact: false,
-  fire: false, firePressed: false, ads: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false,
+  fire: false, firePressed: false, ads: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false, food: false,
 });
+/** The same input without its one-time presses, for the later parts of a split frame. */
+export const heldInput = (i: PlayerInput): PlayerInput => ({ ...i, firePressed: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false, food: false, jump: false, interact: false });
 
 interface Vault { from: V3; to: V3; top: number; t: number; dur: number; over: boolean }
 
 export class Player implements HandHost {
   readonly id = 0;
-  readonly hands = new Handling();
+  readonly hands: Handling;
   readonly body: Body;
   yaw = 0;
   pitch = 0;
@@ -30,8 +34,8 @@ export class Player implements HandHost {
   lean = 0;
   stamina = PLAYER.stamina.max;
   health = PLAYER.health;
-  vest = 90;
-  helmet = 0;
+  /** Food at work: seconds left, faster recovery and cheaper effort. */
+  meal = { left: 0, regen: 1, use: 1 };
   bleeding = false;
   suppression = 0;
   dead = false;
@@ -58,8 +62,9 @@ export class Player implements HandHost {
   private swayT = 0;
   private lastShot = { id: -1, dealt: 0 };
 
-  constructor(g: GameSim, pos: V3, yaw: number) {
+  constructor(g: GameSim, pos: V3, yaw: number, carry: Carry) {
     this.g = g;
+    this.hands = new Handling(carry);
     this.body = { pos: copy(pos), vel: v3(), radius: PLAYER.radius, height: PLAYER.standHeight, grounded: true, surface: 'concrete' };
     this.yaw = yaw;
     this.syncPose();
@@ -71,11 +76,22 @@ export class Player implements HandHost {
   get airborne(): boolean { return !this.body.grounded && !this.vault; }
   get busy(): boolean { return this.vault !== null || this.dead; }
 
+  get carry(): Carry { return this.hands.carry; }
+  /** Durability left on what is worn. Setting it on an empty slot puts a new one on. */
+  get vest(): number { return this.carry.slots.armour?.wear ?? 0; }
+  set vest(v: number) { this.wear('armour', 'patrolVest', v); }
+  get helmet(): number { return this.carry.slots.helmet?.wear ?? 0; }
+  set helmet(v: number) { this.wear('helmet', 'ridgeHelmet', v); }
+  private wear(slot: 'armour' | 'helmet', id: ItemId, v: number): void {
+    const s = this.carry.slots;
+    if (!s[slot] && v > 0) s[slot] = makeItem(id);
+    if (s[slot]) s[slot].wear = v;
+  }
+
   /** 1 when light, falling towards `slow` when heavily loaded. */
   loadFactor(): number {
-    const kg = this.hands.weight() + (this.vest > 0 ? 4 : 0) + (this.helmet > 0 ? 1.3 : 0);
     const { free, heavy, slow } = PLAYER.weight;
-    return lerp(1, slow, clamp01((kg - free) / (heavy - free)));
+    return lerp(1, slow, clamp01((this.carry.weight() - free) / (heavy - free)));
   }
 
   eye(): V3 {
@@ -100,6 +116,7 @@ export class Player implements HandHost {
     this.sinceHurt += dt;
     this.suppression = Math.max(0, this.suppression - SUPPRESSION.decay * dt);
     this.recentDamage = Math.max(0, this.recentDamage - dt * 40);
+    if (this.meal.left > 0 && (this.meal.left -= dt) <= 0) { this.meal = { left: 0, regen: 1, use: 1 }; this.notice('The meal has worn off'); }
     if (this.dead) { this.fall(dt); return; }
     if (this.bleeding) {
       this.health -= BLEEDING.perSecond * dt;
@@ -162,9 +179,9 @@ export class Player implements HandHost {
     const ex = tx - b.vel.x, ez = tz - b.vel.z, el = Math.hypot(ex, ez), step = Math.min(el, rate * dt);
     if (el > 1e-6 && (b.grounded || l > 0.05)) { b.vel.x += (ex / el) * step; b.vel.z += (ez / el) * step; }
 
-    if (this.sprinting && this.speed > 3) { this.stamina = Math.max(0, this.stamina - (st.sprint / load) * dt); this.staminaWait = st.regenDelay; }
+    if (this.sprinting && this.speed > 3) { this.stamina = Math.max(0, this.stamina - (st.sprint / load) * this.meal.use * dt); this.staminaWait = st.regenDelay; }
     this.staminaWait -= dt;
-    if (this.staminaWait <= 0) this.stamina = Math.min(st.max, this.stamina + st.regen * (this.speed < 0.5 ? 1.35 : 1) * dt);
+    if (this.staminaWait <= 0) this.stamina = Math.min(st.max, this.stamina + st.regen * this.meal.regen * (this.speed < 0.5 ? 1.35 : 1) * dt);
 
     if (input.jump && b.grounded && !this.tryVault(f)) {
       if (this.crouch < 0.3 && this.stamina > 6) {
@@ -306,15 +323,18 @@ export class Player implements HandHost {
   kick(right: number, up: number): void { this.pendRight += right * DEG; this.pendUp += up * DEG; }
   mech(sound: MechSound, noise: number): void { this.g.emit({ type: 'mech', actor: 0, sound, weapon: this.hands.weapon?.def.id, pos: this.eye(), noise }); }
   notice(text: string): void { this.g.emit({ type: 'notice', text }); }
-  canUse(item: 'bandage' | 'medkit'): string | null {
-    if (item === 'bandage') return this.bleeding ? null : 'Not bleeding';
+  canUse(kind: Supply): string | null {
+    if (kind === 'food') return this.meal.left > 30 ? 'Not hungry yet' : null;
+    if (kind === 'bandage') return this.bleeding ? null : 'Not bleeding';
     return this.health < PLAYER.health - 1 ? null : 'Health is full';
   }
-  healed(item: 'bandage' | 'medkit'): void {
-    if (item === 'bandage') { this.bleeding = false; this.g.emit({ type: 'bleed', started: false }); }
+  used(kind: Supply, id: ItemId): void {
+    if (kind === 'food') { const f = ITEMS[id].food!; this.meal = { left: f.lasts, regen: f.regen, use: f.use }; this.notice('You feel stronger'); return; }
+    if (kind === 'bandage') { this.bleeding = false; this.g.emit({ type: 'bleed', started: false }); }
     else this.health = Math.min(PLAYER.health, this.health + MEDICAL.medkit.heal);
-    this.g.emit({ type: 'heal', item });
+    this.g.emit({ type: 'heal', item: kind });
   }
+  spill(item: Item): void { this.g.drop(item); }
 
   // ---- Damage ---------------------------------------------------------------------------------------------------
 

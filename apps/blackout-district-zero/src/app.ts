@@ -11,6 +11,7 @@ import { Post } from './render/post.ts';
 import { ViewModel } from './render/viewmodel.ts';
 import { WorldView } from './render/world.ts';
 import { makeMag, makeWeapon } from './sim/armoury.ts';
+import { magItem } from './sim/inventory.ts';
 import { Bot } from './sim/bot.ts';
 import type { GameEvent } from './sim/events.ts';
 import { GameSim } from './sim/game.ts';
@@ -120,7 +121,7 @@ export class App {
     this.sim = this.fresh(); this.cast.clear(); this.effects.reset(); this.hands.reset(); this.hud.reset(); this.input.reset(); this.deadT = 0; this.roll = spring(); this.punch = spring(); this.dip = spring();
     const h = this.sim.player.hands;
     if (loadout.length) {
-      loadout.forEach((id, i) => { if (WEAPONS[id].slot === 'primary') { h.give(makeWeapon(id), i); if (WEAPONS[id].reload.type === 'tube') h.shells = 24; else for (let n = 0; n < 4; n++) h.mags.push(makeMag(id)); } });
+      loadout.forEach((id, i) => { if (WEAPONS[id].slot === 'primary') { h.give(makeWeapon(id), i); if (WEAPONS[id].reload.type === 'tube') h.carry.give('12ga', 24); else for (let n = 0; n < 4; n++) h.carry.stow(magItem(makeMag(id))); } });
       h.begin(h.slots[0] ? 0 : 2); this.sim.populate();
     }
     this.mode = 'play'; this.capture(); this.hud.showObjective(this.sim, 8);

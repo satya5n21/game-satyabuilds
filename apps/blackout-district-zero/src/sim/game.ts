@@ -2,31 +2,47 @@ import { type V3, clamp01, copy, dirFrom, dist, dist2d, dot, mad, norm, sub, yaw
 import { Rng } from '../core/rng.ts';
 import { NOISE } from '../data/balance.ts';
 import type { WeaponDef, WeaponId } from '../data/weapons.ts';
-import type { DoorDef, LevelDef, StationDef } from '../levels/types.ts';
+import type { ContainerDef, DoorDef, GroupDef, LevelDef, StationDef } from '../levels/types.ts';
 import { Enemy } from './ai/enemy.ts';
 import { type Knowledge, Squad } from './ai/squad.ts';
-import { type WeaponItem, loadedRounds, makeMag, makeWeapon } from './armoury.ts';
+import { loadedRounds, makeMag, makeWeapon } from './armoury.ts';
 import { type Projectile, stepProjectiles } from './ballistics.ts';
 import { type Box, BULLET, CollisionWorld, MOVE, SIGHT } from './collision.ts';
 import type { Callout, GameEvent, Zone } from './events.ts';
+import { CONTAINERS, POCKET_LOOT, rollEntry } from '../data/loot.ts';
+import { ITEMS } from '../data/items.ts';
+import { Carry, Grid, type Item, def as defOf, loadRounds, magItem, makeItem, weaponItem } from './inventory.ts';
+import { Mission, type MissionPlan } from './mission.ts';
 import type { Pose } from './hitbox.ts';
 import type { LightField } from './light.ts';
 import { NavGrid } from './nav.ts';
-import { Player, type PlayerInput } from './player.ts';
+import { Player, type PlayerInput, heldInput } from './player.ts';
 
 export interface Door { def: DoorDef; box: Box; open: boolean; /** 0 closed, 1 open. */ swing: number }
 export interface Pane { id: string; box: Box; broken: boolean }
-export interface Pickup { id: number; item: WeaponItem; pos: V3; yaw: number; spareMags: number; taken: boolean }
+/** Something lying in the open. */
+export interface Pickup { id: number; item: Item; pos: V3; yaw: number; spareMags: number; taken: boolean }
+/** A container or a body. Contents are decided when the level starts, or when the enemy dies. */
+export interface Stash { id: string; name: string; pos: V3; grid: Grid; time: number; searched: boolean; def: ContainerDef | null }
 
 export type Interaction =
   | { kind: 'weapon'; label: string; pickup: Pickup }
   | { kind: 'station'; label: string; station: StationDef }
   | { kind: 'door'; label: string; door: Door }
-  | { kind: 'body'; label: string; enemy: Enemy };
+  | { kind: 'search'; label: string; stash: Stash };
 
 interface Actor { id: number; dead: boolean; pose: Pose; suppress(distance: number): void }
 
-export interface GameOptions { seed: number; light?: LightField | null; enemies?: boolean }
+export interface GameOptions { seed: number; light?: LightField | null; enemies?: boolean; /** What the player brings. Without it they get the training kit. */ carry?: Carry; mission?: MissionPlan }
+
+/** What everyone wears in the training yard. */
+function trainingKit(): Carry {
+  const c = new Carry();
+  c.slots.rig = makeItem('assaultRig'); c.slots.armour = makeItem('patrolVest'); c.slots.sidearm = makeItem('tarnp9');
+  for (let i = 0; i < 2; i++) c.stow(makeItem('mag:tarnp9'));
+  c.give('bandage', 3); c.give('medkit');
+  return c;
+}
 
 const REACH = 2.3;
 
@@ -43,6 +59,13 @@ export class GameSim {
   readonly doors: Door[] = [];
   readonly panes: Pane[] = [];
   pickups: Pickup[] = [];
+  readonly stashes: Stash[] = [];
+  /** The container or body being searched, and the one that lies open. */
+  searching: { stash: Stash; t: number } | null = null;
+  open: Stash | null = null;
+  /** Magazines being filled by hand, one round at a time. */
+  packing: { mags: Item[]; t: number } | null = null;
+  readonly mission: Mission | null = null;
   /** Drained by the presentation every frame. */
   events: GameEvent[] = [];
   time = 0;
@@ -78,23 +101,38 @@ export class GameSim {
       const box = this.world.add({ x: p.x, y: p.y, z: p.z, hx: p.hx, hy: p.hy, hz: 0.012, yaw: p.yaw, flags: MOVE | BULLET, surface: 'glass', breakable: true, tag: `pane:${p.id}` }, true);
       this.panes.push({ id: p.id, box, broken: false });
     }
-    this.player = new Player(this, level.spawn.pos, level.spawn.yaw);
-    for (const w of level.weapons) this.pickups.push({ id: this.nextId++, item: makeWeapon(w.weapon), pos: copy(w.pos), yaw: w.yaw, spareMags: w.spareMags, taken: false });
-    this.player.hands.give(makeWeapon('tarnp9'), 2);
-    for (let i = 0; i < 2; i++) this.player.hands.mags.push(makeMag('tarnp9'));
-    this.player.hands.supplies = { bandage: 3, medkit: 1 };
-    this.player.hands.begin(2);
+    const from = level.entries?.find((e) => e.id === options.mission?.entry) ?? level.spawn;
+    this.player = new Player(this, from.pos, from.yaw, options.carry ?? trainingKit());
+    for (const w of level.weapons) this.pickups.push({ id: this.nextId++, item: makeItem(w.weapon), pos: copy(w.pos), yaw: w.yaw, spareMags: w.spareMags, taken: false });
+    const h = this.player.hands;
+    h.slung = !!level.safe;
+    h.begin([0, 1, 2].find((i) => h.slot(i)) ?? 2);
+    for (const c of level.containers ?? []) this.stashes.push(this.fill(c));
+    if (options.mission) this.mission = new Mission(this, options.mission);
     if (options.enemies !== false) this.populate();
   }
 
   // ---- Population -----------------------------------------------------------------------------------------------
 
+  /** Decides what a container holds this time. */
+  private fill(c: ContainerDef): Stash {
+    const t = CONTAINERS[c.kind], grid = new Grid(...t.size);
+    for (let i = this.rng.int(...t.rolls); i > 0; i--) { const e = rollEntry(t.entries, this.rng), it = makeItem(e.id, e.n); this.wearDown(it); grid.add(it); }
+    return { id: c.id, name: t.name, pos: c.pos, grid, time: t.time, searched: false, def: c };
+  }
+  /** Found things have had a life already. */
+  private wearDown(it: Item): void {
+    if (it.weapon) { it.weapon.condition = this.rng.range(0.5, 0.9); if (it.weapon.mag) it.weapon.mag.rounds = this.rng.int(0, it.weapon.mag.capacity); it.weapon.chambered = false; }
+    if (it.mag) it.mag.rounds = this.rng.int(Math.floor(it.mag.capacity / 3), it.mag.capacity);
+    if (it.wear !== undefined) it.wear = Math.round(it.wear * this.rng.range(0.4, 0.9));
+  }
+
   /** Places a fresh set of enemies on random patrol routes. */
-  populate(): void {
+  populate(groups: GroupDef[] = this.mission ? this.mission.groups() : this.level.groups): void {
     this.enemies = [];
     this.squads = [];
     this.cleared = false;
-    for (const g of this.level.groups) {
+    for (const g of groups) {
       const squad = new Squad(g.squad);
       this.squads.push(squad);
       const routes = this.rng.shuffle([...g.routes]);
@@ -106,7 +144,7 @@ export class GameSim {
         const pos = this.nav.pos(node);
         if (i >= routes.length) pos.x += 0.9;
         const next = ordered[1] ?? ordered[0];
-        this.enemies.push(new Enemy(this, this.nextActor++, squad, { tier: m.tier, weapon: m.weapon, pos, yaw: yawOf(sub(next, pos)), route: ordered }));
+        this.enemies.push(new Enemy(this, this.nextActor++, squad, { tier: m.tier, weapon: m.weapon, name: m.name, pos, yaw: yawOf(sub(next, pos)), route: ordered }));
       });
     }
   }
@@ -122,7 +160,7 @@ export class GameSim {
   update(dt: number, input: PlayerInput): void {
     // Long frames are split so fast movement and springs stay stable.
     const n = Math.max(1, Math.ceil(dt / 0.021));
-    for (let i = 0; i < n; i++) this.step(dt / n, i === 0 ? input : { ...input, firePressed: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false, jump: false, interact: false });
+    for (let i = 0; i < n; i++) this.step(dt / n, i === 0 ? input : heldInput(input));
   }
 
   private step(dt: number, input: PlayerInput): void {
@@ -134,8 +172,12 @@ export class GameSim {
     stepProjectiles(this, dt);
     for (const d of this.doors) this.stepDoor(d, dt);
     this.target = this.player.dead || this.player.vault ? null : this.findInteraction();
-    if (input.interact && this.target) this.interact(this.target);
-    if (!this.cleared && this.enemies.length && this.aliveEnemies() === 0) { this.cleared = true; this.emit({ type: 'cleared' }); }
+    if (input.interact && this.searching) this.searching = null;
+    else if (input.interact && this.target) this.interact(this.target);
+    this.stepSearch(dt);
+    this.stepPacking(dt);
+    this.mission?.step(dt);
+    if (!this.mission && !this.cleared && this.enemies.length && this.aliveEnemies() === 0) { this.cleared = true; this.emit({ type: 'cleared' }); }
   }
 
   /** Limits how many paths are searched per moment, to avoid hitches when a squad reacts together. */
@@ -239,8 +281,12 @@ export class GameSim {
     if (!e || e.dead || p.owner > 0) return;
     const r = e.hurt(damage, zone, dir);
     if (p.shotId !== this.lastHitShot) { this.shotsHit++; this.lastHitShot = p.shotId; }
-    if (e.dead) this.dropWeapon(e);
-    if (e.dead) this.kills++;
+    if (e.dead) {
+      this.dropWeapon(e);
+      this.stashes.push(this.body(e));
+      this.kills++;
+      if (this.mission) { if (zone === 'head') this.mission.heads++; if (e.title) { this.mission.targetDown = true; this.player.notice(`${e.title} is dead`); } }
+    }
     this.emit({ type: 'hit', victim, attacker: p.owner, zone, pos, dir, damage: r.dealt, armoured: r.armoured, killed: e.dead, weapon: p.def.id });
   }
 
@@ -251,7 +297,71 @@ export class GameSim {
     const g = this.world.ground(at.x, at.z, 0.1, e.pos.y + 0.4);
     at.y = (g ? g.y : e.pos.y) + 0.04;
     const chambered = e.rounds > 0;
-    this.pickups.push({ id: this.nextId++, item: makeWeapon(e.def.id, Math.max(0, e.rounds - (chambered ? 1 : 0)), chambered, this.rng.range(0.55, 0.9)), pos: at, yaw: this.rng.range(-3, 3), spareMags: 0, taken: false });
+    this.pickups.push({ id: this.nextId++, item: weaponItem(makeWeapon(e.def.id, Math.max(0, e.rounds - (chambered ? 1 : 0)), chambered, this.rng.range(0.55, 0.9))), pos: at, yaw: this.rng.range(-3, 3), spareMags: 0, taken: false });
+  }
+
+  /** What an enemy still has on them: spare ammunition, armour as it is now, and their pockets. */
+  private body(e: Enemy): Stash {
+    const grid = new Grid(6, 5), P = POCKET_LOOT[e.tier.id];
+    if (e.title) grid.add(makeItem('dogTag'));
+    if (e.vest > 0) { const v = makeItem('patrolVest'); v.wear = Math.round(e.vest); grid.add(v); }
+    if (e.helmet > 0) { const v = makeItem('ridgeHelmet'); v.wear = Math.round(e.helmet); grid.add(v); }
+    if (e.def.reload.type === 'tube') { if (e.mags > 0) grid.add(makeItem('12ga', e.mags * 3)); }
+    else for (let i = 0; i < e.mags; i++) grid.add(magItem(makeMag(e.def.id)));
+    if (this.rng.chance(P.chance)) { const r = rollEntry(P.entries, this.rng); grid.add(makeItem(r.id, r.n)); }
+    return { id: `body:${e.id}`, name: e.title ?? `Ashline ${e.tier.name.toLowerCase()}`, pos: { x: e.pos.x, y: e.pos.y + 0.25, z: e.pos.z }, grid, time: 0.9, searched: false, def: null };
+  }
+
+  /** Lays an item down at an exact place. */
+  place(item: Item, pos: V3, yaw = 0): void { this.pickups.push({ id: this.nextId++, item, pos: copy(pos), yaw, spareMags: 0, taken: false }); }
+  /** Lets go of an item at the player's feet. */
+  drop(item: Item): void {
+    const p = this.player, at = mad(p.pos, dirFrom(p.yaw + this.rng.range(-0.5, 0.5), 0), 0.75);
+    this.world.resolve(at, 0.2, at.y + 0.1, at.y + 0.6);
+    const g = this.world.ground(at.x, at.z, 0.1, p.pos.y + 0.6);
+    at.y = (g ? g.y : p.pos.y) + (item.weapon ? 0.04 : 0);
+    this.place(item, at, this.rng.range(-3, 3));
+    p.mech('pickup', 3);
+  }
+
+  private stepSearch(dt: number): void {
+    const p = this.player, far = (s: Stash): boolean => dist(s.pos, p.eye()) > REACH + 0.6;
+    if (this.open && (p.dead || far(this.open))) this.open = null;
+    const s = this.searching;
+    if (!s) return;
+    if (p.dead || far(s.stash) || p.hands.sinceShot < 0.1 || p.sprinting) { this.searching = null; return; }
+    s.t += dt;
+    if (s.t < s.stash.time) return;
+    this.searching = null; s.stash.searched = true;
+    if (this.mission && s.stash.def) this.mission.searched++;
+    this.openStash(s.stash);
+  }
+  private openStash(s: Stash): void { this.open = s; this.player.mech('open', 4); this.emit({ type: 'opened', name: s.name }); }
+
+  /** Fills magazines from loose rounds. Takes time in the field and none in the hideout. */
+  fillMags(mags: Item[]): string | null {
+    const c = this.player.carry, todo = mags.filter((m) => m.mag && m.mag.rounds < m.mag.capacity && c.count(m.mag.ammo) > 0);
+    if (!todo.length) return mags.some((m) => m.mag && m.mag.rounds < m.mag.capacity) ? 'No loose rounds that fit' : 'Magazine is full';
+    if (this.level.safe) { for (const m of todo) this.pushRounds(m, Infinity); this.player.mech('magTap', 0); return null; }
+    this.packing = { mags: todo, t: 0 };
+    return null;
+  }
+  private pushRounds(m: Item, n: number): number {
+    let done = 0;
+    for (const g of this.player.carry.grids()) for (const s of [...g.items]) if (done < n && defOf(s).ammo === m.mag!.ammo) { done += loadRounds(s, m.mag!, n - done); if (s.n <= 0) g.remove(s); }
+    return done;
+  }
+  private stepPacking(dt: number): void {
+    const k = this.packing, p = this.player;
+    if (!k) return;
+    if (p.dead || p.sprinting || p.hands.sinceShot < 0.2 || p.hands.state === 'reload') { this.packing = null; return; }
+    k.t += dt;
+    if (k.t < 0.16) return;
+    k.t -= 0.16;
+    const m = k.mags[0];
+    // A magazine that was moved into a weapon or left behind is skipped.
+    if (!p.carry.holderOf(m) || !this.pushRounds(m, 1)) { k.mags.shift(); if (!k.mags.length) { this.packing = null; p.mech('magTap', 2); } return; }
+    if (m.mag!.rounds % 3 === 0) p.mech('shell', 2);
   }
 
   onBoxHit(box: Box, pos: V3, normal: V3, _dir: V3, p: Projectile): void {
@@ -319,16 +429,16 @@ export class GameSim {
     };
     for (const p of this.pickups) {
       if (p.taken) continue;
-      consider(p.pos, 0.36, () => ({ kind: 'weapon', label: `Take ${p.item.def.name}`, pickup: p }));
+      consider(p.pos, 0.36, () => ({ kind: 'weapon', label: `Take ${ITEMS[p.item.id].name}${p.item.n > 1 ? ` (${p.item.n})` : ''}`, pickup: p }));
     }
     for (const s of this.level.stations) {
-      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise' }[s.kind];
+      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise', missions: 'Look at the contracts', stash: 'Open the stash', supplier: 'Trade with the supplier', deploy: 'Leave for the district', range: 'Go to the training yard', leave: 'Go back to the hideout' }[s.kind];
       consider(s.pos, 0.45, () => ({ kind: 'station', label, station: s }), false);
     }
-    for (const e of this.enemies) {
-      if (!e.dead || e.looted || this.time - e.deadAt < 0.8) continue;
-      const n = this.lootOf(e);
-      if (n) consider({ x: e.pos.x, y: e.pos.y + 0.25, z: e.pos.z }, 0.6, () => ({ kind: 'body', label: n, enemy: e }));
+    for (const s of this.stashes) {
+      if (Math.abs(s.pos.x - eye.x) > 4 || Math.abs(s.pos.z - eye.z) > 4) continue;
+      const name = s.name.startsWith('Ashline') || !s.def ? `${s.name}'s body` : s.name.toLowerCase();
+      consider(s.pos, s.def ? 0.42 : 0.6, () => ({ kind: 'search', label: !s.searched ? `Search ${name}` : s.grid.items.length ? `Open ${name}` : `Open ${name} (empty)`, stash: s }));
     }
     const hit = this.world.raycast(eye, dir, REACH, SIGHT | BULLET);
     if (hit?.box.tag?.startsWith('door:') && !best) {
@@ -338,40 +448,35 @@ export class GameSim {
     return best;
   }
 
-  private lootOf(e: Enemy): string | null {
-    if (e.mags <= 0) return null;
-    return e.def.reload.type === 'tube' ? 'Take shells' : `Take ${e.mags} ${e.def.name} magazine${e.mags > 1 ? 's' : ''}`;
-  }
-
   private interact(i: Interaction): void {
-    const p = this.player, h = p.hands;
     switch (i.kind) {
       case 'weapon': this.take(i.pickup); return;
       case 'door': this.useDoor(i.door, true); return;
-      case 'body':
-        i.enemy.looted = true;
-        if (i.enemy.def.reload.type === 'tube') h.shells += i.enemy.mags * 3;
-        else for (let n = 0; n < i.enemy.mags; n++) h.mags.push(makeMag(i.enemy.def.id));
-        p.mech('pickup', 3);
+      case 'search':
+        if (i.stash.searched) this.openStash(i.stash);
+        else { this.searching = { stash: i.stash, t: 0 }; this.player.mech('search', 4); }
         return;
       case 'station': this.useStation(i.station); return;
     }
   }
 
   take(k: Pickup): void {
-    const h = this.player.hands, def = k.item.def;
-    let slot = 2;
-    if (def.slot === 'primary') slot = !h.slots[0] ? 0 : !h.slots[1] ? 1 : h.active < 2 ? h.active : 0;
-    const old = h.slots[slot];
+    const h = this.player.hands, c = h.carry, w = k.item.weapon, name = ITEMS[k.item.id].name;
+    const done = (text: string): void => { k.taken = true; this.pickups = this.pickups.filter((x) => !x.taken); this.player.mech('pickup', 3); this.player.notice(text); };
+    if (!w) {
+      const n = k.item.n;
+      if (c.take(k.item)) done(n > 1 ? `${name} (${n})` : name); else this.player.notice(`No room for the ${name.toLowerCase()}`);
+      return;
+    }
+    const def = w.def, free = def.slot === 'primary' ? [0, 1].find((i) => !h.slot(i)) : h.slot(2) ? undefined : 2;
+    if (free === undefined && c.stow(k.item)) { done(`${name}, in the bag`); return; }
+    const slot = free ?? (def.slot === 'primary' ? (h.active < 2 ? h.active : 0) : 2), old = h.slot(slot);
     if (h.state === 'reload' && slot === h.active) return;
-    k.taken = true;
-    if (old) this.pickups.push({ id: this.nextId++, item: old, pos: copy(k.pos), yaw: k.yaw, spareMags: 0, taken: false });
-    h.slots[slot] = k.item;
-    if (def.reload.type === 'tube') h.shells += k.spareMags; else for (let i = 0; i < k.spareMags; i++) h.mags.push(makeMag(def.id));
-    this.player.mech('pickup', 3);
+    if (old) this.pickups.push({ id: this.nextId++, item: c.slots[(['primary1', 'primary2', 'sidearm'] as const)[slot]]!, pos: copy(k.pos), yaw: k.yaw, spareMags: 0, taken: false });
+    c.slots[(['primary1', 'primary2', 'sidearm'] as const)[slot]] = k.item;
+    if (def.reload.type === 'tube') { if (k.spareMags) c.give('12ga', k.spareMags); } else for (let i = 0; i < k.spareMags; i++) c.stow(magItem(makeMag(def.id)));
     h.begin(slot);
-    this.pickups = this.pickups.filter((x) => !x.taken);
-    this.emit({ type: 'notice', text: loadedRounds(k.item) ? def.name : `${def.name}, empty` });
+    done(loadedRounds(w) ? name : `${name}, empty`);
   }
 
   private useStation(s: StationDef): void {
@@ -379,10 +484,12 @@ export class GameSim {
     if (s.kind === 'ammo') { const did = p.hands.restock(4, 24); if (did) p.mech('magIn', 3); p.notice(did ? 'Ammunition restocked' : 'Ammunition already full'); }
     else if (s.kind === 'medical') {
       const c = p.hands.supplies, full = c.bandage >= 3 && c.medkit >= 2;
-      p.hands.supplies = { bandage: Math.max(3, c.bandage), medkit: Math.max(2, c.medkit) };
+      if (c.bandage < 3) p.carry.give('bandage', 3 - c.bandage);
+      if (c.medkit < 2) p.carry.give('medkit', 2 - c.medkit);
       if (!full) p.mech('pickup', 3);
       p.notice(full ? 'Medical supplies already full' : 'Medical supplies taken');
     } else if (s.kind === 'armour') { const full = p.vest >= 90; p.vest = 90; if (!full) p.mech('rustle', 3); p.notice(full ? 'Vest is undamaged' : 'Fresh vest on'); }
+    else if (s.kind !== 'board') this.emit({ type: 'station', kind: s.kind });
     else {
       this.populate();
       p.mech('selector', 0);

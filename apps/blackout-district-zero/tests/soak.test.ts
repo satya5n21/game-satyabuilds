@@ -4,6 +4,7 @@ import { buildYard } from '../src/levels/yard.ts';
 import { makeMag, makeWeapon } from '../src/sim/armoury.ts';
 import { Bot } from '../src/sim/bot.ts';
 import { GameSim } from '../src/sim/game.ts';
+import { magItem } from '../src/sim/inventory.ts';
 
 const DT = 1 / 60;
 
@@ -14,8 +15,9 @@ test('ten-minute combat soak: no errors, varied tactics, and enemies never freez
   const make = (): GameSim => {
     const g = new GameSim(buildYard(), { seed: seed++ });
     const h = g.player.hands;
-    h.slots[0] = makeWeapon(seed % 2 ? 'ar6' : 'vesk9'); h.slots[1] = makeWeapon('brack12'); h.shells = 24;
-    for (let i = 0; i < 6; i++) h.mags.push(makeMag(h.slots[0].def.id));
+    h.give(makeWeapon(seed % 2 ? 'ar6' : 'vesk9'), 0); h.give(makeWeapon('brack12'), 1);
+    for (let i = 0; i < 6; i++) h.carry.stow(magItem(makeMag(h.slot(0)!.def.id)));
+    h.carry.give('12ga', 24);
     g.player.body.pos = { x: -24, y: 0, z: 20 };
     return g;
   };
