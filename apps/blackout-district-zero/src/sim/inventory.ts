@@ -186,7 +186,9 @@ export class Carry {
     while (n > 0) { const it = makeItem(id, n), took = it.n; if (!this.stow(it)) return false; n -= took; }
     return true;
   }
-  food(): Item | null { return this.grids().flatMap((g) => g.items).find((i) => def(i).kind === 'food') ?? null; }
+  /** What to eat next, when the player picked something. */
+  meal: ItemId | null = null;
+  food(): Item | null { const all = this.grids().flatMap((g) => g.items).filter((i) => def(i).kind === 'food'); return all.find((i) => i.id === this.meal) ?? all[0] ?? null; }
 }
 
 /** Pushes loose rounds from a stack into a magazine. Returns how many went in. */

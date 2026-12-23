@@ -13,6 +13,9 @@ import { FOG_GLSL, type Shared, finish, lit, sharedUniforms } from './materials.
 import { buildProps } from './props.ts';
 import { type Surface, buildSurfaces, macroNoise } from './textures.ts';
 
+/** Textures are the same in every level, so they are made once. */
+let library: { macro: Texture; surfaces: Record<MaterialId, Surface> } | null = null;
+
 /** The static world: buildings, props, sky, sun, doors and glass. */
 export class WorldView {
   readonly scene = new Scene();
@@ -25,9 +28,8 @@ export class WorldView {
   private sunBack: Vector3;
 
   constructor(renderer: WebGLRenderer, level: LevelDef, baked: BakedLight, textureSize: number) {
-    const macro = macroNoise();
+    const { macro, surfaces } = (library ??= { macro: macroNoise(), surfaces: buildSurfaces(textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy())) });
     this.shared = sharedUniforms(level, macro, baked.range);
-    const surfaces = buildSurfaces(textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
     this.sky = skyMaterial(level, macro);
     const dome = new Mesh(new IcosahedronGeometry(300, 4), this.sky);
@@ -41,7 +43,7 @@ export class WorldView {
 
     this.addBoxes(level, surfaces, baked);
     this.addProps(level, baked);
-    this.addBackdrop(level);
+    if (!level.safe) this.addBackdrop(level);
     this.addGlass(level);
     this.addDoors(level, baked);
     this.addSigns(level);
@@ -50,7 +52,7 @@ export class WorldView {
     const s = level.sun;
     this.sun = new DirectionalLight(new Color(...s.color), s.power);
     this.sunBack = new Vector3(-s.dir.x, -s.dir.y, -s.dir.z);
-    this.sun.castShadow = true;
+    this.sun.castShadow = s.power > 0; this.sun.visible = s.power > 0;
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -34; cam.right = cam.top = 34; cam.near = 1; cam.far = 130;
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.035;

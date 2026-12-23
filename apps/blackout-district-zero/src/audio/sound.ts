@@ -67,7 +67,7 @@ export class Sound {
   mute(on: boolean): void { this.muted = on; if (this.ctx) this.master.gain.setTargetAtTime(this.volumes.master * (on ? 0 : 0.9), this.ctx.currentTime, 0.06); }
 
   /** Interface sounds bypass the world mix. */
-  ui(kind: 'move' | 'press' | 'clear'): void {
+  ui(kind: 'move' | 'press' | 'clear' | 'item' | 'deny' | 'tick' | 'goal' | 'out'): void {
     const c = this.ctx; if (!c) return;
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buffers.get(kind === 'clear' ? 'clear' : `ui:${kind}`)![0]; g.gain.value = this.volumes.master * this.volumes.effects; s.connect(g).connect(c.destination); s.start();
   }
@@ -141,6 +141,8 @@ export class Sound {
       case 'glass': this.play('glass', e.pos, { gain: 1, near: 8 }); return;
       case 'target': this.play(e.zone === 'centre' ? 'centre' : 'plate', e.pos, { gain: 0.8, near: 12 }); return;
       case 'cleared': this.ui('clear'); return;
+      case 'objective': this.ui(e.done ? 'goal' : 'deny'); return;
+      case 'extract': this.ui(e.phase === 'done' ? 'out' : e.phase === 'left' ? 'deny' : 'tick'); return;
     }
   }
 

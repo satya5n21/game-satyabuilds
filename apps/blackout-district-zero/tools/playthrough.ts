@@ -22,7 +22,7 @@ const moved = async (keys: string[], ms: number): Promise<{ forward: number; rig
 
 try {
   step = 'title'; await b.until('document.querySelector(".menu h1") && !document.querySelector(".loading:not(.gone)")'); await sleep(900); await shot('1-title');
-  await click('Enter the yard'); await b.until('bdz.mode === "play" && document.pointerLockElement', 5); done('title starts the game and captures the mouse');
+  await click('Training yard'); await b.until('bdz.mode === "play" && document.pointerLockElement', 5); done('title starts the game and captures the mouse');
 
   step = 'movement'; await b.run('bdz.sim.player.yaw = 0; bdz.sim.player.pitch = 0;'); await sleep(200);
   const at = await get<number[]>('[p.pos.x, p.pos.z]');
@@ -36,7 +36,7 @@ try {
 
   step = 'weapons';
   for (const id of ['ar6', 'brack12']) {
-    const w = await get<number[]>(`(() => { const q = g.pickups.find((x) => x.item.def.id === '${id}').pos; return [q.x, q.y, q.z]; })()`);
+    const w = await get<number[]>(`(() => { const q = g.pickups.find((x) => x.item.id === '${id}').pos; return [q.x, q.y, q.z]; })()`);
     await walkTo(w[0], w[2] - 0.9, 0.5); await face(w[0], w[1], w[2]); await sleep(150); if (id === 'ar6') await shot('2-pickup');
     assert.equal(await get<string>('g.target?.kind ?? "none"'), 'weapon'); await b.tap('KeyF'); await sleep(900);
   }

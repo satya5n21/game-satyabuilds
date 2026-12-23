@@ -5,12 +5,12 @@ import type { WeaponDef, WeaponId } from '../data/weapons.ts';
 import type { ContainerDef, DoorDef, GroupDef, LevelDef, StationDef } from '../levels/types.ts';
 import { Enemy } from './ai/enemy.ts';
 import { type Knowledge, Squad } from './ai/squad.ts';
-import { loadedRounds, makeMag, makeWeapon } from './armoury.ts';
+import { type Magazine, loadedRounds, makeMag, makeWeapon } from './armoury.ts';
 import { type Projectile, stepProjectiles } from './ballistics.ts';
 import { type Box, BULLET, CollisionWorld, MOVE, SIGHT } from './collision.ts';
 import type { Callout, GameEvent, Zone } from './events.ts';
 import { CONTAINERS, POCKET_LOOT, rollEntry } from '../data/loot.ts';
-import { ITEMS } from '../data/items.ts';
+import { ITEMS, type ItemId } from '../data/items.ts';
 import { Carry, Grid, type Item, def as defOf, loadRounds, magItem, makeItem, weaponItem } from './inventory.ts';
 import { Mission, type MissionPlan } from './mission.ts';
 import type { Pose } from './hitbox.ts';
@@ -66,6 +66,8 @@ export class GameSim {
   /** Magazines being filled by hand, one round at a time. */
   packing: { mags: Item[]; t: number } | null = null;
   readonly mission: Mission | null = null;
+  /** Storage next to the player whose ammunition may be used for loading: the stash in the hideout. */
+  stores: Grid[] = [];
   /** Drained by the presentation every frame. */
   events: GameEvent[] = [];
   time = 0;
@@ -340,15 +342,35 @@ export class GameSim {
 
   /** Fills magazines from loose rounds. Takes time in the field and none in the hideout. */
   fillMags(mags: Item[]): string | null {
-    const c = this.player.carry, todo = mags.filter((m) => m.mag && m.mag.rounds < m.mag.capacity && c.count(m.mag.ammo) > 0);
+    const c = this.player.carry, todo = mags.filter((m) => m.mag && m.mag.rounds < m.mag.capacity && this.loose(c, m.mag.ammo));
     if (!todo.length) return mags.some((m) => m.mag && m.mag.rounds < m.mag.capacity) ? 'No loose rounds that fit' : 'Magazine is full';
     if (this.level.safe) { for (const m of todo) this.pushRounds(m, Infinity); this.player.mech('magTap', 0); return null; }
     this.packing = { mags: todo, t: 0 };
     return null;
   }
+  private loose(c: Carry, ammo: ItemId): boolean { return c.count(ammo) > 0 || this.stores.some((g) => g.items.some((i) => i.id === ammo)); }
+  /** Loads every worn weapon and carried magazine. Only where it is safe. */
+  loadAll(): string | null {
+    const c = this.player.carry; let did = 0;
+    if (!this.level.safe) return 'Not here';
+    for (const s of ['primary1', 'primary2', 'sidearm'] as const) {
+      const w = c.slots[s]?.weapon; if (!w) continue;
+      const before = loadedRounds(w), tube = w.def.reload.type === 'tube';
+      if (!tube && !w.mag) { const m = c.mags(w.def.id).sort((a, b) => b.mag!.rounds - a.mag!.rounds)[0]; if (m) { w.mag = m.mag!; c.detach(m); } }
+      const shells: Item | null = tube ? { ...makeItem('12ga', 1), mag: { weapon: w.def.id, ammo: w.def.ammo, rounds: w.tube, capacity: w.def.capacity } as Magazine } : null, feed = tube ? shells : w.mag ? magItem(w.mag) : null;
+      if (!feed) continue;
+      this.pushRounds(feed, Infinity);
+      if (!w.chambered && feed.mag!.rounds) { feed.mag!.rounds--; w.chambered = true; this.pushRounds(feed, 1); }
+      if (tube) w.tube = feed.mag!.rounds;
+      did += loadedRounds(w) - before;
+    }
+    for (const m of c.mags()) did += this.pushRounds(m, Infinity);
+    if (did) this.player.mech('magTap', 0);
+    return did ? null : 'Nothing to load, or no matching rounds here';
+  }
   private pushRounds(m: Item, n: number): number {
     let done = 0;
-    for (const g of this.player.carry.grids()) for (const s of [...g.items]) if (done < n && defOf(s).ammo === m.mag!.ammo) { done += loadRounds(s, m.mag!, n - done); if (s.n <= 0) g.remove(s); }
+    for (const g of [...this.player.carry.grids(), ...this.stores]) for (const s of [...g.items]) if (done < n && defOf(s).ammo === m.mag!.ammo) { done += loadRounds(s, m.mag!, n - done); if (s.n <= 0) g.remove(s); }
     return done;
   }
   private stepPacking(dt: number): void {
@@ -432,7 +454,7 @@ export class GameSim {
       consider(p.pos, 0.36, () => ({ kind: 'weapon', label: `Take ${ITEMS[p.item.id].name}${p.item.n > 1 ? ` (${p.item.n})` : ''}`, pickup: p }));
     }
     for (const s of this.level.stations) {
-      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise', missions: 'Look at the contracts', stash: 'Open the stash', supplier: 'Trade with the supplier', deploy: 'Leave for the district', range: 'Go to the training yard', leave: 'Go back to the hideout' }[s.kind];
+      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise', missions: 'Look at the contracts', stash: 'Open the stash', supplier: 'Trade with the supplier', deploy: 'Leave for the district', range: 'Go to the training yard', leave: 'Leave the yard' }[s.kind];
       consider(s.pos, 0.45, () => ({ kind: 'station', label, station: s }), false);
     }
     for (const s of this.stashes) {

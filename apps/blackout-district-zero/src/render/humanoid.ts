@@ -1,3 +1,4 @@
+import { buildItem } from './items.ts';
 import { Bone, BufferAttribute, type BufferGeometry, Group, Matrix4, type Object3D, Quaternion, type Scene, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type V3, clamp, clamp01, dirFrom, lerp, ramp, rightOf, smooth } from '../core/math.ts';
@@ -30,7 +31,7 @@ const APART: [number, number, number][] = [[J.head, J.pelvis, 0.52], [J.knL, J.k
 type Outfit = { helmet: boolean; vest: boolean; variant: number };
 
 function outfit(o: Outfit): BufferGeometry {
-  const cloth = [0x4b4f43, 0x545246, 0x44494a][o.variant], dark = 0x2b2d2b, skin = 0x7a5f50, ash = 0x86847b, boots = 0x1d1b19, gear = [0x3a3b30, 0x343a3a, 0x413c30][o.variant];
+  const cloth = [0x4b4f43, 0x545246, 0x44494a, 0x3a3f42][o.variant], dark = 0x2b2d2b, skin = 0x7a5f50, ash = 0x86847b, boots = 0x1d1b19, gear = [0x3a3b30, 0x343a3a, 0x413c30, 0x4a3a2c][o.variant];
   const kits = new Map<Part, Kit>(), k = (p: Part): Kit => { if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; };
   const limb = (p: Part, len: number, r0: number, r1: number, c: number): Kit => {
     const n = 5, q = k(p);
@@ -59,10 +60,11 @@ function outfit(o: Outfit): BufferGeometry {
   if (o.helmet) {
     h.ball('matte', gear, [0, 0.205, 0.004], 0.122, [0.98, 0.94, 1.1], 16).box('matte', gear, [0, 0.215, -0.118], [0.15, 0.02, 0.05], [0.25, 0, 0]).box('matte', dark, [0, 0.245, -0.122], [0.045, 0.04, 0.025]);
     for (const s of [-1, 1]) h.bevel('matte', dark, [s * 0.106, 0.16, 0.012], [0.035, 0.08, 0.07], 0.012);
-  } else if (o.variant === 1) h.ball('matte', dark, [0, 0.215, 0.008], 0.107, [0.96, 0.82, 1.05], 14).cyl('matte', 0x37393a, [0, 0.195, 0.004], 0.106, 0.035, 14);
+  } else if (o.variant === 3) h.ball('matte', 0x7a2a1c, [0.02, 0.215, 0.005], 0.112, [1.1, 0.42, 1.12], 14).cyl('matte', 0x4a1a12, [0, 0.19, 0.004], 0.1, 0.022, 14).box('metal', 0xb8a058, [-0.045, 0.225, -0.095], [0.02, 0.024, 0.006]);
+  else if (o.variant === 1) h.ball('matte', dark, [0, 0.215, 0.008], 0.107, [0.96, 0.82, 1.05], 14).cyl('matte', 0x37393a, [0, 0.195, 0.004], 0.106, 0.035, 14);
   else h.ball('matte', 0x3a3d36, [0, 0.22, 0.004], 0.104, [0.97, 0.66, 1.06], 14).box('matte', 0x3a3d36, [0, 0.212, -0.128], [0.13, 0.012, 0.085], [0.18, 0, 0]);
   for (const [u, f, th, s, ft, m] of [['upL', 'foL', 'thL', 'shL', 'fL', -1], ['upR', 'foR', 'thR', 'shR', 'fR', 1]] as const) {
-    limb(u, LEN.upper, 0.066, 0.05, cloth); limb(f, LEN.fore - 0.03, 0.05, 0.036, cloth); limb(th, LEN.thigh, 0.09, 0.064, [0x3c3f38, 0x46443a, 0x35393a][o.variant]); limb(s, LEN.shin - 0.05, 0.062, 0.046, [0x3c3f38, 0x46443a, 0x35393a][o.variant]);
+    limb(u, LEN.upper, 0.066, 0.05, cloth); limb(f, LEN.fore - 0.03, 0.05, 0.036, cloth); limb(th, LEN.thigh, 0.09, 0.064, [0x3c3f38, 0x46443a, 0x35393a, 0x2f3335][o.variant]); limb(s, LEN.shin - 0.05, 0.062, 0.046, [0x3c3f38, 0x46443a, 0x35393a, 0x2f3335][o.variant]);
     k(f).cyl('matte', dark, [0, LEN.fore - 0.03, 0], 0.038, 0.04, 10).ball('matte', dark, [0, LEN.fore + 0.02, -0.005], 0.042, [0.72, 1.25, 1], 10);
     // The deserters' mark: an ash-grey band painted over the old unit patch.
     if (m < 0) k(u).cyl('matte', ash, [0, 0.12, 0], 0.0665, 0.05, 12, [0, 0, 0], 0.064);
@@ -220,6 +222,7 @@ export class Cast {
     this.shared = shared; scene.add(this.group);
     // Built up front, so the first enemy does not cause a hitch.
     for (const vest of [false, true]) for (const helmet of vest ? [false, true] : [false]) for (let variant = 0; variant < 3; variant++) this.geometry({ helmet, vest, variant });
+    this.geometry({ helmet: false, vest: true, variant: 3 });
   }
   private geometry(o: Outfit): BufferGeometry { const key = `${o.helmet}${o.vest}${o.variant}`; let g = this.outfits.get(key); if (!g) this.outfits.set(key, (g = outfit(o))); return g; }
 
@@ -244,7 +247,7 @@ export class Cast {
     for (const [id, b] of this.bodies) if (!live.has(id)) { this.drop(b); this.bodies.delete(id); }
     for (const e of g.enemies) {
       let b = this.bodies.get(e.id);
-      if (!b) { b = new Body(this.geometry({ vest: e.tier.vest > 0, helmet: e.helmet > 0, variant: Math.floor(e.look * 2.999) }), this.shared, e.def.id); this.bodies.set(e.id, b); this.group.add(b.mesh, b.gun.root); }
+      if (!b) { b = new Body(this.geometry({ vest: e.tier.vest > 0, helmet: e.helmet > 0, variant: e.title ? 3 : Math.floor(e.look * 2.999) }), this.shared, e.def.id); this.bodies.set(e.id, b); this.group.add(b.mesh, b.gun.root); }
       if (!e.dead) b.animate(e, dt);
       else { if (!b.fallen) b.die(e, e.def.kind === 'shotgun' ? 2.6 : 2.4, Math.max(dt, 1 / 120)); b.fall(g, dt); }
       if (g.light) { const [r, gg, bl] = g.light.sample({ x: e.pos.x, y: b.joints[J.neck].y - 0.3, z: e.pos.z }); b.material.baked.value.setRGB(r, gg, bl); for (const m of b.gun.materials) m.baked.value.setRGB(r, gg, bl); }
@@ -252,9 +255,9 @@ export class Cast {
     const there = new Set(g.pickups.map((p) => p.id));
     for (const [id, o] of this.items) if (!there.has(id)) { this.group.remove(o); this.items.delete(id); }
     for (const p of g.pickups) {
-      if (this.items.has(p.id) || !p.item.weapon) continue;
-      const m = buildWeapon(p.item.weapon!.def.id, this.shared, true);
-      m.root.position.set(p.pos.x, p.pos.y, p.pos.z); m.root.rotation.set(0, p.yaw, Math.PI / 2, 'YXZ');
+      if (this.items.has(p.id)) continue;
+      const m = p.item.weapon ? buildWeapon(p.item.weapon.def.id, this.shared, true) : buildItem(p.item.id, this.shared);
+      m.root.position.set(p.pos.x, p.pos.y, p.pos.z); m.root.rotation.set(0, p.yaw, p.item.weapon ? Math.PI / 2 : 0, 'YXZ');
       if (g.light) { const [r, gg, b] = g.light.sample(p.pos); for (const x of m.materials) x.baked.value.setRGB(r, gg, b); }
       this.group.add(m.root); this.items.set(p.id, m.root);
     }

@@ -14,7 +14,7 @@ const check = async (name: string, f: () => Promise<string | void>): Promise<voi
 
 try {
   await b.until('window.bdz && document.querySelector(".menu h1") && !document.querySelector(".loading:not(.gone)")'); await sleep(500);
-  const q = await b.run<number[]>(`const r = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Enter the yard').getBoundingClientRect(); return [r.x + 20, r.y + 12]`);
+  const q = await b.run<number[]>(`const r = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Training yard').getBoundingClientRect(); return [r.x + 20, r.y + 12]`);
   [mx, my] = q.map(Math.round); await b.mouse('mouseMoved', mx, my); await press('left', true); await press('left', false);
   await b.until('bdz.mode === "play" && document.pointerLockElement', 5); await fresh(['ar6', 'brack12']); await sleep(900);
 

@@ -306,6 +306,12 @@ export function buildBank(seed = 7): Bank {
   put('casing', 4, () => casing(r, false)); put('hull', 3, () => casing(r, true)); put('plate', 2, () => plateRing(r, false)); put('centre', 1, () => plateRing(r, true)); put('land', 2, () => land(r)); put('vault', 2, () => vault(r)); put('breath', 3, () => breath(r)); put('heart', 1, heart);
   put('wind', 1, () => wind(r)); put('hum', 1, () => hum(r));
   put('ui:move', 1, () => { const o = make(0.04); clack(o, r, 0, 1, 2.6, 0.003); return finish(o, 0.14); });
+  const tone = (o: Float32Array, at: number, hz: number, len: number, amp: number): void => { const n0 = Math.floor(at * RATE), n = Math.floor(len * RATE); for (let i = 0; i < n && n0 + i < o.length; i++) { const t = i / RATE; o[n0 + i] += Math.sin(t * hz * Math.PI * 2) * Math.exp((-t * 5) / len) * Math.min(1, t * 400) * amp; } };
+  put('ui:item', 1, () => { const o = make(0.1); clack(o, r, 0, 0.8, 0.9, 0.012); return finish(o, 0.24); });
+  put('ui:deny', 1, () => { const o = make(0.2); tone(o, 0, 170, 0.12, 1); tone(o, 0.07, 140, 0.12, 0.8); return finish(o, 0.22); });
+  put('ui:tick', 1, () => { const o = make(0.12); tone(o, 0, 880, 0.1, 1); return finish(o, 0.16); });
+  put('ui:goal', 1, () => { const o = make(0.7); tone(o, 0, 523, 0.35, 0.8); tone(o, 0.13, 784, 0.5, 0.9); return finish(o, 0.24); });
+  put('ui:out', 1, () => { const o = make(1.3); tone(o, 0, 392, 0.5, 0.7); tone(o, 0.16, 523, 0.6, 0.8); tone(o, 0.32, 784, 0.9, 0.9); return finish(o, 0.28); });
   put('ui:press', 1, () => { const o = make(0.12); clack(o, r, 0, 1, 1.5, 0.008); return finish(o, 0.3); });
   put('clear', 1, () => { const o = make(1.6); ring(o, r, 0, [392, 784], 0.35, 0.5); ring(o, r, 0.16, [523, 1046], 0.45, 0.5); return finish(o, 0.3); });
   for (const line of Object.keys(LINES) as Callout[]) { let n = line.length * 97; put(`voice:${line}`, 2, () => speak(line, n++)); }

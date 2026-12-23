@@ -8,7 +8,7 @@ const gap = (at: number, w: number, y1 = 2.35): Opening => ({ at, w, y0: 0, y1, 
 /** The old civil defence shelter the player works from: an operations room, a store and a bunk corner. */
 export function buildHideout(): LevelDef {
   const b = new LevelBuilder(), H = 3, warm: [number, number, number] = [1, 0.74, 0.46], cold: [number, number, number] = [0.84, 0.95, 0.9], E = Math.PI / 2;
-  b.span(-10.2, 10.2, -6.2, 7.2, -0.3, 0.3, 'concrete', { texels: 5 }); b.span(-10.2, 10.2, -6.2, 7.2, H, 0.3, 'concreteDark', { texels: 4 });
+  b.span(-10.2, 10.2, -6.2, 7.2, -0.3, 0.3, 'concreteDark', { texels: 5 }); b.span(-10.2, 10.2, -6.2, 7.2, H, 0.3, 'concreteDark', { texels: 4 });
   b.wall(-10, -6, 10, -6, 0, H, 0.3, 'concrete'); b.wall(-10, 7, 10, 7, 0, H, 0.3, 'concrete'); b.wall(-10, -5.85, -10, 6.85, 0, H, 0.3, 'concrete'); b.wall(10, -5.85, 10, 6.85, 0, H, 0.3, 'concrete');
   // Store on the east side, bunk corner in the south-west
   b.wall(3.2, -5.85, 3.2, 6.85, 0, H, 0.2, 'plasterGreen', [gap(5.4, 1.8, 2.45)]); b.wall(-9.85, 2.6, -3.4, 2.6, 0, H, 0.16, 'plaster', [gap(4.8, 1.3)]);

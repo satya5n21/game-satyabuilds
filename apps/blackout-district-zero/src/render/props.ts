@@ -230,7 +230,7 @@ function car(k: Kit, r: Rng): void {
   // Cabin: dark glass with painted pillars and roof.
   k.side('matte', burnt ? 0x0c0b0a : 0x0f1518, [[-1.02, 0.9], [1.42, 0.88], [0.72, 1.4], [-0.55, 1.42]].map(([z, y]) => [z - 0.35, y] as [number, number]), 1.42, [0, 0, 0], 0.03);
   k.side(fin, paint, [[-0.6, 1.4], [0.76, 1.38], [0.7, 1.46], [-0.52, 1.48]].map(([z, y]) => [z - 0.35, y] as [number, number]), 1.4, [0, 0, 0], 0.03);
-  for (const x of [-0.7, 0.7]) { k.box(fin, paint, [x, 1.15, 0.44], [0.05, 0.54, 0.09]); k.box(fin, paint, [x, 1.14, -0.68], [0.05, 0.62, 0.06], [-0.9, 0, 0]); k.box(fin, paint, [x, 1.14, 1.12], [0.05, 0.6, 0.08], [0.75, 0, 0]); }
+  for (const x of [-0.7, 0.7]) { k.box(fin, paint, [x, 1.15, -0.2], [0.05, 0.52, 0.09]); k.box(fin, paint, [x, 1.16, -1.135], [0.05, 0.68, 0.06], [0.735, 0, 0]); k.box(fin, paint, [x, 1.14, 0.72], [0.05, 0.82, 0.08], [-0.93, 0, 0]); }
   for (const x of [-0.62, 0.62]) { k.box(burnt ? 'matte' : 'metal', burnt ? 0x151311 : 0xb8bab4, [x, 0.66, -2.14], [0.34, 0.13, 0.05]); k.box('matte', 0x5d1512, [x, 0.7, 2.11], [0.34, 0.12, 0.05]); }
   k.box('matte', 0x141617, [0, 0.52, -2.15], [0.8, 0.14, 0.05]); k.box('matte', 0x1b1d1e, [0, 0.38, -2.14], [1.7, 0.14, 0.09]); k.box('matte', 0x1b1d1e, [0, 0.38, 2.14], [1.7, 0.14, 0.09]);
   for (const s of [-1, 1]) for (const z of [-1.32, 1.3]) wheel(k, s * 0.8, z, r.chance(0.4));

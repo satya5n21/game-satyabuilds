@@ -33,7 +33,7 @@ export function buildYard(): LevelDef {
   b.prop('armourRack', -37.4, 22.2, -Math.PI / 2);
   b.prop('board', -28.2, 30.9, 0);
   b.prop('locker', -36.9, 31.4, 0);
-  b.prop('bunk', -28, 19.6, 0);
+  b.prop('bunk', -28, 19.6, 0); b.prop('hatch', -36.4, 19.4, 0, { y: 0.05 });
   b.prop('strip', -32.4, 25, Math.PI / 2, { y: 3.12, size: 1 });
   b.prop('strip', -32.4, 21, Math.PI / 2, { y: 3.12, size: 1 });
   b.prop('cable', -29, 28, 0, { y: 0.06 });
@@ -185,7 +185,7 @@ export function buildYard(): LevelDef {
   ];
   const stations: StationDef[] = [
     { id: 'ammo', kind: 'ammo', pos: p(-36.9, 27.6, 0.55) }, { id: 'medical', kind: 'medical', pos: p(-37.4, 24.6, 1.45) },
-    { id: 'armour', kind: 'armour', pos: p(-37.2, 22.2, 1.2) }, { id: 'board', kind: 'board', pos: p(-28.2, 30.8, 1.4) },
+    { id: 'armour', kind: 'armour', pos: p(-37.2, 22.2, 1.2) }, { id: 'board', kind: 'board', pos: p(-28.2, 30.8, 1.4) }, { id: 'leave', kind: 'leave', pos: p(-36.4, 19.4, 0.3) },
   ];
 
   return {

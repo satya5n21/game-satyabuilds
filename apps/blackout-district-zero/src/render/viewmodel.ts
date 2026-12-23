@@ -50,7 +50,7 @@ export class ViewModel {
   }
 
   /** Every object a first frame needs, so shaders compile during loading. */
-  showAll(on: boolean): void { for (const m of this.models.values()) m.root.visible = on; this.roll.visible = this.injector.visible = this.flash.visible = on; }
+  showAll(on: boolean): void { for (const m of this.models.values()) m.root.visible = on; this.roll.visible = this.injector.visible = this.flash.visible = on; if (!on) this.current = null; }
 
   private mesh(parts: ReturnType<Kit['build']>, into: Group): void {
     for (const [f, geo] of parts) { const mat = finish(f, 'object', this.shared, false); this.mats.push(mat); const m = new Mesh(geo, mat); m.frustumCulled = false; into.add(m); }

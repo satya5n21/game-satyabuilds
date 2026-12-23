@@ -19,9 +19,9 @@ export function buildDowntown(): LevelDef {
 
   // ---- Ground, pavements and the edge of the map ----
   b.box(0, -1, 0, 118, 1, 102, 'asphalt', { texels: 2, skip: FACE.px | FACE.nx | FACE.pz | FACE.nz | FACE.ny });
-  b.span(-56, -4, -26.4, -4, 0, G, 'concrete', { texels: 2 }); b.span(4, 56, -10.4, -4, 0, G, 'concrete', { texels: 2 });
-  b.span(-56, -4, 4, 20.2, 0, G, 'concrete', { texels: 2 }); b.span(4, 56, 4, 33, 0, G, 'concrete', { texels: 2 });
-  b.span(4, 6.4, -48, -10.4, 0, G, 'concrete', { texels: 2 }); b.span(-6.4, -4, -48, -26.4, 0, G, 'concrete', { texels: 2 }); b.span(-6.4, -4, 20.2, 48, 0, G, 'concrete', { texels: 2 });
+  b.span(-56, -4, -26.4, -4, 0, G, 'concreteDark', { texels: 2 }); b.span(4, 56, -10.4, -4, 0, G, 'concreteDark', { texels: 2 });
+  b.span(-56, -4, 4, 20.2, 0, G, 'concreteDark', { texels: 2 }); b.span(4, 56, 4, 33, 0, G, 'concreteDark', { texels: 2 });
+  b.span(4, 6.4, -48, -10.4, 0, G, 'concreteDark', { texels: 2 }); b.span(-6.4, -4, -48, -26.4, 0, G, 'concreteDark', { texels: 2 }); b.span(-6.4, -4, 20.2, 48, 0, G, 'concreteDark', { texels: 2 });
   const edge = (x1: number, z1: number, x2: number, z2: number): void => b.wall(x1, z1, x2, z2, 0, 4.4, 0.4, 'concrete', [], { texels: 2 });
   edge(-56, 48, 56, 48); edge(56, -48, -56, -48); edge(-56, -47.8, -56, 47.8); edge(56, 47.8, 56, -47.8);
 
@@ -55,7 +55,7 @@ export function buildDowntown(): LevelDef {
     for (const x of [-32, -28]) { b.wall(x, K.z0 + 0.15, x, -17.07, y, h, 0.14, 'plaster'); b.wall(x, -14.93, x, K.z1 - 0.15, y, h, 0.14, 'plaster'); }
     for (const x of [-38, -22]) { b.wall(x, K.z0 + 0.15, x, -17.07, y, h, 0.12, 'plaster', [gap(6.6)]); b.wall(x, -14.93, x, K.z1 - 0.15, y, h, 0.12, 'plaster', [gap(2.4)]); }
     // Floor above, with the stairwell cut out
-    const slab = (x0: number, x1: number, z0: number, z1: number): void => b.span(x0, x1, z0, z1, y + h, 0.25, f === 2 ? 'roof' : 'wood', { surface: f === 2 ? 'concrete' : 'concrete', texels: 3 });
+    const slab = (x0: number, x1: number, z0: number, z1: number): void => { b.span(x0, x1, z0, z1, y + h, 0.2, 'plaster', { surface: 'concrete', texels: 3 }); b.span(x0, x1, z0, z1, y + h + 0.2, 0.05, f === 2 ? 'roof' : 'wood', { texels: 3, skip: FACE.ny }); };
     slab(K.x0 + 0.15, cut.x0, K.z0 + 0.15, K.z1 - 0.15); slab(cut.x1, K.x1 - 0.15, K.z0 + 0.15, K.z1 - 0.15); slab(cut.x0, cut.x1, K.z0 + 0.15, cut.z0); slab(cut.x0, cut.x1, cut.z1, K.z1 - 0.15);
     b.stairs(flights, cut.z1, y, y + H, 1.9, 0.283, S, 'concrete');
     if (f < 3) b.box(-29.97, y + H, (cut.z0 + cut.z1) / 2, 0.06, 1, cut.z1 - cut.z0, 'steelDark', { flags: 5 });
@@ -86,7 +86,7 @@ export function buildDowntown(): LevelDef {
   const P = { x0: 12, x1: 44, z0: -38, z1: -10 }, pf = [0.06, 3.2, 6.4];
   b.span(P.x0, P.x1, P.z0, P.z1, 0, 0.06, 'concreteDark', { texels: 2 });
   for (const top of [pf[1], pf[2]]) {
-    const d = (x0: number, x1: number, z0: number, z1: number): void => b.span(x0, x1, z0, z1, top - 0.3, 0.3, 'concrete', { texels: 2 });
+    const d = (x0: number, x1: number, z0: number, z1: number): void => b.span(x0, x1, z0, z1, top - 0.3, 0.3, 'concreteDark', { texels: 2 });
     d(12, 12.3, -38, -10); d(12.3, 14.2, -38, -25.3); d(12.3, 14.2, -20, -10); d(14.2, 38.2, -38, -10); d(38.2, 43.7, -38, -31); d(38.2, 43.7, -14, -10); d(43.7, 44, -38, -10);
     b.wall(12.1, -37.8, 12.1, -10.2, top, 1.05, 0.2, 'concrete', [], { texels: 2 }); b.wall(43.9, -37.8, 43.9, -10.2, top, 1.05, 0.2, 'concrete', [], { texels: 2 }); b.wall(12, -10.1, 44, -10.1, top, 1.05, 0.2, 'concrete', [], { texels: 2 }); b.wall(12, -37.9, 44, -37.9, top, 1.05, 0.2, 'concrete', [], { texels: 2 });
     b.wall(38.1, -31, 38.1, -14, top, 1, 0.2, 'concrete', [], { texels: 2 }); b.box(14.24, top, -22.65, 0.06, 1, 5.3, 'steelDark', { flags: 5 });
@@ -112,6 +112,7 @@ export function buildDowntown(): LevelDef {
   for (const x of [-40, -22]) b.wall(x, 6.35, x, 19.85, G, 3.9, 0.2, 'plaster', x === -22 ? [gap(12, 1.3)] : []);
   sealed(-52.15, -6.05, 6.05, 20.15, G + 3.9, 7, 'brick', 'nse');
   b.span(-51.9, -6.3, 6.3, 19.9, G - 0.02, 0.04, 'tile', { texels: 3 });
+  b.span(-51.9, -6.3, 6.3, 19.9, G + 3.84, 0.06, 'plaster', { texels: 3, surface: 'concrete' });
   // Pharmacy
   b.wall(-51.85, 15, -40.1, 15, G, 3.9, 0.14, 'plasterGreen', [door(8.2, 'wood', 1.65)]);
   b.prop('counter', -46.6, 13, N, { y: G, size: 4.6 }); b.loot('register', -47.6, 13, S, { y: G + 1.02 }); for (const [x, z] of [[-49.4, 9.4], [-46, 9.6], [-42.6, 9.6]]) b.prop('rack', x, z, E, { y: G, size: 2.6 });
@@ -124,7 +125,7 @@ export function buildDowntown(): LevelDef {
   b.wall(-21.9, 15.4, -6.35, 15.4, G, 3.9, 0.14, 'plasterGreen', [gap(8, 1.6)]);
   for (const [x, z] of [[-19.4, 9], [-19.2, 12.4], [-15.4, 9.2], [-9.2, 9], [-9, 12.6]]) { b.prop('table', x, z, r.range(-0.1, 0.1), { y: G, size: 1.4 }); b.prop('chair', x - 0.9, z + 0.2, 1.4, { y: G }); b.prop('chair', x + 0.9, z - 0.1, -1.7, { y: G }); }
   b.prop('counter', -13.4, 13.6, S, { y: G, size: 4 }); b.loot('register', -14.6, 13.6, N, { y: G + 1.02 }); b.prop('stove', -20.8, 19.4, S, { y: G }); b.prop('stove', -20.1, 19.4, S, { y: G }); b.loot('fridge', -19.2, 19.4, S, { y: G }); b.loot('fridge', -18.4, 19.4, S, { y: G }); b.prop('counter', -10, 16.2, N, { y: G, size: 3 }); b.loot('duffel', -7.2, 18.8, 1.2, { y: G });
-  for (const [x, z, on] of [[-46, 10, 1], [-46, 17.4, 0], [-36, 10.6, 0], [-27, 11, 1], [-27, 17.6, 1], [-17, 10.4, 0], [-10, 10.6, 1], [-14, 17.6, 1]] as const) { b.prop('strip', x, z, E, { y: G + 3.85, size: on }); if (on) b.lamp(p(x, z, G + 3.6), [0.95, 0.95, 0.82], 9, { radius: 0.5 }); }
+  for (const [x, z, on] of [[-46, 10, 1], [-46, 17.4, 0], [-36, 10.6, 0], [-27, 11, 1], [-27, 17.6, 1], [-17, 10.4, 0], [-10, 10.6, 1], [-14, 17.6, 1]] as const) { b.prop('strip', x, z, E, { y: G + 3.8, size: on }); if (on) b.lamp(p(x, z, G + 3.55), [0.95, 0.95, 0.82], 9, { radius: 0.5 }); }
   b.prop('awning', -46, 6.05, S, { y: 3.4, size: 11 }); b.prop('awning', -31, 6.05, S, { y: 3.4, size: 16 }); b.prop('sign', -46, 5.98, N, { y: 3.75, text: 'HARROW PHARMACY' }); b.prop('sign', -31, 5.98, N, { y: 3.75, text: 'CORNER MARKET' }); b.prop('sign', -14, 5.98, N, { y: 3.3, text: 'CANAL CANTEEN' });
   sealed(-56, -52.2, 6.2, 20, G, 11, 'concrete', 'n');
 
@@ -176,7 +177,7 @@ export function buildDowntown(): LevelDef {
   b.prop('bus', 7, -1.4, 1.36); b.prop('barrier', -52.6, -2.6, 0); b.prop('barrier', -52.8, 3, 0.05); b.prop('barrier', 52.4, -3, 0.1); b.prop('barrier', 52.8, 3, -0.05); b.prop('barrier', -2.4, 45.6, E); b.prop('barrier', 1.4, 45.8, 1.5); b.prop('barrier', -2, -45.4, 1.6); b.prop('barrier', 1.6, -45.2, 1.5);
   for (const [x, z, yaw] of [[-40, -2.6, 1.6], [-26.4, 2.4, -1.5], [27, 2.6, 1.7], [41, -2.4, -1.35], [-2.2, -17, 0.1], [2.4, 21, 3], [-2.3, 33, 0.15]] as const) b.lootCar(x, z, yaw);
   b.prop('car', -15.6, -2.3, 1.2); b.prop('van', 18.6, -2.4, 1.5); b.prop('van', 1.9, -32, 0.1); b.prop('car', 47.6, 5.4, 0.7);
-  for (const [x, z, yaw, w] of [[-33, 0.4, 1.5, 2.6], [-20, 0.6, 1.62, 2.6], [33.6, 0, 1.5, 2.8], [0, -9.6, 0.1, 3], [0.4, 12.4, 0, 3], [-48, 0.2, 1.55, 2.4]] as const) b.prop('sandbags', x, z, yaw, { size: w });
+  for (const [x, z, yaw, w] of [[-33, 0.4, 1.5, 2.6], [-20, 0.6, 1.62, 2.6], [33.6, 0, 1.5, 2.8], [0, -9.6, 0.1, 3], [0.4, 12.4, 0, 3], [-46.4, -2.2, 1.55, 2.4]] as const) b.prop('sandbags', x, z, yaw, { size: w });
   for (const [x, z, yaw] of [[-10, 2.6, 0.6], [13, 3.2, 1.3], [-0.6, 27, 1.5], [22.6, -3.2, 0.2], [2.8, -24.6, 0.2], [-44.5, 3, 1.4]] as const) b.prop('barrier', x, z, yaw);
   for (const [x, z, yaw] of [[-5, -5, N], [5, 5, S], [-5, 5, E], [5, -5, W]] as const) b.prop('trafficLight', x, z, yaw, { y: G });
   for (const [x, z, yaw, on] of [[-46, -4.6, N, 1], [-34, 4.6, S, 0], [-22, -4.6, N, 1], [-12, 4.6, S, 1], [14, -4.6, N, 0], [24, 4.6, S, 1], [38, -4.6, N, 1], [50, 4.6, S, 0], [-4.6, -20, W, 1], [4.6, -30, E, 0], [-4.6, 24, W, 1], [4.6, 34, E, 1], [4.6, -42, E, 1]] as const) { b.prop('lamp', x, z, yaw, { y: G, size: on }); if (on) b.lamp({ x: x - Math.sin(yaw) * 1.1, y: 4.8, z: z - Math.cos(yaw) * 1.1 }, [1, 0.6, 0.24], 17, { dir: p(0, 0, -1), cone: 1.25, radius: 0.2 }); }
@@ -203,7 +204,7 @@ export function buildDowntown(): LevelDef {
   const places: PlaceDef[] = [
     { id: 'kestrel', name: 'Kestrel Court', at: 'Kestrel Court', centre: p(-30, -16, f1), items: [p(-35, -22.6, f1 + 0.79), p(-41, -9.4, f1 + 0.79), p(-18.6, -9, f2 + 0.79), p(-19.4, -22.6, f2 + 0.79), p(-41, -9.4, f2 + 0.79)], officer: [[p(-36, -16, f1), p(-24, -16, f1), p(-25, -12, f1)], [p(-22, -16, f1), p(-40, -16, f1)]] },
     { id: 'garage', name: 'Mercer Street garage', at: 'the Mercer Street garage', centre: p(26, -22, pf[1]), items: [p(24.6, -26, pf[2] + 0.79), p(21, -17, pf[1] + 0.79), p(24.4, -34.6, pf[0] + 0.05)], officer: [[p(24, -24, pf[2]), p(30, -16, pf[2]), p(18, -20, pf[2])], [p(22, -28, pf[2]), p(32, -26, pf[2])]] },
-    { id: 'shops', name: 'Harrow Street shops', at: 'the shops on Harrow Street', centre: p(-30, 12, G), items: [p(-48.8, 18.8, G + 0.79), p(-29.6, 18.9, G + 0.79), p(-45.2, 13, G + 1.03), p(-12.2, 13.6, G + 1.03)], officer: [[p(-29.4, 12.6, G), p(-29, 17, G), p(-36, 8, G)], [p(-24.6, 13.6, G), p(-33, 8, G)]] },
+    { id: 'shops', name: 'Harrow Street shops', at: 'the shops on Harrow Street', centre: p(-30, 12, G), items: [p(-48.8, 18.8, G + 0.79), p(-29.6, 18.9, G + 0.79), p(-45.2, 13, G + 1.03), p(-12.2, 13.6, G + 1.03)], officer: [[p(-29.4, 12.6, G), p(-29, 17, G), p(-28, 8, G)], [p(-24.6, 13.6, G), p(-28.6, 8, G)]] },
     { id: 'records', name: 'District Records Office', at: 'the District Records Office', centre: p(25, 20, G), items: [p(21.2, 26, G + 0.79), p(25.8, 14.4, G + 1.03), p(34, 12.6, r1 + 0.79), p(25, 13, r1 + 0.79), p(21.4, 26.4, r1 + 0.79)], officer: [[p(34, 14.4, r1), p(28, 18, r1), p(34.4, 25.6, r1)], [p(20, 18, r1), p(32, 18, r1)]] },
     { id: 'relief', name: 'Relief lot', at: 'the relief lot behind the shops', centre: p(-15, 34), items: [p(-20.4, 30.6, 0.79), p(-20.4, 34.6, 0.79), p(-10.6, 33.4, 0.79)], officer: [[p(-15, 31), p(-15, 38), p(-10, 38)], [p(-17, 40), p(-13, 29)]] },
     { id: 'courtyard', name: 'Kestrel courtyard', at: 'the courtyard behind Kestrel Court', centre: p(-34, -34), items: [p(-40.4, -37.6, 0.79), p(-51, -33, 0.05), p(-30, -30, 0.05)], officer: [[p(-36, -33), p(-24, -31), p(-40, -35)], [p(-30, -36), p(-42, -33)]] },

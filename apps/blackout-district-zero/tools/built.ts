@@ -5,7 +5,7 @@ import { Browser, sleep } from './browser.ts';
 const server = await preview({ preview: { port: 5189, strictPort: true } }), b = await Browser.open('http://localhost:5189/');
 try {
   const t = Date.now(); await b.until('document.querySelector(".menu h1") && !document.querySelector(".loading:not(.gone)")'); const load = Date.now() - t;
-  const p = await b.run<number[]>(`const r = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Enter the yard').getBoundingClientRect(); return [r.x + 20, r.y + 12]`);
+  const p = await b.run<number[]>(`const r = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Training yard').getBoundingClientRect(); return [r.x + 20, r.y + 12]`);
   await b.mouse('mouseMoved', p[0], p[1]); await b.mouse('mousePressed', p[0], p[1], 'left'); await b.mouse('mouseReleased', p[0], p[1], 'left');
   await b.until('document.pointerLockElement', 5); await sleep(1200); if (process.argv[2]) await b.shot(process.argv[2]);
   const bad = [...new Set(b.problems)].filter((x) => !x.includes('X4122')), dev = await b.run<boolean>('return "bdz" in window || "dev" in window');

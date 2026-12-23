@@ -1,9 +1,12 @@
 import { type V3, angleDelta, clamp01, yawOf, sub } from '../core/math.ts';
 import { LINES } from '../audio/synth.ts';
+import { EXTRACT } from '../data/contracts.ts';
 import { FIRE_MODE_LABEL } from '../data/weapons.ts';
 import { estimate, loadedRounds } from '../sim/armoury.ts';
 import type { GameEvent } from '../sim/events.ts';
 import type { GameSim } from '../sim/game.ts';
+import { type Camera, Vector3 } from 'three';
+import type { Goal } from '../sim/mission.ts';
 import { type Settings, keyName } from './settings.ts';
 
 const el = (cls: string, parent: HTMLElement, tag = 'div'): HTMLElement => { const e = document.createElement(tag); e.className = cls; parent.append(e); return e; };
@@ -41,14 +44,15 @@ export class Hud {
     this.bleeding = el('bleeding', this.root);
     this.stamina = new Panel('stamina', this.root); this.staminaBar = el('fill', el('bar', this.stamina.root));
     this.stance = new Panel('stance', this.root); this.objective = new Panel('objective', this.root);
-    this.fps = el('fps', this.root);
+    this.fps = el('fps', this.root); this.exit = el('exit', this.root); this.exitName = el('exit-name', this.exit); this.exitLeft = el('exit-left', this.exit); this.marks = el('marks', this.root);
   }
+  private exit: HTMLElement; private exitName: HTMLElement; private exitLeft: HTMLElement; private marks: HTMLElement; private marksT = 0; private spots: { el: HTMLElement; dist: HTMLElement; pos: V3 }[] = [];
 
   private set(e: HTMLElement, t: string): void { if (this.text.get(e) !== t) { this.text.set(e, t); e.textContent = t; } }
 
   reset(): void {
     for (const a of this.arcs) a.el.remove(); for (const l of this.lines) l.el.remove();
-    this.arcs = []; this.lines = []; this.notices.replaceChildren(); this.last = { stance: '', slot: -1, state: '', item: -1 }; this.weapon.hide(); this.body.hide(); this.objective.hide(); this.stance.hide(); this.markerT = 0;
+    this.arcs = []; this.lines = []; this.notices.replaceChildren(); this.last = { stance: '', slot: -1, state: '', item: -1 }; for (const s of this.spots) s.el.remove(); this.spots = []; this.marksT = 0; this.exit.classList.remove('on'); this.weapon.hide(); this.body.hide(); this.objective.hide(); this.stance.hide(); this.markerT = 0;
   }
 
   notice(text: string): void {
@@ -62,7 +66,34 @@ export class Hud {
   showBody(seconds = 4): void { this.body.show(seconds); }
   showWeapon(seconds = 3): void { this.weapon.show(seconds); }
 
+  showGoals(goals: Goal[], seconds = 5): void {
+    this.text.delete(this.objective.root); this.objective.root.replaceChildren();
+    for (const q of goals) { const l = el(`goal${q.done ? ' done' : ''}${q.optional ? ' extra' : ''}`, this.objective.root); l.textContent = q.text; }
+    this.objective.show(seconds);
+  }
+
+  /** Goals, and signs in the world for the place and the open ways out. */
+  private showMission(g: GameSim, seconds: number): void {
+    const m = g.mission!; this.showGoals(m.goals(), seconds); this.marksT = seconds;
+    for (const s of this.spots) s.el.remove(); this.spots = [];
+    const put = (name: string, pos: V3, cls: string): void => { const e = el(`mark ${cls}`, this.marks); el('mark-name', e).textContent = name; this.spots.push({ el: e, dist: el('mark-dist', e), pos: { x: pos.x, y: pos.y + 1.6, z: pos.z } }); };
+    if (!m.primaryDone()) put(m.place.name, m.place.centre, 'goal'); for (const x of m.exits) put(`Way out: ${x.name}`, x.pos, 'out');
+  }
+
+  /** Moves the signs with the view. */
+  place(g: GameSim, camera: Camera, dt: number): void {
+    this.marksT -= dt; this.marks.classList.toggle('on', this.marksT > 0); if (this.marksT <= 0) return;
+    const v = new Vector3(), p = g.player.pos;
+    for (const s of this.spots) {
+      v.set(s.pos.x, s.pos.y, s.pos.z).applyMatrix4(camera.matrixWorldInverse); const behind = v.z > -0.1; v.applyMatrix4(camera.projectionMatrix);
+      s.el.classList.toggle('off', behind || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02); s.el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; s.el.style.top = `${(0.5 - v.y * 0.5) * 100}%`;
+      this.set(s.dist, `${Math.round(Math.hypot(s.pos.x - p.x, s.pos.z - p.z))} m`);
+    }
+  }
+
   showObjective(g: GameSim, seconds = 5): void {
+    if (g.mission) { this.showMission(g, seconds); return; }
+    if (g.level.safe) return;
     const n = g.aliveEnemies();
     this.set(this.objective.root, !g.enemies.length ? 'Pick a weapon, then start the exercise at the board' : n ? `Clear the yard: ${n} of ${g.enemies.length} hostiles left` : 'Yard clear. Start again at the board in the armoury');
     this.objective.show(seconds);
@@ -77,7 +108,7 @@ export class Hud {
           a.style.setProperty('--w', String(clamp01(0.45 + e.damage / 60))); this.arcs.push({ el: a, from, t: 1.6 });
           if (this.arcs.length > 6) this.arcs.shift()!.el.remove();
           this.body.show(5);
-        } else if (e.attacker === 0) { this.markerT = e.killed ? 0.32 : 0.16; this.marker.classList.toggle('kill', e.killed); this.marker.classList.toggle('armour', e.armoured && !e.killed); if (e.killed) this.showObjective(g, 3); }
+        } else if (e.attacker === 0) { this.markerT = e.killed ? 0.32 : 0.16; this.marker.classList.toggle('kill', e.killed); this.marker.classList.toggle('armour', e.armoured && !e.killed); if (e.killed && !g.mission) this.showObjective(g, 3); }
         return;
       case 'callout': {
         if (!this.s.captions) return;
@@ -88,6 +119,8 @@ export class Hud {
         if (this.lines.length > 4) this.lines.shift()!.el.remove();
         return;
       }
+      case 'objective': this.showMission(g, 8); this.notice(e.text); return;
+      case 'extract': if (e.phase === 'left') this.notice('You left the way out. The countdown starts over'); return;
       case 'bleed': this.body.show(4); if (e.started) this.notice('You are bleeding'); return;
       case 'heal': this.body.show(4); return;
       case 'cleared': this.objective.show(8); this.set(this.objective.root, `Yard clear. ${g.shotsHit} of ${g.shotsFired} shots hit`); return;
@@ -122,9 +155,12 @@ export class Hud {
 
     const t = g.target;
     this.prompt.classList.toggle('on', !!t); this.dot.classList.toggle('on', !!t && h.ads < 0.5);
-    if (t) this.set(this.prompt, `${keyName(S.keys.interact)}   ${t.label}`);
-    const using = h.state === 'use' && h.using; this.use.classList.toggle('on', !!using);
-    if (using) (this.useBar.firstElementChild as HTMLElement).style.transform = `scaleX(${clamp01(h.t / h.dur)})`;
+    if (g.searching) { this.prompt.classList.add('on'); this.set(this.prompt, `Searching. ${keyName(S.keys.interact)} to stop`); }
+    else if (t) this.set(this.prompt, `${keyName(S.keys.interact)}   ${t.label}`);
+    const part = h.state === 'use' && h.using ? h.t / h.dur : g.searching ? g.searching.t / g.searching.stash.time : -1; this.use.classList.toggle('on', part >= 0);
+    if (part >= 0) (this.useBar.firstElementChild as HTMLElement).style.transform = `scaleX(${clamp01(part)})`;
+    const m = g.mission; this.exit.classList.toggle('on', !!m && (!!m.leaving || m.outcome === 'extracted'));
+    if (m?.leaving) { this.set(this.exitName, m.outcome ? 'Extracted' : `Leaving by ${m.leaving.exit.name}`); this.set(this.exitLeft, m.outcome ? '' : (Math.max(0, EXTRACT.seconds - m.leaving.t)).toFixed(1)); }
 
     this.cross.classList.toggle('on', S.crosshair && !!w && h.ads < 0.3 && !p.sprinting && !p.dead);
     if (S.crosshair && w) this.cross.style.setProperty('--gap', `${Math.round(h.spread(w, p) * 9 + 3)}px`);
