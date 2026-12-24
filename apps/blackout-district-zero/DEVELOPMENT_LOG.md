@@ -2,7 +2,7 @@
 
 Newest state first. Read this and [GAME_SPEC.md](GAME_SPEC.md) to continue; nothing else is needed.
 
-## Where the project stands (23 December 2026)
+## Where the project stands (24 December 2026)
 
 | Milestone | State |
 |---|---|
@@ -10,9 +10,12 @@ Newest state first. Read this and [GAME_SPEC.md](GAME_SPEC.md) to continue; noth
 | 1 Playable FPS foundation | Done, acceptance test passes with real input (`tools/playthrough.ts`) |
 | 2 Satisfying combat | Built and tested by machine. No playtest result has been reported |
 | 3 Extraction loop | Done, acceptance test passes with real input (`tools/loop.ts`) |
-| 4 Full District Zero | Not started |
+| 4 Full District Zero | Done, acceptance test passes with real input (`tools/crossing.ts`, `tools/district.ts`) |
+| 5 Progression | Not started |
 
-Milestone 3 began because the user asked for it, without feedback on the gunplay. The playtest list below is still open and covers both milestones.
+Milestones 3 and 4 began because the user asked for them, without feedback on the gunplay or the loop. The playtest list below is still open and covers Milestones 2 to 4.
+
+The Industrial Zone and the Underground Facility are locked in a normal game. Settings, Test, "Open every zone" opens them until Milestone 5 adds the progress that will.
 
 Branch `blackout-district-zero`. The game is marked `planned` in `experiment.json`, so the hub does not link to it, and it is not part of `build:static`.
 
@@ -23,9 +26,16 @@ Branch `blackout-district-zero`. The game is marked `planned` in `experiment.jso
 - **Movement:** walk, run, sprint with stamina, crouch, jump, vault, lean, weight.
 - **Weapons:** rifle, SMG, pump shotgun, pistol. Recoil patterns, spread by stance and movement, aiming, tactical and empty reloads with individual magazines, shell-by-shell loading, fire modes, magazine check, inspection, pickup and switching. Bullets land within 0.1 pixel of the sights at 8 m.
 - **Damage:** hit zones, vest and helmet durability, bleeding, bandage, medkit, suppression, penetration by material, and a cap so no single shot kills from full health.
-- **Enemies:** Guard and Soldier tiers. Sight builds up over time and needs a clear line. Hearing uses the same events the player hears. They patrol, search, take cover, peek, flank, advance one at a time under covering fire, retreat, reload and call out what they are doing.
+- **District Zero:** Forest Outskirts, Downtown, Industrial Zone and Underground Facility on one map, joined by streets, metro stairs and a working goods lift. No loading between them. Locked zones are closed off by a yard gate, a metro shutter and an unpowered lift.
+- **Factions:** Hollow Road, Ashline and Meridian Containment, each with its own look, voice, weapons, patrol habits and territory. They fight each other where they meet.
+- **Heavy tier:** thick plates in front, a bare back, slow to turn, a long reload.
+- **Alarms:** by radio or at a wall panel. Killing the caller or cutting the panel stops it. Reinforcements arrive out of sight and are limited per zone.
+- **Ways out:** two to four per deployment, at least one open from the start. Others need power, a key or money.
+- **Weather and time of day:** dusk, overcast, morning, rain and night, fixed for each deployment. They change what enemies see and hear. The flashlight helps you see and gives you away.
+- **Documents:** 20, five in each zone, kept in the archive even after death.
+- **Enemies:** Guard, Soldier and Heavy tiers. Sight builds up over time and needs a clear line. Hearing uses the same events the player hears. They patrol, search, take cover, peek, flank, advance one at a time under covering fire, retreat, reload and call out what they are doing.
 - **Extraction loop:** main menu, hideout, contract board, stash and loadout, supplier, deployment by one of three entries, objective, loot, a ten-second countdown at one of three open ways out, results, rewards. Dying or abandoning costs the loadout and nothing else. A free kit is always there.
-- **Contracts:** recover intelligence, retrieve supplies, eliminate an officer. Generated for six places, three risk levels, with optional goals and three clients. 42 random deployments, walked by the bot with its health kept up, could all be finished after the fixes listed below; twelve are part of the tests.
+- **Contracts:** recover intelligence, retrieve supplies, eliminate an officer, search a facility, investigate a signal. Generated for all four zones, three risk levels, with optional goals and three clients. In the last check, 60 of 60 random deployments could be finished by the bot with its health kept up. The check before that found one bad spot in 48, since moved.
 - **Inventory:** grid with stacking, turning, drag and drop, worn slots, weight, item details, lootable containers and bodies. The game keeps running while it is open.
 - **Saving:** in the browser, with a version, a checksum and a backup copy. A damaged save falls back to the backup. Closing the page during a deployment gives the loadout back. Export and import as a file.
 - **Downtown:** flats, shops, records office, garage, relief lot, courtyard, streets. About 100 containers. Tests check that every one, and every patrol point, entry and exit, can be reached.
@@ -38,7 +48,8 @@ Branch `blackout-district-zero`. The game is marked `planned` in `experiment.jso
 These run without errors, but only a person can say whether they are good. They are the playtest list.
 
 - Whether the loop makes you want to go again: length of a deployment, value of loot, prices, contract pay
-- Whether Downtown is easy to read, and dark rooms are dark enough but not too dark
+- Whether each zone feels different, and whether night and the Underground Facility are dark enough but not too dark
+- Whether fights between factions are fun to stumble into or just confusing
 - How the inventory handles in practice
 - How each weapon feels: recoil, weight, aiming speed, and whether the four really differ in use
 - Difficulty and fairness, and whether fights stay fun
@@ -54,7 +65,7 @@ These run without errors, but only a person can say whether they are good. They 
 
 ## Incomplete by design
 
-Flashlight, documents, conditional ways out, weather, alarms, other zones and factions (Milestone 4), attachments, repair, unlocks and hideout upgrades (5), grenades, two more primaries, Elite tier and bosses (6). Reputation is counted and shown, but does not unlock anything yet.
+Attachments, repair, unlocks, hideout upgrades, story contracts and unlocking zones by progress (Milestone 5), grenades, two more primaries, Elite tier and bosses (6). Reputation is counted and shown, but does not unlock anything yet.
 
 ## Placeholders
 
@@ -63,13 +74,30 @@ Flashlight, documents, conditional ways out, weather, alarms, other zones and fa
 
 ## Known problems
 
-- Starting takes about 9 s: sounds, textures, Downtown and shaders are all made while loading.
-- One frame of 50 ms in a minute of Downtown, unexplained. The 233 ms frame from Milestone 2 is also still unexplained, but was not seen again.
-- The build is one 910 kB script (274 kB compressed), most of it three.js.
+- Starting takes about 11 s: sounds, textures, Downtown and shaders are all made while loading.
+- Beginning a deployment costs one frame of about 50 ms, behind the cover.
+- The bot leaves the Underground Facility alive in 3 of 48 runs with the starting kit. It is a crude player, but this zone may be too hard until Milestone 5 brings better equipment.
+- Enemies do not use the lift, so nobody follows through it.
+- The build is one 1,040 kB script (319 kB compressed), most of it three.js.
 
 ## Performance
 
 Target: 60 fps average at 1920×1080 on Medium with a GTX 1650, Ryzen 5 5500U and 16 GB. Measured on that hardware in Edge, resolution scaling off, with a bot playing.
+
+**All four zones (Milestone 4)**
+
+One walk through every zone with real input, hostiles active, 1080p Medium at 60 Hz. No loading screen on the way.
+
+| Leg | Average | 99th percentile | Worst | Over 20 ms |
+|---|---|---|---|---|
+| Forest to Downtown | 60 fps | 17.2 ms | 17 ms | 0 of 1,168 |
+| Through Downtown | 60 fps | 17.2 ms | 17 ms | 0 of 1,477 |
+| Industrial Zone | 60 fps | 17.3 ms | 18 ms | 0 of 592 |
+| Lift down | 60 fps | 17.2 ms | 18 ms | 0 of 520 |
+| Underground Facility | 60 fps | 17.2 ms | 17 ms | 0 of 1,021 |
+| Metro stairs to Downtown | 60 fps | 17.2 ms | 18 ms | 0 of 295 |
+
+That run was at night. A minute of the bot fighting in random zones: 60 fps, 2 of 3,486 frames over 20 ms, both at the start of a new deployment. Memory about 290 MB. High and Low quality were not measured in the new zones, and no ten-minute run was made.
 
 **Downtown (Milestone 3)**
 
@@ -101,7 +129,9 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 - **One event stream** drives effects, sound and enemy hearing, so the player can trust their ears.
 - **No asset files.** Nothing to license or download, and the game stays small.
 - **Light is baked** because real-time global light would not fit the target hardware.
-- **Two enemies at most aim properly at once,** and the first burst at an unaware player is a warning.
+- **A few enemies fire at once, and fewer aim well.** The limits per zone are in `ZONES` in `src/data/contracts.ts`. The first burst at an unaware player is a warning.
+- **Only one or two squads answer a shot.** The others hold their posts, or the whole zone would arrive.
+- **The whole district is loaded once,** before the first deployment, and hidden by zone and distance. That is simpler than streaming and needs no loading later.
 - **A simple supplier in Milestone 3.** Money needs a use. Stock and prices are fixed; the full economy is Milestone 5.
 - **A deployment works on a copy of the loadout.** The save keeps what the player left with until the outcome is booked, so a crash costs nothing.
 - **Ways out near the entry stay shut,** so every deployment crosses the map.
@@ -114,6 +144,7 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 | Change | Why | Effect |
 |---|---|---|
 | "Advance" must end at least 3 m nearer, one member at a time, with a squadmate covering | It chose the nearest cover, usually where the enemy already stood | Ground gained per advance: median 0.0 m to 6.3 m. Nearest approach to a hidden player: 15.3 m to 11.5 m. Time to find the player did not change |
+| Limits on how many enemies fire at the player and how many squads respond; one squad fewer in the forest and underground; wider spray for heavies | 8 to 17 enemies often attacked at once, and the forest, meant to be easiest, was among the deadliest | Bot runs that got out: forest 2 of 19 before, 26 of 48 after. After, the others follow the intended order: Downtown 14, Industrial 5, Underground 3 of 48. From first wound to death in the Industrial Zone: 4.4 s to 8.0 s (medians) |
 | Squads start out of sight of the entry | Some stood in the open street when the player arrived | 60 quiet arrivals: first noticed after 6 s at the earliest, 7 noticed within 30 s |
 | Search after losing the player: left alone | The "16 s to be found" from Milestone 2 came from teleporting the player. Measured again with a player who really runs and hides | Found after 4.7 s in the yard and 2.5 s Downtown (medians of 52 and 74 runs) |
 | Brick less saturated, less relief | Too orange, too noisy | Judged from screenshots |
@@ -121,6 +152,9 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 
 ## Fixed along the way
 
+- The game froze for about 0.25 s at the first hit taken: the browser built a graphics program for the damage indicator. One of every HUD sign is now drawn while loading. This is probably also the 233 ms frame from Milestone 2.
+- A healing key pressed while the hands were busy was ignored. It is now remembered for 0.9 s.
+- Field signs in the same direction covered each other. They now stack.
 - Path searches took up to 30 ms when the target was on another floor. They now use walking distances from twelve landmarks: updates over 6 ms fell from 434 to 5 in about 28,000. The grid is kept between visits, so a new deployment's simulation starts in 2 ms instead of about 400.
 - Open doors blocked people beside the doorway, and in Kestrel Court they shut off the corridor. Paths keep clear of open leaves, and flat doors open inwards.
 - Outdoor fog was drawn at full strength inside dark rooms and turned them grey.
@@ -134,6 +168,6 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 
 1. The user plays a few deployments and reports on the playtest list above.
 2. Tune gunplay, difficulty and pay from that.
-3. Milestone 4: the other three zones, factions and the Heavy tier, alarms, conditional ways out, documents, weather, flashlight.
+3. Milestone 5: the five stations with upgrades, attachments, condition and repair, economy, unlocks, reputation, unlocking zones, and the first half of the story.
 
-Scripts for checking: `tools/loop.ts`, `features.ts`, `playthrough.ts` (real input, dev server running), `deployments.ts` (bot, no screen), `perf.ts`, `hitches.ts`, `built.ts`.
+Scripts for checking: `tools/crossing.ts`, `district.ts`, `loop.ts`, `features.ts`, `playthrough.ts` (real input, dev server running), `deployments.ts` (bot, no screen), `perf.ts`, `hitches.ts`, `built.ts`.
