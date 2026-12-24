@@ -17,11 +17,13 @@ export const CONTRACT_TYPES: ContractType[] = ['intel', 'recover', 'eliminate', 
 export const TYPE_LABEL: Record<ContractType, string> = { intel: 'Recover intelligence', recover: 'Retrieve lost supplies', eliminate: 'Eliminate a target', search: 'Search a facility', signal: 'Investigate a signal' };
 
 /** Who holds each zone, how hard its contracts are and what the danger pays. */
-export const ZONES: Record<ZoneId, { faction: FactionId; danger: string; difficulty: [1 | 2 | 3, 1 | 2 | 3]; pay: number; next: ZoneId[] }> = {
-  forest: { faction: 'hollow', danger: 'Low', difficulty: [1, 2], pay: 0.85, next: ['downtown'] },
-  downtown: { faction: 'ashline', danger: 'Medium', difficulty: [1, 3], pay: 1, next: ['forest', 'industrial', 'underground'] },
-  industrial: { faction: 'meridian', danger: 'High', difficulty: [2, 3], pay: 1.35, next: ['downtown', 'underground'] },
-  underground: { faction: 'meridian', danger: 'Very high', difficulty: [3, 3], pay: 1.7, next: ['downtown', 'industrial'] },
+export const ZONES: Record<ZoneId, { faction: FactionId; danger: string; difficulty: [1 | 2 | 3, 1 | 2 | 3]; pay: number; next: ZoneId[];
+  /** How many may fire at the player at the same moment, how many of those aim well, how many squads leave their posts for one fight, and the chance that a low-risk soldier is only a guard. */
+  guns: number; aim: number; answer: number; green: number }> = {
+  forest: { faction: 'hollow', danger: 'Low', difficulty: [1, 2], pay: 0.85, next: ['downtown'], guns: 2, aim: 1, answer: 1, green: 0.7 },
+  downtown: { faction: 'ashline', danger: 'Medium', difficulty: [1, 3], pay: 1, next: ['forest', 'industrial', 'underground'], guns: 3, aim: 2, answer: 2, green: 0.45 },
+  industrial: { faction: 'meridian', danger: 'High', difficulty: [2, 3], pay: 1.35, next: ['downtown', 'underground'], guns: 3, aim: 1, answer: 2, green: 0.45 },
+  underground: { faction: 'meridian', danger: 'Very high', difficulty: [3, 3], pay: 1.7, next: ['downtown', 'industrial'], guns: 4, aim: 2, answer: 2, green: 0.45 },
 };
 export const DIFFICULTY_LABEL = ['', 'Low', 'Medium', 'High'] as const;
 

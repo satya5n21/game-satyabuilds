@@ -103,8 +103,8 @@ export class Mission {
   groups(): GroupDef[] {
     const { rng, zones } = this.g, d = this.contract.difficulty, near = (q: GroupDef, p: { x: number; z: number }): number => Math.min(...q.routes.flat().map((r) => Math.hypot(r.x - p.x, r.z - p.z)));
     const open = this.g.level.groups.filter((q) => zones.includes(q.zone ?? 'downtown') && near(q, this.entry.pos) > 24), here = open.filter((q) => (q.zone ?? 'downtown') === this.zone), home = [...here].sort((a, b) => near(a, this.place.centre) - near(b, this.place.centre))[0];
-    const picked = [home, ...rng.shuffle(here.filter((q) => q !== home))].slice(0, d + 3);
-    const tier = (t: TierId): TierId => (d === 1 && t === 'soldier' && rng.chance(0.45) ? 'guard' : d === 3 && t === 'guard' && rng.chance(0.5) ? 'soldier' : t);
+    const picked = [home, ...rng.shuffle(here.filter((q) => q !== home))].slice(0, d + (this.zone === 'forest' || this.zone === 'underground' ? 2 : 3));
+    const tier = (t: TierId): TierId => (t === 'soldier' && rng.chance(ZONES[this.zone].green / d ** 1.4) && (d === 1 || this.zone === 'forest') ? 'guard' : d === 3 && t === 'guard' && rng.chance(0.5) ? 'soldier' : t);
     const out: GroupDef[] = picked.map((q) => ({ ...q, members: q.members.map((m) => ({ ...m, tier: tier(m.tier), weapon: undefined })) }));
     if (this.contract.type === 'eliminate') out.push({ squad: 'officer', zone: this.zone, faction: ZONES[this.zone].faction, members: [{ tier: 'soldier', weapon: this.zone === 'forest' ? 'vesk9' : 'ar6', name: this.contract.target }, { tier: d > 1 ? 'soldier' : 'guard' }], routes: this.place.officer! });
     // The other zones are inhabited too, most of all beside this one.

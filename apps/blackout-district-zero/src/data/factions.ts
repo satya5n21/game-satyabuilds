@@ -31,7 +31,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     id: 'hollow', name: 'Hollow Road', article: 'A', about: 'Smugglers and scavengers who worked these woods long before the cordon. The evacuation was the best thing that ever happened to them.',
     weapons: { guard: [['vesk9', 0.45], ['brack12', 0.35], ['tarnp9', 0.2]], soldier: [['vesk9', 0.55], ['brack12', 0.45]], heavy: [['brack12', 1]] },
     ranks: { guard: 'lookout', soldier: 'gunman', heavy: 'enforcer' }, officers: ['Old Marrick', 'Tess Corrigan', 'Dutch Oren', 'The Ferryman', 'Bram Sallow'],
-    sight: 0.85, reaction: 1.2, aggression: 1.35, flank: 1.2, linger: [2.5, 7], helmet: 0, voice: { pitch: 0.86, radio: 0 },
+    sight: 0.8, reaction: 1.4, aggression: 1.35, flank: 1.2, linger: [2.5, 7], helmet: 0, voice: { pitch: 0.86, radio: 0 },
     chatter: ['Two grey trucks again last night. Same as before all this.', 'Marrick says keep off the mast. Nothing up there works anyway.', 'My sister called from the exchange once. Buried line. Clear as a bell.', 'They pay double and never look at you. I do not like it.', 'You hear that? No. Me neither. That is what I mean.'],
   },
   ashline: {

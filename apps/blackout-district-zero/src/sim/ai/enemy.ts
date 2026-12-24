@@ -238,6 +238,7 @@ export class Enemy {
       if (!this.sees && (!this.known || this.now - this.known.time > 1.2)) this.known = { pos: guess, time: this.now, error, seen: false };
       return;
     }
+    if (kind === 'gunfire' && d > 18 && !this.g.answers(this.squad)) { this.wary = 1; return; }
     if (kind === 'gunfire') { this.wary = 1; this.investigate({ pos: guess, time: this.now, error, seen: false }); return; }
     this.alert = Math.min(0.85, this.alert + 0.22 + loud * 0.4);
     if (this.awareness === 'searching') {
@@ -250,6 +251,7 @@ export class Enemy {
   /** A callout from an ally close enough to hear. */
   listen(line: Callout, info: Knowledge | null, from: Enemy): void {
     if (this.dead || !info) return;
+    if (from.squad !== this.squad && dist(from.pos, this.pos) > 14 && !this.g.answers(this.squad)) { this.wary = 1; return; }
     if (line === 'contact' || line === 'covering' || line === 'flanking' || line === 'advancing') {
       if (this.sees) return;
       if (!this.known || this.known.time < info.time) this.known = { ...info, pos: copy(info.pos), error: Math.max(info.error, 1.5), seen: false };
@@ -782,6 +784,7 @@ export class Enemy {
     if (off > (range < 5 ? 0.35 : 0.13)) return;
     if (this.burst <= 0) {
       if (this.pause > 0) return;
+      if (this.foe === this.g.player && !this.g.mayFire(this)) { this.pause = 0.3; return; }
       this.newBurst(range);
     }
     if (this.cooldown > 0) return;
@@ -792,7 +795,7 @@ export class Enemy {
     const t = this.tier.aim;
     let cone = t.settled + (t.start - t.settled) * Math.exp(-this.exposure / t.settle);
     cone += Math.min(1.6, this.foe.speed * 0.26) + this.speed * 0.5 + this.suppression * 2.4 + this.flinch * 5 + this.kick;
-    if (!this.squad.requestToken(this, this.now)) cone *= 1.7;
+    if (!(this.foe === this.g.player ? this.g.mayAim(this) : this.squad.requestToken(this, this.now))) cone *= 1.9;
     if (!this.sees) cone += 1.6;
     const r = this.g.rng;
     let ex = (this.biasX * 0.62 + r.gauss() * 0.4) * cone, ey = (this.biasY * 0.5 + r.gauss() * 0.35) * cone;

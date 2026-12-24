@@ -53,7 +53,7 @@ export const TIERS: Record<TierId, TierDef> = {
     id: 'heavy', name: 'Heavy', health: 140, weapons: [['ar6', 1]],
     vest: 170, helmetChance: 1, walk: 1.15, run: 2.1, turn: 1.9, reaction: 0.8,
     sight: { range: 50, halfAngle: 48, gain: 1.05 }, hearing: 0.7,
-    aim: { start: 6.4, settled: 2.1, settle: 2.8 }, burst: [9, 15], pause: [0.7, 1.4],
+    aim: { start: 7.5, settled: 2.7, settle: 3.4 }, burst: [9, 15], pause: [0.7, 1.4],
     spareMags: 4, flank: 0, aggression: 1, retreatBelow: 0, usesPeek: false, belt: 60, plate: { front: 0.28, back: 1.9, limb: 1.2, wear: 0.36 },
   },
 };

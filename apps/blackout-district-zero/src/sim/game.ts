@@ -4,6 +4,8 @@ import { NOISE } from '../data/balance.ts';
 import type { WeaponDef, WeaponId } from '../data/weapons.ts';
 import type { ContainerDef, DoorDef, GroupDef, LevelDef, StationDef, ZoneId } from '../levels/types.ts';
 import { Enemy, type Foe } from './ai/enemy.ts';
+import { ZONES } from '../data/contracts.ts';
+import { zoneAt } from '../levels/district.ts';
 import { type Knowledge, Squad } from './ai/squad.ts';
 import { type Magazine, loadedRounds, makeMag, makeWeapon } from './armoury.ts';
 import { type Projectile, stepProjectiles } from './ballistics.ts';
@@ -282,6 +284,28 @@ export class GameSim {
 
   /** Limits how many paths are searched per moment, to avoid hitches when a squad reacts together. */
   mayPath(): boolean { return this.pathBudget >= 1; }
+  private readonly guns: { by: Enemy; until: number }[] = []; private readonly aimers: { by: Enemy; until: number }[] = [];
+  /** Fewer still aim properly at the player, whichever squads they belong to. */
+  mayAim(e: Enemy): boolean {
+    const now = this.time, a = this.aimers; for (let i = a.length - 1; i >= 0; i--) if (a[i].until < now || a[i].by.dead) a.splice(i, 1);
+    if (a.some((q) => q.by === e)) return true;
+    if (a.length >= (this.mission ? ZONES[zoneAt(this.player.pos)].aim : 2)) return false;
+    a.push({ by: e, until: now + 2.6 }); return true;
+  }
+  /** Only a few enemies fire at the player at once; the rest keep moving or cover. Anybody very close always may. */
+  mayFire(e: Enemy): boolean {
+    const p = this.player.pos, now = this.time; for (let i = this.guns.length - 1; i >= 0; i--) if (this.guns[i].until < now || this.guns[i].by.dead) this.guns.splice(i, 1);
+    if (this.guns.some((q) => q.by === e)) return true;
+    if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 6 && this.guns.length >= (this.mission ? ZONES[zoneAt(p)].guns : 4)) return false;
+    this.guns.push({ by: e, until: now + 2.4 }); return true;
+  }
+  /** Whether a squad leaves its post for distant gunfire. Once enough others are on their way, it stays and watches. */
+  answers(s: Squad): boolean {
+    if (!this.mission) return true;
+    const busy = (q: Squad): boolean => q.members.some((m) => !m.dead && m.awareness !== 'unaware');
+    return busy(s) || this.squads.filter((q) => q !== s && busy(q)).length < ZONES[s.zone ?? 'downtown'].answer;
+  }
+
   path(from: V3, to: V3, penalty?: (n: number) => number): V3[] | null {
     this.pathBudget -= penalty ? 2 : 1;
     return this.nav.path(from, to, penalty);
