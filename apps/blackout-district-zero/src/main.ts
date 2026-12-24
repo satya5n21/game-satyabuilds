@@ -1,6 +1,7 @@
 import './ui/style.css';
 import { App } from './app.ts';
 import { Bot } from './sim/bot.ts';
+import { warmHud } from './ui/hud.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, ui = document.querySelector<HTMLElement>('#ui')!;
 
@@ -22,7 +23,7 @@ try { app = new App(canvas); } catch { fail('This game needs WebGL 2. Turn on ha
 if (app) {
   const a = app;
   try {
-    await a.load(ui, step);
+    const cool = warmHud(ui); await a.load(ui, step); cool();
     fill.style.transform = 'scaleX(1)'; cover.classList.add('gone'); setTimeout(() => cover.remove(), 700);
     if (import.meta.env.DEV) {
       Object.assign(window, { bdz: a, dev: (await import('./dev.ts')).devTools(a, canvas) });

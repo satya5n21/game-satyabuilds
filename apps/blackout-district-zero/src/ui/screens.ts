@@ -334,6 +334,6 @@ export class Screens {
     }
     if (open) { this.page(m, open); return; }
     const c = make('div', 'crews', m); if (!have.length) make('p', 'dim', c, 'Papers you find in the district are kept here, even when you do not make it back.');
-    for (const z of Object.keys(ZONE_NAME) as ZoneId[]) { const f = FACTIONS[ZONES[z].faction], q = make('div', '', c); make('h3', '', q, ZONE_NAME[z]); make('p', 'dim', q, `${ZONES[z].danger} danger. Held by ${f.name}.`); if (z !== 'underground') make('p', '', q, f.about); }
+    for (const z of Object.keys(ZONE_NAME) as ZoneId[]) { const f = FACTIONS[ZONES[z].faction], q = make('div', '', c); make('h3', '', q, ZONE_NAME[z]); make('p', 'dim', q, `${ZONES[z].danger} danger. Held by ${f.name}.`); make('p', '', q, z === 'underground' ? 'Nobody admits there is anything under the district. Meridian guards it more closely than anything above ground.' : f.about); }
   }
 }

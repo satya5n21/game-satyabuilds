@@ -27,6 +27,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .body .row { display: grid; grid-template-columns: 3.6rem 1fr 3.2rem; align-items: center; gap: 0.6rem; }
 .body .value { text-align: right; font-variant-numeric: tabular-nums; }
 .body .label, .body .supplies { color: var(--dim); white-space: pre; }
+.hud.warm { z-index: 1; opacity: 0.012; }
 .bleeding { position: absolute; left: 2.4rem; bottom: 8.6rem; color: #f07a5c; opacity: 0; }
 .bleeding.on { opacity: 1; }
 .stamina { left: 50%; bottom: 2.1rem; width: 11rem; margin-left: -5.5rem; }
@@ -68,7 +69,8 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .exit-left { font-size: 3.4rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .marks { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; overflow: hidden; }
 .marks.on { opacity: 1; }
-.mark { position: absolute; transform: translate(-50%, -100%); text-align: center; white-space: nowrap; padding-bottom: 0.9rem; }
+.mark { position: absolute; transform: translate(-50%, -100%); text-align: center; white-space: nowrap; padding-bottom: calc(0.9rem + var(--lift, 0px)); }
+.mark::before { content: ''; position: absolute; left: 50%; bottom: 0.7rem; width: 1px; height: var(--lift, 0px); background: rgb(220 214 198 / 0.4); }
 .mark::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 0.55rem; height: 0.55rem; transform: translateX(-50%) rotate(45deg); background: var(--ash); }
 .mark.goal::after { background: var(--rust); }
 .mark.off { visibility: hidden; }
@@ -204,7 +206,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .offers strong { font-weight: 600; font-size: 1.15rem; }
 .offers .dim { white-space: pre-wrap; }
 .offers .mark { position: static; transform: none; color: #e8886c; padding: 0; text-align: left; }
-.offers .mark::after { content: none; }
+.offers .mark::before, .offers .mark::after { content: none; }
 .board article h3 { font-size: 1.9rem; margin: 0; }
 .board article > .dim { white-space: pre-wrap; }
 .board .brief { font-size: 1.25rem; line-height: 1.55; max-width: 40rem; margin: 1rem 0 1.4rem; }
@@ -240,7 +242,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .objective .goal.way::before { border-radius: 50%; border-width: 2px; background: var(--dim); }
 .objective .goal.way.shut::before { background: none; }
 .mark.shut::after { background: none; border: 2px solid var(--ash); }
-.signal { position: absolute; right: 2.4rem; top: 42%; display: flex; align-items: flex-end; gap: 0.2rem; opacity: 0; transition: opacity 0.3s; }
+.signal { position: absolute; right: 2.4rem; top: 5rem; display: flex; align-items: flex-end; gap: 0.2rem; opacity: 0; transition: opacity 0.3s; }
 .signal.on { opacity: 1; }
 .signal-name { margin-right: 0.6rem; color: var(--dim); }
 .signal .tick { width: 0.32rem; height: 1.5rem; background: rgb(220 214 198 / 0.22); }

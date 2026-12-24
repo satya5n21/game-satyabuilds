@@ -50,7 +50,7 @@ export class Hud {
     this.signal = el('signal', this.root); el('signal-name', this.signal).textContent = 'Receiver'; this.signalBars = Array.from({ length: 8 }, () => el('tick', this.signal, 'i'));
   }
   private signal: HTMLElement; private signalBars: HTMLElement[]; private zone = ''; private talk = 0; private calling = false;
-  private exit: HTMLElement; private exitName: HTMLElement; private exitLeft: HTMLElement; private marks: HTMLElement; private marksT = 0; private spots: { el: HTMLElement; dist: HTMLElement; pos: V3 }[] = [];
+  private exit: HTMLElement; private exitName: HTMLElement; private exitLeft: HTMLElement; private marks: HTMLElement; private marksT = 0; private spots: { el: HTMLElement; dist: HTMLElement; pos: V3; w: number; h: number }[] = [];
 
   private set(e: HTMLElement, t: string): void { if (this.text.get(e) !== t) { this.text.set(e, t); e.textContent = t; } }
 
@@ -80,7 +80,7 @@ export class Hud {
   private showMission(g: GameSim, seconds: number): void {
     const m = g.mission!; this.showGoals(m.goals(), seconds); this.marksT = seconds;
     for (const s of this.spots) s.el.remove(); this.spots = [];
-    const put = (name: string, pos: V3, cls: string): void => { const e = el(`mark ${cls}`, this.marks); el('mark-name', e).textContent = name; this.spots.push({ el: e, dist: el('mark-dist', e), pos: { x: pos.x, y: pos.y + 1.6, z: pos.z } }); };
+    const put = (name: string, pos: V3, cls: string): void => { const e = el(`mark ${cls}`, this.marks); el('mark-name', e).textContent = name; const dist = el('mark-dist', e); dist.textContent = '000 m'; this.spots.push({ el: e, dist, pos: { x: pos.x, y: pos.y + 1.6, z: pos.z }, w: e.offsetWidth, h: e.offsetHeight }); };
     if (!m.primaryDone()) put(m.place.name, m.place.centre, 'goal'); for (const w of m.ways()) {
       put(`${w.open ? 'Way out' : 'Closed way out'}: ${w.exit.name}`, w.exit.pos, w.open ? 'out' : 'out shut'); const n = w.exit.needs; if (!w.open && n!.kind === 'power') put(n!.label, n!.at, 'out');
       const l = el(`goal way${w.open ? '' : ' shut'}`, this.objective.root); l.textContent = w.text;
@@ -90,10 +90,17 @@ export class Hud {
   /** Moves the signs with the view. */
   place(g: GameSim, camera: Camera, dt: number): void {
     this.marksT -= dt; this.marks.classList.toggle('on', this.marksT > 0); if (this.marksT <= 0) return;
-    const v = new Vector3(), p = g.player.pos;
+    const v = new Vector3(), p = g.player.pos, W = this.root.clientWidth, H = this.root.clientHeight, taken: [number, number, number, number][] = [];
     for (const s of this.spots) {
       v.set(s.pos.x, s.pos.y, s.pos.z).applyMatrix4(camera.matrixWorldInverse); const behind = v.z > -0.1; v.applyMatrix4(camera.projectionMatrix);
-      s.el.classList.toggle('off', behind || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02); s.el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; s.el.style.top = `${(0.5 - v.y * 0.5) * 100}%`;
+      const off = behind || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02; s.el.classList.toggle('off', off);
+      // Signs in the same direction stack upwards; each point stays where it is, on a thin stem.
+      let lift = 0; if (!off) {
+        const x = (v.x * 0.5 + 0.5) * W, y = (0.5 - v.y * 0.5) * H, hits = (): [number, number, number, number] | undefined => taken.find((r) => Math.abs(r[0] - x) < (r[2] + s.w) / 2 + 10 && y - lift > r[1] - r[3] && y - lift - s.h < r[1]);
+        for (let r = hits(), n = 0; r && n < 8; r = hits(), n++) lift = y - r[1] + r[3] + 1;
+        taken.push([x, y - lift, s.w, s.h]);
+      }
+      s.el.style.setProperty('--lift', `${Math.round(lift)}px`); s.el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`; s.el.style.top = `${(0.5 - v.y * 0.5) * 100}%`;
       this.set(s.dist, `${Math.round(Math.hypot(s.pos.x - p.x, s.pos.z - p.z))} m`);
     }
   }
@@ -196,6 +203,20 @@ export class Hud {
       l.arrow.style.transform = `rotate(${-a}rad)`; l.el.style.opacity = String(clamp01(l.t / 0.5)); return true;
     });
   }
+}
+
+/**
+ * Draws one of every kind of sign, almost invisibly, over the loading cover. The browser builds a graphics program the first time
+ * it draws certain shapes, which froze the game for a quarter of a second at the first hit taken. Returns the way to remove it.
+ */
+export function warmHud(parent: HTMLElement): () => void {
+  const root = el('hud on warm', parent), arcs = el('damage', root);
+  for (const [turn, fade] of [[0, 1], [0.8, 0.55]]) { const a = el('arc', arcs); a.style.setProperty('--w', '0.8'); a.style.transform = `rotate(${turn}rad)`; a.style.opacity = String(fade); }
+  el('cross on', root); el('dot on', root); for (const k of ['', ' armour', ' kill']) el(`marker on${k}`, root);
+  const c = el('caption', el('captions', root)), arrow = el('arrow', c, 'span'); arrow.style.transform = 'rotate(0.7rad)'; el('line', c, 'span').textContent = 'Contact!'; c.style.opacity = '0.6';
+  for (const k of ['goal', 'out', 'out shut']) { const m = el(`mark ${k}`, el('marks on', root)); m.style.cssText = 'left:50%;top:50%;--lift:20px'; el('mark-name', m).textContent = 'Way out'; }
+  el('fill', el('bar', el('use on', root))).style.transform = 'scaleX(0.4)'; const x = el('exit on', root); el('exit-left', x).textContent = '10.0';
+  return () => { root.remove(); };
 }
 
 const tubeText = (n: number, cap: number): string => (n <= 0 ? 'Tube empty' : n >= cap ? 'Tube full' : n > cap / 2 ? 'More than half' : 'Less than half');
