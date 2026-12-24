@@ -1,17 +1,20 @@
 import { PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { Sound } from './audio/sound.ts';
 import { DEG, clamp01, damp, dirFrom, lerp, ramp, rightOf, smooth, spring, stepSpring } from './core/math.ts';
-import { TIERS } from './data/enemies.ts';
+import { CONDITIONS, CONDITION_IDS, type ConditionId, lightMix } from './data/conditions.ts';
 import { WEAPONS, type WeaponId } from './data/weapons.ts';
 import { LEVELS, type LevelId } from './levels/index.ts';
-import type { LevelDef } from './levels/types.ts';
+import { ZONE_NAME, zoneAt } from './levels/district.ts';
+import type { LevelDef, ZoneId } from './levels/types.ts';
+import { type LightField, type LightSampler, ZonedLight } from './sim/light.ts';
+import { ALL_ZONES } from './sim/game.ts';
 import { SaveBox, seal, unseal } from './core/save.ts';
 import type { ItemId } from './data/items.ts';
 import { drawIcons } from './render/items.ts';
 import type { MissionPlan } from './sim/mission.ts';
 import { Profile, type Report } from './sim/profile.ts';
 import { type ScreenKind, Screens } from './ui/screens.ts';
-import { type BakedLight, loadBaked } from './render/bakedLight.ts';
+import { loadBaked } from './render/bakedLight.ts';
 import { Effects } from './render/effects.ts';
 import { Cast } from './render/humanoid.ts';
 import { Post } from './render/post.ts';
@@ -32,7 +35,7 @@ import { type Quality, loadSettings, saveSettings } from './ui/settings.ts';
 /** `screen` keeps the game running behind an inventory or a board. */
 type Mode = 'title' | 'play' | 'pause' | 'dead' | 'screen' | 'loading';
 /** Everything needed to show one level. Built once and kept. */
-interface Stage { id: LevelId; level: LevelDef; baked: BakedLight; world: WorldView; cast: Cast; effects: Effects; hands: ViewModel }
+interface Stage { id: LevelId; level: LevelDef; light: LightSampler; fields: LightField[]; condition: ConditionId | null; world: WorldView; cast: Cast; effects: Effects; hands: ViewModel }
 
 const QUALITY: Record<Quality, { shadow: number; samples: number; bloom: boolean; pixels: number }> = {
   low: { shadow: 1024, samples: 0, bloom: false, pixels: 1280 * 720 }, medium: { shadow: 2048, samples: 4, bloom: true, pixels: 1920 * 1080 }, high: { shadow: 3072, samples: 4, bloom: true, pixels: 2560 * 1440 },
@@ -49,10 +52,10 @@ export class App {
   /** Plays by itself, for soak tests (`?bot`). */
   bot: Bot | null = null;
   readonly renderer: WebGLRenderer;
-  private canvas: HTMLCanvasElement; private camera = new PerspectiveCamera(60, 1, 0.04, 700); private level!: LevelDef; private baked!: BakedLight;
-  private stages = new Map<LevelId, Stage>(); private district = LEVELS.downtown(); private cover!: HTMLElement; private coverText!: HTMLElement;
+  private canvas: HTMLCanvasElement; private camera = new PerspectiveCamera(60, 1, 0.04, 700); private level!: LevelDef; private light!: LightSampler;
+  private stages = new Map<LevelId, Stage>(); private district = LEVELS.district(); private cover!: HTMLElement; private coverText!: HTMLElement;
   /** Where the player is, and the saved game they are playing, if any. */
-  place: LevelId = 'downtown'; profile: Profile | null = null; private report: Report | null = null; private leaveT = -1; private queued: 'bandage' | 'medkit' | 'food' | null = null;
+  place: LevelId = 'district'; profile: Profile | null = null; private report: Report | null = null; private leaveT = -1; private queued: 'bandage' | 'medkit' | 'food' | null = null;
   private box = new SaveBox<Profile>(browserStore(), (v) => Profile.unpack(v, this.district.places!)); private storageOk = true; private icons!: Record<ItemId, string>; screens!: Screens;
   private world!: WorldView; private cast!: Cast; private effects!: Effects; private hands!: ViewModel; private post!: Post; private sound!: Sound; private hud!: Hud; private menus!: Menus; private input!: Input;
   private last = 0; private time = 0; private deadT = 0; private exposure = 2; private dirty = true; private staleT = 0; private retry = 0; private cause: string[] = []; private wasLoadout: WeaponId[] = [];
@@ -71,20 +74,20 @@ export class App {
     await progress(0.05, 'Making sounds');
     this.sound = new Sound(this.settings); this.post = new Post(this.renderer);
     await progress(0.2, 'Building Downtown');
-    this.enter(await this.stage('downtown')); this.sim = this.fresh();
+    this.enter(await this.stage('district')); this.sim = this.fresh();
     await progress(0.6, 'Preparing equipment');
     this.icons = drawIcons(this.renderer, this.world.environment, this.world.shared);
     this.input = new Input(this.settings, this.canvas); this.hud = new Hud(ui, this.settings);
     this.screens = new Screens(ui, this.settings, {
-      sim: () => this.sim, profile: () => (this.place === 'hideout' ? this.profile : null), district: () => this.district, icons: this.icons,
+      sim: () => this.sim, profile: () => (this.place === 'hideout' ? this.profile : null), district: () => this.district, zones: () => this.zones(), docs: () => this.profile?.docs ?? [], go: (k) => { this.screens.show(k); }, icons: this.icons,
       changed: () => { if (this.place === 'hideout') this.persist(); }, close: () => { this.closeScreen(); }, deploy: (e) => { void this.deploy(e); }, use: (k, id) => { this.sim.player.carry.meal = k === 'food' ? id : null; this.queued = k; this.closeScreen(); },
       sound: (k) => { this.sound.start(); this.sound.ui(k); },
     });
     this.menus = new Menus(ui, this.settings, {
-      play: () => { void this.toYard(); }, resume: () => { this.capture(); }, restart: () => { this.start([]); }, again: () => { this.start(this.wasLoadout); }, quit: () => { this.leaveGame(); }, hideout: () => { if (this.place === 'downtown') this.finish(true); void this.toHideout(); },
+      play: () => { void this.toYard(); }, resume: () => { this.capture(); }, restart: () => { this.start([]); }, again: () => { this.start(this.wasLoadout); }, quit: () => { this.leaveGame(); }, hideout: () => { if (this.place === 'district') this.finish(true); void this.toHideout(); },
       saved: () => this.box.exists(), newGame: () => { this.newGame(); }, continue: () => { this.continueGame(); }, place: () => (this.place === 'hideout' ? 'hideout' : this.place === 'yard' ? 'yard' : 'field'), hasProfile: () => !!this.profile,
       exportSave: () => { this.exportSave(); }, importSave: (f) => this.importSave(f),
-      changed: () => { this.apply(); saveSettings(this.settings); }, sound: (k) => { this.sound.start(); this.sound.ui(k); },
+      changed: () => { this.apply(); saveSettings(this.settings); if (this.place === 'hideout') this.syncBoard(); }, sound: (k) => { this.sound.start(); this.sound.ui(k); },
     });
     this.cover = document.createElement('div'); this.coverText = document.createElement('p'); this.cover.className = 'loading gone'; this.cover.hidden = true; this.cover.append(this.coverText); ui.append(this.cover);
     await progress(0.7, 'Compiling shaders');
@@ -100,29 +103,52 @@ export class App {
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
   }
 
-  private fresh(enemies = false, more: { carry?: Carry; mission?: MissionPlan } = {}): GameSim { return new GameSim(this.level, { seed: (Math.random() * 1e9) | 0, light: this.baked.field, enemies, ...more }); }
+  private fresh(enemies = false, more: { carry?: Carry; mission?: MissionPlan } = {}): GameSim { return new GameSim(this.level, { seed: (Math.random() * 1e9) | 0, light: this.light, enemies, condition: this.stages.get(this.place)?.condition ?? undefined, zones: more.mission?.zones, ...more }); }
+  /** Zones that can be entered now. */
+  private zones(): ZoneId[] { return this.profile?.zones(this.settings.openZones) ?? ALL_ZONES; }
+  private openPlaces(): NonNullable<LevelDef['places']> { const z = this.zones(); return this.district.places!.filter((p) => z.includes(p.zone!)); }
+  /** The board only offers work in open zones, and every open zone has some. */
+  private syncBoard(): void {
+    const p = this.profile, z = this.zones(); if (!p || (p.contracts.every((c) => z.includes(c.zone)) && z.every((q) => p.contracts.some((c) => c.zone === q)))) return;
+    const kept = p.contract && z.includes(p.contract.zone) ? p.contract : null; p.refresh(this.openPlaces(), kept); this.persist();
+  }
 
   /** Loads a level the first time it is needed. */
   private async stage(id: LevelId): Promise<Stage> {
     const have = this.stages.get(id); if (have) return have;
-    const level = id === 'downtown' ? this.district : LEVELS[id](), baked = await loadBaked(id), world = new WorldView(this.renderer, level, baked, 512), effects = new Effects(world.scene, world.shared);
-    const s: Stage = { id, level, baked, world, effects, cast: new Cast(world.scene, world.shared), hands: new ViewModel(world.shared, world.environment, level) };
+    const level = id === 'district' ? this.district : LEVELS[id](), zoned = id === 'district' ? new ZonedLight('downtown', zoneAt) : null, parts = id === 'district' ? level.parts!.slice(0, 1) : [level], baked = await Promise.all(parts.map((l) => loadBaked(l.id)));
+    const world = new WorldView(this.renderer, level, 512), effects = new Effects(world.scene, world.shared); parts.forEach((l, i) => { world.addZone(l, baked[i]); zoned?.fields.set(l.id, baked[i].field); });
+    const s: Stage = { id, level, light: zoned ?? baked[0].field, fields: baked.map((b) => b.field), condition: null, world, effects, cast: new Cast(world.scene, world.shared, id === 'district' ? ['ashline', 'hollow', 'meridian'] : ['ashline']), hands: new ViewModel(world.shared) };
+    this.weather(s, id === 'district' ? 'dusk' : null);
     effects.onCasing = (p, shell, surface) => this.sound.casing(p, shell, surface);
     this.stages.set(id, s);
     if (this.stages.size > 1) { const was = this.stages.get(this.place)!, sim = this.sim, mode = this.mode; this.enter(s); this.warm(); this.enter(was); this.sim = sim; this.mode = mode; }
     return s;
   }
-  private enter(s: Stage): void { this.place = s.id; this.level = s.level; this.baked = s.baked; this.world = s.world; this.cast = s.cast; this.effects = s.effects; this.hands = s.hands; }
+  /** Loads the rest of the district, once, so that crossing it needs no loading later. */
+  private async wholeDistrict(): Promise<void> {
+    const s = this.stages.get('district')!, left = s.level.parts!.filter((l) => !s.world.has(l.id)); if (!left.length) return;
+    const baked = await Promise.all(left.map((l) => loadBaked(l.id)));
+    left.forEach((l, i) => { s.world.addZone(l, baked[i]); (s.light as ZonedLight).fields.set(l.id, baked[i].field); s.fields.push(baked[i].field); });
+    const c = s.condition; s.condition = null; this.weather(s, c ?? 'dusk'); const was = this.stages.get(this.place)!, sim = this.sim, mode = this.mode; this.enter(s); this.warm(); this.enter(was); this.sim = sim; this.mode = mode;
+  }
+  /** Weather and time of day. Changes light, sky, rain and mist together. */
+  private weather(s: Stage, c: ConditionId | null): void {
+    if (c && s.condition === c) return;
+    s.condition = c; s.world.setCondition(c ? CONDITIONS[c] : null); const m = lightMix(s.world.condition); for (const f of s.fields) f.mix(m);
+    s.world.relight(); s.hands.setCondition(s.world.condition, s.world.environment);
+  }
+  private enter(s: Stage): void { this.place = s.id; this.level = s.level; this.light = s.light; this.world = s.world; this.cast = s.cast; this.effects = s.effects; this.hands = s.hands; }
 
   /** Draws one frame with everything in it, so nothing has to compile during a fight. */
   private warm(): void {
-    const g = this.fresh(true); g.update(0.016, this.bot?.drive(g, 0.016) ?? new Bot().drive(g, 0.016));
-    this.resize(); this.cast.update(g, 0.016); this.effects.update(g, new Vector3(), 0.016); this.world.update(g, new Vector3(), 0); this.hands.update(g, this.camera, 60, { x: 0, y: 0 }, 0.016); this.hands.showAll(true); this.effects.showAll();
+    const g = this.fresh(true); this.world.stage(g); g.update(0.016, this.bot?.drive(g, 0.016) ?? new Bot().drive(g, 0.016));
+    this.resize(); this.cast.update(g, 0.016); this.effects.update(g, new Vector3(), 0.016); this.world.update(g, new Vector3(), 0); this.hands.update(g, this.camera, 60, { x: 0, y: 0 }, 0.016); this.hands.showAll(true); this.effects.showAll(); this.world.showAll(true);
     const hidden: { frustumCulled: boolean }[] = [];
     this.world.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; hidden.push(o); } });
     const from = this.level.spawn.pos; this.camera.position.set(from.x, from.y + 2, from.z); this.mode = 'play'; this.draw(true); this.mode = 'title';
     for (const o of hidden) o.frustumCulled = true;
-    this.hands.showAll(false); this.cast.clear(); this.effects.reset(); this.hands.reset(); g.events.length = 0;
+    this.hands.showAll(false); this.world.showAll(false); this.cast.clear(); this.effects.reset(); this.hands.reset(); g.events.length = 0;
   }
 
   // ---- Settings and size ----------------------------------------------------------------------------------------
@@ -155,17 +181,17 @@ export class App {
 
   /** Puts a new simulation on the current stage. */
   private begin(sim: GameSim): void {
-    this.sim = sim; this.cast.clear(); this.effects.reset(); this.hands.reset(); this.hud.reset(); this.input.reset(); this.deadT = 0; this.leaveT = -1; this.queued = null; this.roll = spring(); this.punch = spring(); this.dip = spring(); this.dirty = true;
+    this.sim = sim; this.world.stage(sim); this.cast.clear(); this.effects.reset(); this.hands.reset(); this.hud.reset(); this.input.reset(); this.deadT = 0; this.leaveT = -1; this.queued = null; this.roll = spring(); this.punch = spring(); this.dip = spring(); this.dirty = true;
   }
 
   /** Changes level behind a cover, so nobody watches it being built. */
-  private async travel(id: LevelId, text: string, make: () => GameSim): Promise<boolean> {
+  private async travel(id: LevelId, text: string, make: () => GameSim, weather: ConditionId | null = null): Promise<boolean> {
     if (this.mode === 'loading') return false;
     this.mode = 'loading'; this.input.active = false; this.input.release(); this.sound.mute(true); this.menus.show(null); this.screens.show(null); this.hud.root.classList.remove('on');
     this.coverText.textContent = text; this.cover.hidden = false; this.cover.classList.remove('gone');
     const paint = (): Promise<void> => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 150); });
     await paint();
-    try { this.enter(await this.stage(id)); this.begin(make()); } catch (e) { console.error(e); this.coverText.textContent = 'This place could not be loaded. Check the connection and reload the page. Your progress is saved.'; return false; }
+    try { const s = await this.stage(id); if (id === 'district') { await this.wholeDistrict(); this.weather(s, weather ?? 'dusk'); } this.enter(s); this.begin(make()); } catch (e) { console.error(e); this.coverText.textContent = 'This place could not be loaded. Check the connection and reload the page. Your progress is saved.'; return false; }
     this.apply(); this.view(0); this.draw(true); await paint();
     this.cover.classList.add('gone'); setTimeout(() => { if (this.mode !== 'loading') this.cover.hidden = true; }, 600);
     return true;
@@ -179,7 +205,7 @@ export class App {
     this.storageOk = ok;
   }
 
-  newGame(): void { this.profile = Profile.fresh((Math.random() * 2 ** 31) | 0, this.district.places!); this.persist(); void this.toHideout('Shelter 9, under the east side of the district. The landline still works.'); }
+  newGame(): void { this.profile = Profile.fresh((Math.random() * 2 ** 31) | 0, this.district.places!.filter((p) => p.zone === 'forest' || p.zone === 'downtown')); this.persist(); void this.toHideout('Shelter 9, under the east side of the district. The landline still works.'); }
   continueGame(): void {
     const r = this.box.load(); let note = r.damaged ? 'The newest save was damaged. An older copy was used' : '';
     if (!r.value) { this.menus.tell('This save cannot be read', 'Both copies are damaged or come from a newer version. You can load an exported save in Settings, or start a new game.'); return; }
@@ -190,7 +216,7 @@ export class App {
 
   async toHideout(note = ''): Promise<void> {
     const p = this.profile; if (!p) { this.toTitle(); return; }
-    const report = this.report;
+    const report = this.report; this.syncBoard();
     if (!(await this.travel('hideout', 'Back to the shelter', () => this.fresh(false, { carry: p.carry })))) return;
     this.report = null; this.sim.stores = [p.stash];
     if (report) { this.openScreen('results', report); return; }
@@ -200,30 +226,31 @@ export class App {
 
   async deploy(entry: string): Promise<void> {
     const p = this.profile; if (!p?.contract) return;
-    const plan = p.deploy(entry)!; this.persist();
+    const plan = p.deploy(entry, this.zones())!, zone = this.district.entries!.find((e) => e.id === entry)?.zone ?? 'downtown'; this.persist();
     // The deployment works on a copy. The save keeps what the player left with until it is over.
     const carry = unpackCarry(JSON.parse(JSON.stringify(packCarry(p.carry))));
-    if (!(await this.travel('downtown', 'Into Downtown', () => this.fresh(true, { carry, mission: plan })))) return;
+    if (!(await this.travel('district', zone === 'downtown' ? 'Into Downtown' : `Into the ${ZONE_NAME[zone]}`, () => this.fresh(true, { carry, mission: plan }), plan.condition))) return;
     this.report = null; this.capture(); this.hud.showObjective(this.sim, 12);
   }
 
   /** Books the deployment, once, and saves. */
   private finish(abandoned = false): void {
     if (!this.profile || !this.sim.mission || this.report) return;
-    this.report = this.profile.settle(this.sim, this.district.places!, abandoned); this.persist();
+    this.report = this.profile.settle(this.sim, this.openPlaces(), abandoned); this.persist();
   }
   private leaveGame(): void { if (this.inField()) this.finish(true); this.report = null; this.profile = null; this.toTitle(); }
 
   /** Lets the bot play the yard or whole deployments, over and over. Development only. */
-  async startBot(bot: Bot, place: 'yard' | 'downtown'): Promise<void> {
+  async startBot(bot: Bot, place: 'yard' | 'district'): Promise<void> {
     this.bot = bot; this.botPlace = place;
-    if (place === 'yard') { await this.travel('yard', '', () => this.fresh()); this.start(['ar6', 'brack12']); } else this.botAgain();
+    if (place === 'yard') { await this.travel('yard', '', () => this.fresh()); this.start(['ar6', 'brack12']); } else { await this.wholeDistrict(); this.botAgain(); }
   }
-  private botPlace: 'yard' | 'downtown' = 'yard';
+  private botPlace: 'yard' | 'district' = 'yard';
   private botAgain(): void {
     if (this.botPlace === 'yard') { this.start(['ar6', 'vesk9']); return; }
-    const p = Profile.fresh((Math.random() * 2 ** 31) | 0, this.district.places!); p.accepted = p.contracts[0].id; this.bot = new Bot();
-    this.begin(this.fresh(true, { carry: p.carry, mission: p.deploy(this.district.entries![Math.floor(Math.random() * 3)].id)! })); this.capture();
+    const p = Profile.fresh((Math.random() * 2 ** 31) | 0, this.district.places!); const c = p.contracts[Math.floor(Math.random() * p.contracts.length)]; p.accepted = c.id; this.bot = new Bot();
+    const ins = this.district.entries!.filter((e) => e.zone === c.zone); this.weather(this.stages.get('district')!, CONDITION_IDS[Math.floor(Math.random() * CONDITION_IDS.length)]);
+    this.begin(this.fresh(true, { carry: p.carry, mission: p.deploy(ins[Math.floor(Math.random() * ins.length)].id, ALL_ZONES)! })); this.capture();
   }
 
   private async toYard(): Promise<void> { if (await this.travel('yard', 'To the training yard', () => this.fresh())) this.start([]); }
@@ -284,8 +311,8 @@ export class App {
   pause(): void { if (this.mode !== 'play') return; this.mode = 'pause'; this.input.active = false; this.input.release(); this.sound.mute(true); this.hud.root.classList.remove('on'); document.exitPointerLock(); this.menus.show('pause'); }
 
   private toTitle(): void {
-    const s = this.stages.get('downtown'); if (s) this.enter(s);
-    this.mode = 'title'; this.screens.show(null); this.sim = this.fresh(); this.cast.clear(); this.effects.reset(); this.hud.reset(); this.hud.root.classList.remove('on'); this.input.active = false; this.sound.mute(true);
+    const s = this.stages.get('district'); if (s) { this.weather(s, 'dusk'); this.enter(s); }
+    this.mode = 'title'; this.screens.show(null); this.sim = this.fresh(); this.world.stage(this.sim); this.cast.clear(); this.effects.reset(); this.hud.reset(); this.hud.root.classList.remove('on'); this.input.active = false; this.sound.mute(true);
     if (document.pointerLockElement) document.exitPointerLock();
     this.menus.show('title');
   }
@@ -342,6 +369,11 @@ export class App {
     this.sound.handle(e, g); this.hud.handle(e, g); this.effects.handle(e, (id) => this.cast.muzzleOf(id));
     switch (e.type) {
       case 'opened': if (this.mode === 'play') this.openScreen('inventory'); return;
+      case 'document': {
+        if (this.bot) return;
+        if (this.profile) { if (!this.profile.learn(e.id)) this.hud.notice('Already in the archive'); this.persist(); }
+        this.screens.paper = e.id; this.openScreen('document'); return;
+      }
       case 'station':
         if (e.kind === 'range') { this.persist(); void this.toYard(); } else if (e.kind === 'leave') { if (this.profile) void this.toHideout(); else this.toTitle(); } else this.openScreen(e.kind);
         return;
@@ -368,7 +400,7 @@ export class App {
     if (!e.zone) return ['You bled out. A bandage stops bleeding.', tally];
     if (!who || !e.weapon) return ['You fell too far.', tally];
     const part = e.zone === 'head' ? 'in the head' : e.zone === 'torso' ? (g.player.vest > 0 ? 'in the torso, through your vest' : 'in the torso, with your vest spent') : 'in the arm or leg';
-    return [`An Ashline ${TIERS[who.tier.id].name.toLowerCase()} shot you ${part}, from ${Math.max(1, Math.round(e.distance))} m with a ${WEAPONS[e.weapon].name}.`, tally];
+    return [`${who.title ?? `${who.faction.article} ${who.faction.name} ${who.faction.ranks[who.tier.id]}`} shot you ${part}, from ${Math.max(1, Math.round(e.distance))} m with a ${WEAPONS[e.weapon].name}.`, tally];
   }
 
   /** Camera, world, bodies, effects and hands for the current state. */
@@ -389,9 +421,9 @@ export class App {
     // Mist stays outside: under a roof the air is clear for a few metres.
     const roof = g.world.raycast(eye, { x: 0, y: 1, z: 0 }, 5, SIGHT); this.world.shared.uFogClear.value = damp(this.world.shared.uFogClear.value, roof ? 13 : 0, 2.5, dt || 1);
     // Eyes adapt between daylight and dark rooms.
-    const f = dirFrom(p.yaw, p.pitch), a = this.baked.field.sample(eye), b = this.baked.field.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
-    // There is no torch yet, so eyes reach further into the dark than they would.
-    const want = 2 * Math.min(3.4, Math.max(0.85, (0.15 / Math.max(l, 0.006)) ** 0.5)); this.exposure = damp(this.exposure, want, want > this.exposure ? 3 : 2.2, dt || 1);
+    const f = dirFrom(p.yaw, p.pitch), a = this.light.sample(eye), b = this.light.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
+    // At night and underground the dark stays dark, and the torch earns its place.
+    const want = 2 * Math.min(2.1, Math.max(0.85, (0.15 / Math.max(l, 0.006)) ** 0.5)); this.exposure = damp(this.exposure, want, want > this.exposure ? 3 : 2.2, dt || 1);
   }
   private sprintFov = 0;
 

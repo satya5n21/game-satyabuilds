@@ -1,4 +1,5 @@
 import type { V3 } from '../core/math.ts';
+import type { DocumentId } from '../data/documents.ts';
 import type { SurfaceId } from '../data/surfaces.ts';
 import type { WeaponId } from '../data/weapons.ts';
 
@@ -10,7 +11,7 @@ export type MechSound =
   | 'magTap' | 'bandage' | 'medkit' | 'pickup' | 'search' | 'open';
 export type Callout =
   | 'suspicious' | 'nothing' | 'contact' | 'lost' | 'searching' | 'reloading' | 'flanking' | 'covering' | 'advancing' | 'hit' | 'manDown'
-  | 'retreat' | 'suppressed' | 'giveUp' | 'body';
+  | 'retreat' | 'suppressed' | 'giveUp' | 'body' | 'radio' | 'alarm' | 'pushing' | 'chatter';
 
 /**
  * Everything that happens in the simulation. Audio, effects, HUD and enemy hearing all consume the same
@@ -39,5 +40,9 @@ export type GameEvent = { noise?: number } & (
   | { type: 'opened'; name: string }
   | { type: 'objective'; text: string; done: boolean }
   | { type: 'extract'; phase: 'start' | 'tick' | 'left' | 'done'; name: string; left: number }
+  | { type: 'machine'; kind: 'lift' | 'generator' | 'lock' | 'wires'; on: boolean; pos: V3 }
+  | { type: 'alarm'; phase: 'calling' | 'raised' | 'stopped' | 'coming'; how: 'radio' | 'panel'; pos: V3 }
+  | { type: 'document'; id: DocumentId }
+  | { type: 'beep'; strength: number }
   | { type: 'playerDied'; attacker: ActorId; weapon: WeaponId | null; zone: Zone | null; distance: number }
 );

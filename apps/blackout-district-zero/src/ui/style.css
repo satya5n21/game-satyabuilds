@@ -234,3 +234,27 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .results .lost li span:first-child { text-decoration: line-through; color: var(--dim); }
 .screen[data-kind='results'] > footer { min-height: 0; }
 @media (max-width: 1100px) { .screen { padding: 1rem; } .cols { gap: 1.2rem; } .board { grid-template-columns: 14rem minmax(0, 1fr); gap: 1.5rem; } .board aside { grid-column: 1 / -1; } .leave { grid-template-columns: 1fr; overflow-y: auto; } .map { height: 50vh; } }
+
+/* Milestone 4 */
+.objective .goal.way { font-size: 1.02rem; color: var(--dim); }
+.objective .goal.way::before { border-radius: 50%; border-width: 2px; background: var(--dim); }
+.objective .goal.way.shut::before { background: none; }
+.mark.shut::after { background: none; border: 2px solid var(--ash); }
+.signal { position: absolute; right: 2.4rem; top: 42%; display: flex; align-items: flex-end; gap: 0.2rem; opacity: 0; transition: opacity 0.3s; }
+.signal.on { opacity: 1; }
+.signal-name { margin-right: 0.6rem; color: var(--dim); }
+.signal .tick { width: 0.32rem; height: 1.5rem; background: rgb(220 214 198 / 0.22); }
+.signal .tick.lit { background: var(--ash); }
+.map text.zone { fill: var(--dim); }
+.map svg { font-family: inherit; }
+.archive { display: grid; grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr); gap: 2.6rem; min-height: 0; }
+.archive nav { overflow-y: auto; min-height: 0; padding-right: 0.8rem; }
+.archive nav h3 { margin-top: 0.8rem; }
+.paper { overflow-y: auto; max-width: 44rem; align-self: start; max-height: 100%; padding: 2.2rem 2.6rem; background: #d8d1bf; color: #1d1b17; font-family: 'Courier Prime', 'Courier New', monospace; line-height: 1.55; text-shadow: none; }
+.paper h3 { font-size: 1.45rem; margin: 0 0 0.2rem; color: inherit; }
+.paper .from { opacity: 0.72; margin-bottom: 1.4rem; }
+.paper p { font-size: 1.12rem; margin-bottom: 1rem; }
+.reading { display: grid; justify-items: center; align-items: center; min-height: 0; }
+.crews { display: grid; gap: 1.1rem; max-width: 44rem; align-content: start; }
+.crews p { line-height: 1.5; }
+@media (max-width: 1100px) { .archive { grid-template-columns: 14rem minmax(0, 1fr); gap: 1.4rem; } }

@@ -95,7 +95,7 @@ function stepOne(g: GameSim, p: Projectile, dt: number): boolean {
   p.vel = mul(dir, speed);
   p.vel.y -= 9.8 * dt;
   p.age += dt;
-  return alive && p.travelled < MAX_RANGE && p.pos.y > -5;
+  return alive && p.travelled < MAX_RANGE && p.pos.y > -14;
 }
 
 function nearMisses(g: GameSim, p: Projectile, from: V3, dir: V3): void {
@@ -105,7 +105,7 @@ function nearMisses(g: GameSim, p: Projectile, from: V3, dir: V3): void {
   for (const a of g.actors()) {
     if (a.id === p.owner || a.dead || p.hitActors.includes(a.id) || p.missed.includes(a.id)) continue;
     // Enemies ignore rounds from their own side.
-    if (a.id > 0 && p.owner > 0) continue;
+    if (a.id > 0 && p.owner > 0 && g.sameSide(a.id, p.owner)) continue;
     const c = { x: a.pose.pos.x, y: a.pose.pos.y + lerp(1.5, 1, a.pose.crouch), z: a.pose.pos.z };
     const t = clamp01(((c.x - from.x) * seg.x + (c.y - from.y) * seg.y + (c.z - from.z) * seg.z) / l2);
     const q = { x: from.x + seg.x * t, y: from.y + seg.y * t, z: from.z + seg.z * t };
@@ -113,7 +113,7 @@ function nearMisses(g: GameSim, p: Projectile, from: V3, dir: V3): void {
     if (d < 2.4 && (t < 1 || l2 < 0.01)) {
       p.missed.push(a.id);
       g.emit({ type: 'nearMiss', pos: q, dir: norm(dir), distance: d, victim: a.id });
-      a.suppress(d);
+      a.suppress(d, p.owner);
     }
   }
 }

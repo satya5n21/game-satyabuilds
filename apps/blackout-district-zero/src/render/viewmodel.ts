@@ -1,7 +1,8 @@
 import {
   AdditiveBlending, type Camera, Color, DirectionalLight, DoubleSide, Group, Mesh, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene, ShaderMaterial, type Texture, Vector3,
 } from 'three';
-import { DEG, type Spring, clamp, clamp01, damp, lerp, ramp, smooth, spring, stepSpring } from '../core/math.ts';
+import { DEG, type Spring, type V3, clamp, clamp01, damp, lerp, ramp, smooth, spring, stepSpring } from '../core/math.ts';
+import { type ConditionDef, SUNS } from '../data/conditions.ts';
 import type { WeaponId } from '../data/weapons.ts';
 import type { GameSim } from '../sim/game.ts';
 import { SIGHT } from '../sim/collision.ts';
@@ -33,14 +34,12 @@ export class ViewModel {
   private kickZ: Spring = spring(); private kickUp: Spring = spring(); private kickRoll: Spring = spring(); private bump: Spring = spring(); private dip: Spring = spring();
   private lagX: Spring = spring(); private lagY: Spring = spring();
   private sprint = 0; private tilt = 0; private moving = 0; private shots = 0; private sunSeen = 1; private side = 0; private low = 0;
-  private light = new Color(); private shared: Shared; private sunPower: number;
+  private light = new Color(); private shared: Shared; private sunPower = 0; private sunDir: V3 = { x: 0, y: -1, z: 0 };
 
-  constructor(shared: Shared, environment: Texture, level: GameSim['level']) {
+  constructor(shared: Shared) {
     this.shared = shared;
-    this.scene.environment = environment;
     this.scene.add(this.root, this.sun, this.sun.target);
     this.root.add(this.gun, this.flashLight);
-    this.sun.color.setRGB(...level.sun.color); this.sunPower = level.sun.power;
     this.arms = { r: this.arm(false), l: this.arm(true) };
     this.flash = new Mesh(new PlaneGeometry(1, 1), flashMaterial());
     this.flash.visible = false; this.flash.frustumCulled = false; this.root.add(this.flash);
@@ -48,6 +47,9 @@ export class ViewModel {
     this.injector = this.item((k) => { k.cyl('matte', 0xb8542a, [0, 0.01, 0], 0.011, 0.085, 14); k.cyl('matte', 0xd2cfc4, [0, -0.045, 0], 0.0085, 0.03, 12); k.cyl('metal', 0x9a9d9e, [0, -0.068, 0], 0.0018, 0.02, 6); });
     for (const id of ['ar6', 'vesk9', 'brack12', 'tarnp9'] as const) { const m = buildWeapon(id, shared, false); m.root.visible = false; this.gun.add(m.root); this.models.set(id, m); }
   }
+
+  /** Follows the weather the world is drawn with. */
+  setCondition(c: ConditionDef, environment: Texture): void { this.scene.environment = environment; this.sun.color.setRGB(...c.direct.color); this.sunPower = c.sun ? c.direct.power : 0; if (c.sun) this.sunDir = SUNS[c.sun]; }
 
   /** Every object a first frame needs, so shaders compile during loading. */
   showAll(on: boolean): void { for (const m of this.models.values()) m.root.visible = on; this.roll.visible = this.injector.visible = this.flash.visible = on; if (!on) this.current = null; }
@@ -142,8 +144,8 @@ export class ViewModel {
 
   /** Ambient light where the player stands, and whether the sun reaches them. */
   private relight(g: GameSim, dt: number): void {
-    const eye = g.player.eye(), [r, gg, b] = g.light ? g.light.sample(eye) : [0.3, 0.3, 0.3], k = 1 - Math.exp(-7 * dt), s = g.level.sun.dir;
-    this.light.r += (r - this.light.r) * k; this.light.g += (gg - this.light.g) * k; this.light.b += (b - this.light.b) * k;
+    const eye = g.player.eye(), [r, gg, b] = g.light ? g.light.sample(eye) : [0.3, 0.3, 0.3], glow = g.player.torch ? 0.035 : 0, k = 1 - Math.exp(-7 * dt), s = this.sunDir;
+    this.light.r += (r + glow - this.light.r) * k; this.light.g += (gg + glow - this.light.g) * k; this.light.b += (b + glow * 0.9 - this.light.b) * k;
     const back = { x: -s.x, y: -s.y, z: -s.z }, far = { x: eye.x + back.x * 80, y: eye.y + back.y * 80, z: eye.z + back.z * 80 };
     this.sunSeen = damp(this.sunSeen, g.world.clear(eye, far, SIGHT) ? 1 : 0, 9, dt);
     this.sun.intensity = this.sunPower * this.sunSeen; this.sun.position.set(back.x, back.y, back.z);

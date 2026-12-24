@@ -29,6 +29,7 @@ export const CONTAINERS: Record<ContainerKind, Table> = {
 export const POCKET_LOOT: Record<TierId, { chance: number; entries: Entry[] }> = {
   guard: { chance: 0.6, entries: [['cash', 4, 1, 6], ['lighter', 2], ['cola', 1.4], ['ration', 2], ['bandage', 2.4], ['phone', 1]] },
   soldier: { chance: 0.75, entries: [['cash', 3.5, 2, 9], ['bandage', 3, 1, 2], ['ration', 2.4], ['medkit', 0.5], ['watch', 0.7], ['radio', 0.3], ['5.6mm', 2, 8, 24]] },
+  heavy: { chance: 1, entries: [['5.6mm', 3, 30, 60], ['medkit', 1.6], ['cash', 2, 6, 14], ['radio', 0.8], ['tools', 1]] },
 };
 
 export function rollEntry(entries: Entry[], rng: Rng): { id: ItemId; n: number } {

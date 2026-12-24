@@ -1,6 +1,6 @@
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'walk' | 'crouch' | 'jump' | 'leanLeft' | 'leanRight' | 'fire' | 'aim' | 'reload' | 'check' | 'mode' | 'inspect'
-  | 'slot1' | 'slot2' | 'slot3' | 'bandage' | 'medkit' | 'food' | 'interact' | 'inventory' | 'status' | 'objective';
+  | 'slot1' | 'slot2' | 'slot3' | 'bandage' | 'medkit' | 'food' | 'interact' | 'torch' | 'inventory' | 'status' | 'objective';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -8,6 +8,8 @@ export interface Settings {
   sensitivity: number; adsSensitivity: number; invertY: boolean; fov: number; sway: number; shake: number;
   aimToggle: boolean; crouchToggle: boolean; leanToggle: boolean;
   exactAmmo: boolean; crosshair: boolean; hitMarker: boolean; captions: boolean; showFps: boolean;
+  /** Test option: every zone is open. Goes away when progression unlocks them. */
+  openZones: boolean;
   quality: Quality; scale: number; autoScale: boolean;
   master: number; effects: number; voices: number; ambience: number;
   keys: Record<Action, string>;
@@ -16,20 +18,20 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   sensitivity: 1, adsSensitivity: 1, invertY: false, fov: 90, sway: 1, shake: 1,
   aimToggle: false, crouchToggle: true, leanToggle: false,
-  exactAmmo: false, crosshair: false, hitMarker: false, captions: true, showFps: false,
+  exactAmmo: false, crosshair: false, hitMarker: false, captions: true, showFps: false, openZones: false,
   quality: 'medium', scale: 1, autoScale: true,
   master: 0.8, effects: 1, voices: 1, ambience: 0.8,
   keys: {
     forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', walk: 'KeyX', crouch: 'KeyC', jump: 'Space', leanLeft: 'KeyQ', leanRight: 'KeyE',
     fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', check: 'KeyT', mode: 'KeyB', inspect: 'KeyV', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', bandage: 'Digit4', medkit: 'Digit5', food: 'Digit6',
-    interact: 'KeyF', inventory: 'KeyI', status: 'KeyH', objective: 'Tab',
+    interact: 'KeyF', torch: 'KeyL', inventory: 'KeyI', status: 'KeyH', objective: 'Tab',
   },
 };
 
 export const ACTION_LABEL: Record<Action, string> = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', sprint: 'Sprint', walk: 'Walk quietly (on/off)', crouch: 'Crouch', jump: 'Jump or vault', leanLeft: 'Lean left', leanRight: 'Lean right',
   fire: 'Fire', aim: 'Aim', reload: 'Reload', check: 'Check magazine', mode: 'Switch fire mode', inspect: 'Inspect weapon', slot1: 'First primary', slot2: 'Second primary', slot3: 'Sidearm', bandage: 'Use bandage', medkit: 'Use medkit', food: 'Eat or drink',
-  interact: 'Interact', inventory: 'Inventory', status: 'Check health and armour', objective: 'Show objective',
+  interact: 'Interact', torch: 'Flashlight (on/off)', inventory: 'Inventory', status: 'Check health and armour', objective: 'Show objective',
 };
 
 /** Limits for every number, used by the menu and when loading. */

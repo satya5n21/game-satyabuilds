@@ -13,14 +13,16 @@ import { type Carry, type Item, makeItem } from './inventory.ts';
 export interface PlayerInput extends HandInput {
   forward: number; right: number; sprint: boolean; walk: boolean; crouch: boolean; jump: boolean; lean: number;
   interact: boolean;
+  /** Switches the flashlight. */
+  torch: boolean;
 }
 
 export const idleInput = (): PlayerInput => ({
-  forward: 0, right: 0, sprint: false, walk: false, crouch: false, jump: false, lean: 0, interact: false,
+  forward: 0, right: 0, sprint: false, walk: false, crouch: false, jump: false, lean: 0, interact: false, torch: false,
   fire: false, firePressed: false, ads: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false, food: false,
 });
 /** The same input without its one-time presses, for the later parts of a split frame. */
-export const heldInput = (i: PlayerInput): PlayerInput => ({ ...i, firePressed: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false, food: false, jump: false, interact: false });
+export const heldInput = (i: PlayerInput): PlayerInput => ({ ...i, firePressed: false, reload: false, mode: false, inspect: false, check: false, slot: -1, bandage: false, medkit: false, food: false, jump: false, interact: false, torch: false });
 
 interface Vault { from: V3; to: V3; top: number; t: number; dur: number; over: boolean }
 
@@ -39,6 +41,8 @@ export class Player implements HandHost {
   bleeding = false;
   suppression = 0;
   dead = false;
+  /** The light on the shoulder strap. Everybody can see it. */
+  torch = false;
   vault: Vault | null = null;
   sprinting = false;
   walking = false;
@@ -122,6 +126,7 @@ export class Player implements HandHost {
       this.health -= BLEEDING.perSecond * dt;
       if (this.health <= 0) { this.die(-1, null, null, 0); return; }
     }
+    if (input.torch) { this.torch = !this.torch; this.mech('selector', 1); }
     this.stance(dt, input);
     if (this.vault) this.stepVault(dt); else this.move(dt, input);
     this.eyeLift = damp(this.eyeLift, 0, 14, dt);

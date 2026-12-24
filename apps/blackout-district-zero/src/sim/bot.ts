@@ -1,4 +1,5 @@
 import { type V3, angleDelta, clamp, dist, dist2d, pitchOf, sub, wrapAngle, yawOf } from '../core/math.ts';
+import type { ExtractionDef } from '../levels/types.ts';
 import { SIGHT } from './collision.ts';
 import type { GameSim } from './game.ts';
 import { type PlayerInput, idleInput } from './player.ts';
@@ -20,6 +21,7 @@ export class Bot {
   private last: V3 = { x: 0, y: 0, z: 0 };
   private stuck = 0;
   private errand: Errand | null = null;
+  private out: ExtractionDef | null = null;
   /** Turning speed in radians per second. */
   skill = 5;
 
@@ -38,7 +40,7 @@ export class Bot {
     if (h.weapon && !h.weapon.chambered && h.spareRounds(h.weapon) === 0 && h.state === 'ready') i.slot = h.active === 0 && h.slots[1] ? 1 : 2;
 
     this.errand = g.mission ? this.next(g) : null;
-    if (g.mission?.leaving && !foe) { this.path = []; return i; }
+    if ((g.mission?.leaving || g.working) && !foe) { this.path = []; return i; }
     if (foe) {
       const aim = sub({ x: foe.pos.x, y: foe.pos.y + (foe.crouch > 0.5 ? 0.85 : 1.25), z: foe.pos.z }, eye);
       const dy = angleDelta(p.yaw, yawOf(aim)), dp = pitchOf(aim) - p.pitch, s = this.skill * dt;
@@ -91,10 +93,13 @@ export class Bot {
   private next(g: GameSim): Errand | null {
     const m = g.mission!, c = m.contract, p = g.player.pos;
     if (!m.primaryDone()) {
+      const work = c.type === 'search' ? g.machines.find((q) => q.id.startsWith('record:') && q.lamp === 'green') : c.type === 'signal' ? m.transmitter : null;
+      if (work) return { pos: work.pos, near: 1.35, pick: !g.working };
       if (c.item) { const left = g.pickups.filter((q) => !q.taken && q.item.id === c.item).sort((a, b) => a.id - b.id)[0]; if (left) return { pos: left.pos, near: 1.35, pick: true }; }
       else { const man = g.enemies.find((e) => !e.dead && e.title); if (man) return { pos: man.pos, near: 1, pick: false }; }
     }
-    const out = [...m.exits].sort((a, b) => dist2d(a.pos, p) - dist2d(b.pos, p))[0];
+    // Decide once, or two equally close ways out would pull it back and forth.
+    const out = this.out ??= m.exits.filter((e) => m.isOpen(e)).sort((a, b) => dist2d(a.pos, p) - dist2d(b.pos, p))[0];
     return { pos: out.pos, near: 1, pick: false };
   }
   /** A spot on the floor from which something can be seen and reached. */

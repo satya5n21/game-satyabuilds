@@ -8,7 +8,7 @@ import { type Bank, RATE, buildBank, impulse } from './synth.ts';
 
 export interface Volumes { master: number; effects: number; voices: number; ambience: number }
 
-interface Play { gain?: number; rate?: number; bus?: 'effects' | 'voices'; delay?: number; /** Metres at which the sound has halved. */ near?: number; send?: number; muffle?: number; spatial?: boolean }
+interface Play { gain?: number; rate?: number; bus?: 'effects' | 'voices'; delay?: number; /** Metres at which the sound has halved. */ near?: number; send?: number; muffle?: number; spatial?: boolean; /** Sounds as if it came out of a small speaker. */ radio?: boolean }
 
 const MAX_VOICES = 56, SPEED_OF_SOUND = 343;
 
@@ -25,7 +25,7 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private bank: Bank; private buffers = new Map<string, AudioBuffer[]>();
   private master!: GainNode; private tone!: BiquadFilterNode; private bus!: { effects: GainNode; voices: GainNode; ambience: GainNode };
-  private room!: GainNode; private street!: GainNode; private windGain!: GainNode; private humGain!: GainNode; private windTone!: BiquadFilterNode;
+  private room!: GainNode; private street!: GainNode; private windGain!: GainNode; private humGain!: GainNode; private rainGain!: GainNode; private rainTone!: BiquadFilterNode; private plantGain!: GainNode; private windTone!: BiquadFilterNode;
   private volumes: Volumes; private live = 0; private g: GameSim | null = null;
   private eye: V3 = { x: 0, y: 0, z: 0 };
   /** 0 under open sky, 1 in a closed room. */
@@ -55,6 +55,8 @@ export class Sound {
     this.windTone = c.createBiquadFilter(); this.windTone.type = 'lowpass'; this.windTone.frequency.value = 2500;
     this.windGain = gain(0, this.bus.ambience); this.windTone.connect(this.windGain); loop('wind', this.windTone);
     this.humGain = gain(0, this.bus.ambience); loop('hum', this.humGain);
+    this.rainTone = c.createBiquadFilter(); this.rainTone.type = 'lowpass'; this.rainTone.frequency.value = 9000; this.rainGain = gain(0, this.bus.ambience); this.rainTone.connect(this.rainGain); loop('rain', this.rainTone);
+    this.plantGain = gain(0, this.bus.ambience); loop('plant', this.plantGain);
     this.setVolumes(this.volumes); this.mute(this.muted);
   }
 
@@ -88,6 +90,7 @@ export class Sound {
     s.buffer = takes[Math.floor(Math.random() * takes.length)]; s.playbackRate.value = (o.rate ?? 1) * (0.97 + Math.random() * 0.06); v.gain.value = gain;
     let head: AudioNode = s;
     if (cut < 16000) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = cut; head = head.connect(f); }
+    if (o.radio) { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.8; head = head.connect(f); }
     head.connect(v);
     const bus = this.bus[o.bus ?? 'effects'], send = (o.send ?? 0.3) * (1 + d * 0.02);
     if (spatial && pos) {
@@ -136,7 +139,16 @@ export class Sound {
       case 'land': this.play('land', e.actor === 0 ? null : e.pos, { gain: clamp(e.speed / 9, 0.25, 0.9) }); this.play(`step:${SURFACES[e.surface].step}`, e.actor === 0 ? null : e.pos, { gain: 0.5 }); return;
       case 'vault': this.play('vault', e.actor === 0 ? null : e.pos, { gain: 0.6 }); return;
       case 'mech': this.play(`mech:${e.sound}`, e.actor === 0 ? null : e.pos, e.actor === 0 ? { gain: 0.62, send: 0.12, rate: e.weapon === 'tarnp9' ? 1.16 : e.weapon === 'vesk9' ? 1.07 : e.weapon === 'brack12' ? 0.93 : 1 } : { gain: 0.8, near: 3.5 }); return;
-      case 'callout': this.play(`voice:${e.line}`, e.pos, { gain: 1.05, near: 9, bus: 'voices', send: 0.35, rate: 0.94 + ((e.actor * 37) % 13) * 0.01 }); return;
+      case 'callout': this.play(`voice:${e.line}`, e.pos, { gain: 1.05, near: 9, bus: 'voices', send: 0.35, ...this.voice(e.actor, g) }); return;
+      case 'machine': {
+        const k = { lift: e.on ? 'lift' : 'halt', generator: 'generator', lock: 'lock', wires: 'wires' }[e.kind]; this.play(k, e.pos, { gain: e.kind === 'wires' ? 0.6 : 0.95, near: e.kind === 'generator' ? 14 : 7 }); return;
+      }
+      case 'alarm':
+        if (e.phase === 'raised' && e.how === 'panel') for (let i = 0; i < 3; i++) this.play('siren', e.pos, { gain: 0.9, near: 34, delay: i * 5.9, send: 0.5 });
+        else if (e.phase === 'calling' || e.phase === 'raised' || (e.phase === 'stopped' && e.how === 'radio')) this.play('squelch', e.pos, { gain: 0.8, near: 6 });
+        return;
+      case 'beep': this.play('beep', null, { gain: 0.35 + e.strength * 0.5, rate: 0.8 + e.strength * 0.55, send: 0 }); return;
+      case 'document': this.play('paper', null, { gain: 0.8, send: 0.1 }); return;
       case 'door': this.play(e.open ? 'doorOpen' : 'doorClose', e.pos, { gain: 0.8, near: 5 }); return;
       case 'glass': this.play('glass', e.pos, { gain: 1, near: 8 }); return;
       case 'target': this.play(e.zone === 'centre' ? 'centre' : 'plate', e.pos, { gain: 0.8, near: 12 }); return;
@@ -144,6 +156,11 @@ export class Sound {
       case 'objective': this.ui(e.done ? 'goal' : 'deny'); return;
       case 'extract': this.ui(e.phase === 'done' ? 'out' : e.phase === 'left' ? 'deny' : 'tick'); return;
     }
+  }
+
+  private voice(actor: number, g: GameSim): Play {
+    const f = g.enemies.find((e) => e.id === actor)?.faction;
+    return { rate: (0.94 + ((actor * 37) % 13) * 0.01) * (f?.voice.pitch ?? 1), radio: !!f?.voice.radio };
   }
 
   update(g: GameSim, dt: number): void {
@@ -161,7 +178,8 @@ export class Sound {
     }
     this.indoor = damp(this.indoor, this.indoorGoal, 5, dt);
     const t = c.currentTime, set = (a: AudioParam, v: number): void => { a.setTargetAtTime(v, t, 0.05); };
-    set(this.room.gain, 0.5 * this.indoor); set(this.street.gain, 0.42 * (1 - this.indoor)); set(this.windGain.gain, lerp(0.34, 0.1, this.indoor)); set(this.windTone.frequency, lerp(2600, 320, this.indoor)); set(this.humGain.gain, this.indoor * 0.035);
+    set(this.room.gain, 0.5 * this.indoor); set(this.street.gain, 0.42 * (1 - this.indoor)); const deep = clamp01((-1 - this.eye.y) / 4), W = g.condition, wind = g.level.safe ? 0.3 : 0.45 + (W?.wind ?? 0.5) * 0.75, wet = W?.rain ?? 0;
+    set(this.windGain.gain, lerp(0.34, 0.1, this.indoor) * wind * (1 - deep)); set(this.rainGain.gain, wet * lerp(0.5, 0.26, this.indoor) * (1 - deep * 0.97)); set(this.rainTone.frequency, lerp(9000, 900, this.indoor)); set(this.plantGain.gain, deep * 0.3); set(this.windTone.frequency, lerp(2600, 320, this.indoor)); set(this.humGain.gain, this.indoor * 0.035);
     // Pain and close misses dull the world for a moment.
     set(this.tone.frequency, p.dead ? 500 : lerp(20000, 1700, clamp01(p.suppression * 0.55 + clamp01(p.recentDamage / 60) * 0.7)));
     this.breathT -= dt; this.heartT -= dt;

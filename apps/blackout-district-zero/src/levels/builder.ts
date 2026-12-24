@@ -2,7 +2,8 @@ import { type V3, rightOf } from '../core/math.ts';
 import { MATERIAL_SURFACE, type MaterialId, type SurfaceId } from '../data/surfaces.ts';
 import { BULLET, MOVE, SIGHT } from '../sim/collision.ts';
 import type { ContainerKind } from '../data/loot.ts';
-import type { BoxDef, ContainerDef, DoorDef, LampDef, PaneDef, PropDef, PropKind } from './types.ts';
+import type { DocumentId } from '../data/documents.ts';
+import type { AlarmDef, BoxDef, CapDef, ContainerDef, DocSpot, DoorDef, LampDef, PaneDef, PropDef, PropKind } from './types.ts';
 
 export const SOLID = MOVE | SIGHT | BULLET;
 /** Face bits for `skip`. */
@@ -31,19 +32,37 @@ export class LevelBuilder {
   readonly doors: DoorDef[] = [];
   readonly panes: PaneDef[] = [];
   readonly containers: ContainerDef[] = [];
+  readonly caps: CapDef[] = [];
+  readonly docs: DocSpot[] = [];
+  readonly alarms: AlarmDef[] = [];
   private seed = 1;
+  /** Level of the lowest floor, whose underside is never seen. */
+  readonly floor: number;
+  /** Keeps ids of joined zones apart. */
+  private tag: string;
+  constructor(tag = '', floor = 0) { this.tag = tag; this.floor = floor; }
+
+  /** Something to read, lying flat. */
+  doc(doc: DocumentId, x: number, y: number, z: number, yaw = 0): void { this.docs.push({ doc, pos: { x, y, z }, yaw }); }
+  /** Alarm panel on a wall. Its front faces along the prop's front. */
+  alarm(x: number, z: number, yaw: number, y = 0): void {
+    this.prop('alarmPanel', x, z, yaw, { y: y + 1.15 });
+    this.alarms.push({ id: `${this.tag}a${this.alarms.length}`, pos: { x: x - Math.sin(yaw) * 0.16, y: y + 1.35, z: z - Math.cos(yaw) * 0.16 }, yaw });
+  }
+  /** Closes an opening for the light bake only. */
+  cap(x0: number, x1: number, z0: number, z1: number, y: number, h: number): void { this.caps.push({ x: (x0 + x1) / 2, y: y + h / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hy: h / 2, hz: (z1 - z0) / 2 }); }
 
   /** A prop that can be searched. */
   loot(kind: Exclude<ContainerKind, 'car'>, x: number, z: number, yaw = 0, o: { y?: number; size?: number } = {}): void {
     this.prop(kind, x, z, yaw, o);
     const [a, up] = kind === 'crate' ? [0, (o.size ?? 1) + 0.1] : REACH_AT[kind];
-    this.containers.push({ id: `c${this.containers.length}`, kind, pos: { x: x - Math.sin(yaw) * a, y: (o.y ?? 0) + up, z: z - Math.cos(yaw) * a } });
+    this.containers.push({ id: `${this.tag}c${this.containers.length}`, kind, pos: { x: x - Math.sin(yaw) * a, y: (o.y ?? 0) + up, z: z - Math.cos(yaw) * a } });
   }
   /** A parked car whose glove box can be reached through the side window. */
   lootCar(x: number, z: number, yaw: number, y = 0): void {
     this.prop('car', x, z, yaw, { y });
     const r = rightOf(yaw), f = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
-    for (const s of [1]) this.containers.push({ id: `c${this.containers.length}`, kind: 'car', pos: { x: x + r.x * 0.98 * s + f.x * 0.2, y: y + 1, z: z + r.z * 0.98 * s + f.z * 0.2 } });
+    for (const s of [1]) this.containers.push({ id: `${this.tag}c${this.containers.length}`, kind: 'car', pos: { x: x + r.x * 0.98 * s + f.x * 0.2, y: y + 1, z: z + r.z * 0.98 * s + f.z * 0.2 } });
   }
   /** Drivable slope with fine invisible steps under it. Climbs along yaw 0 = -Z from `z`. */
   ramp(x: number, z: number, y0: number, y1: number, width: number, length: number): void {
@@ -56,7 +75,7 @@ export class LevelBuilder {
     if (w <= 0.001 || h <= 0.001 || d <= 0.001) return;
     this.boxes.push({
       x, y: y + h / 2, z, hx: w / 2, hy: h / 2, hz: d / 2, yaw: o.yaw ?? 0, mat, surface: o.surface ?? MATERIAL_SURFACE[mat],
-      flags: o.flags ?? SOLID, visible: o.visible ?? true, skip: (o.skip ?? 0) | (y <= 0.001 ? FACE.ny : 0), texels: o.texels ?? 4,
+      flags: o.flags ?? SOLID, visible: o.visible ?? true, skip: (o.skip ?? 0) | (y <= this.floor + 0.001 && y > this.floor - 0.1 ? FACE.ny : 0), texels: o.texels ?? 4,
     });
   }
 
@@ -97,13 +116,13 @@ export class LevelBuilder {
         piece(m - 0.025, m + 0.025, p.y0, p.y1, p.frame ?? 'steelDark', 0.06, { flags: 0 });
         for (const s of [-1, 1]) {
           const c = m + s * half;
-          this.panes.push({ id: `p${this.panes.length}`, x: x1 + ux * c, y: y + (p.y0 + p.y1) / 2, z: z1 + uz * c, hx: half - 0.04, hy: (p.y1 - p.y0) / 2 - 0.05, yaw });
+          this.panes.push({ id: `${this.tag}p${this.panes.length}`, x: x1 + ux * c, y: y + (p.y0 + p.y1) / 2, z: z1 + uz * c, hx: half - 0.04, hy: (p.y1 - p.y0) / 2 - 0.05, yaw });
         }
       }
       if (p.door) {
         const f = p.frame ? 0.07 : 0;
         this.doors.push({
-          id: `d${this.doors.length}`, hinge: { x: x1 + ux * (a + f), y: y + p.y0, z: z1 + uz * (a + f) }, width: p.w - f * 2, height: p.y1 - p.y0 - f,
+          id: `${this.tag}d${this.doors.length}`, hinge: { x: x1 + ux * (a + f), y: y + p.y0, z: z1 + uz * (a + f) }, width: p.w - f * 2, height: p.y1 - p.y0 - f,
           yaw, swing: p.door.swing ?? 1.65, mat: p.door.mat, open: p.door.open ?? false,
         });
       }
@@ -190,6 +209,26 @@ export class LevelBuilder {
       case 'corkboard': part(0, 0, 0, 1.9, 0.02, 0.06, 'wood', 0); break;
       case 'tree': part(0, 0, 0, 0.34, 3, 0.34, 'wood'); break;
       case 'hatch': part(0, 0, 0, 1.3, 0.1, 1.3, 'steel'); break;
+      case 'pine': part(0, 0, 0, 0.42, 4.5, 0.42, 'wood'); this.caps.push({ x, y: y + 5.4, z, hx: 0.95, hy: 1.9, hz: 0.95, soft: true }); break;
+      // Bushes hide whoever is inside or behind them, and stop nothing else.
+      case 'bush': { const s = size ?? 1.6; part(0, 0, 0, s * 0.95, 1.25, s * 0.95, 'fabric', SIGHT); break; }
+      case 'rock': { const s = size ?? 1.6; part(0, 0, 0, s * 0.92, s * 0.62, s * 0.72, 'concrete'); break; }
+      case 'log': part(0, 0, 0, size ?? 3.4, 0.5, 0.5, 'wood'); break;
+      case 'campfire': part(0, 0, 0, 0.9, 0.28, 0.9, 'concrete'); break;
+      case 'transmitter': part(0, 0, 0, 0.7, 1.1, 0.5, 'steel'); break;
+      case 'mast': part(0, 0, 0, 1, 14, 1, 'steel', MOVE | BULLET); break;
+      case 'press': part(0, 0, 0, 2.4, 1.15, 1.9, 'steel'); part(0, 1.15, 0.5, 2.4, 1.9, 0.8, 'steel'); break;
+      case 'conveyor': part(0, 0.62, 0, 0.95, 0.3, size ?? 6, 'steel'); part(0, 0, 0, 0.7, 0.62, (size ?? 6) - 0.2, 'steel', MOVE); break;
+      case 'tank': { const s = size ?? 4; part(0, 0, 0, s * 0.92, s * 1.1, s * 0.42, 'steel'); part(0, 0, 0, s * 0.42, s * 1.1, s * 0.92, 'steel'); part(0, 0, 0, s * 0.72, s * 1.1, s * 0.72, 'steel'); break; }
+      case 'drums': part(0, 0, 0, 1.2, 1.02, 1.2, 'sheet'); break;
+      case 'serverRack': part(0, 0, 0, 0.8, 2.1, 1, 'sheet'); break;
+      case 'labBench': part(0, 0, 0, size ?? 2.4, 0.92, 0.8, 'steel'); break;
+      case 'gurney': part(0, 0.5, 0, 0.7, 0.3, 1.95, 'fabric'); break;
+      case 'scanner': for (const s of [-0.62, 0.62]) part(s, 0, 0, 0.2, 2.3, 0.6, 'steel'); part(0, 2.1, 0, 1.44, 0.2, 0.6, 'steel'); break;
+      case 'core': part(0, 0, 0, 3.4, 5.6, 3.4, 'steel'); part(0, 0, 0, 4.6, 1.1, 4.6, 'steel'); break;
+      case 'fuelPump': part(0, 0, 0, 0.85, 1.7, 0.5, 'sheet'); break;
+      case 'truck': part(0, 0.5, 2.9, 2.4, 2.2, 1.9, 'steel'); part(0, 0.7, -1.3, 2.45, 0.5, 6, 'steel'); part(0, 1.2, -1.3, 2.45, 2.1, 6, 'sheet'); part(0, 0, 0, 2, 0.7, 7.4, 'steel', MOVE | BULLET); break;
+      case 'alarmPanel': case 'keypad': case 'lever':
       case 'awning': case 'phone': case 'ramp':
       case 'monitor': case 'cone': case 'papers': case 'sign': case 'strip': case 'pipe': case 'cable': case 'chair': case 'target': case 'radiator': case 'tarp': case 'weeds': case 'suitcase': break;
     }

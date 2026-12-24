@@ -225,6 +225,28 @@ function hum(r: Rng): Samples {
   return o.map((v) => (v / m) * 0.4);
 }
 
+/** Rain on asphalt and roofs, without a seam. */
+function rain(r: Rng): Samples {
+  const n = 7 * RATE, x = RATE, raw = new Float32Array(n + x), o = new Float32Array(n); let a = 0, b = 0, c = 0; const k = pole(6500), h = pole(500);
+  for (let i = 0; i < raw.length; i++) { a += (r.next() * 2 - 1 - a) * k; b += (a - b) * h; c += (Math.abs(r.next()) > 0.9985 ? 1 : 0) - c * 0.02; raw[i] = (a - b) * (0.75 + Math.min(0.9, c * 0.6)); }
+  for (let i = 0; i < n; i++) { const w = i < x ? i / x : 1; o[i] = raw[i] * Math.sqrt(w) + (i < x ? raw[n + i] * Math.sqrt(1 - w) : 0); }
+  let m = 0; for (const v of o) m = Math.max(m, Math.abs(v));
+  return o.map((v) => (v / m) * 0.5);
+}
+/** Deep plant noise under the ground: fans, water and something else. */
+function plant(r: Rng): Samples {
+  const o = make(8), n = o.length; let a = 0, b = 0;
+  for (const [f, g, w] of [[41, 0.8, 0.125], [55, 0.5, 0.25], [82.5, 0.4, 0.375], [123.75, 0.16, 0.125], [330, 0.03, 0.5]]) { const F = Math.round(f * 8) / 8, p = r.next() * 6; for (let i = 0; i < n; i++) { const t = i / RATE; o[i] += Math.sin(2 * Math.PI * F * t + p) * g * (0.65 + 0.35 * Math.sin(2 * Math.PI * w * t)); } }
+  const k = pole(420), air = new Float32Array(n + RATE); for (let i = 0; i < air.length; i++) { a += (r.next() * 2 - 1 - a) * k; b += (a - b) * 0.004; air[i] = (a - b) * 1.6; }
+  for (let i = 0; i < n; i++) { const w = i < RATE ? i / RATE : 1; o[i] += air[i] * Math.sqrt(w) + (i < RATE ? air[n + i] * Math.sqrt(1 - w) : 0); }
+  let m = 0; for (const v of o) m = Math.max(m, Math.abs(v));
+  return o.map((v) => (v / m) * 0.5);
+}
+const motor = (r: Rng, len: number, hz: number, start: boolean): Samples => { const o = make(len); let ph = 0; for (let i = 0; i < o.length; i++) { const t = i / RATE, up = start ? Math.min(1, t / 1.1) : 1, f = hz * (0.35 + 0.65 * up); ph += f / RATE; o[i] += (Math.sin(ph * 6.283) + 0.5 * Math.sin(ph * 12.566) + 0.35 * Math.sign(Math.sin(ph * 3.1416))) * 0.4 * Math.min(1, t * 6) * Math.min(1, (len - t) * 2.2); } for (let t = 0.05; t < len - 0.4; t += start ? 0.09 : 0.24) clack(o, r, t, 0.16, r.range(0.4, 0.6), 0.012); hiss(o, r, 0, len * 0.3, 0.25, 120, 1500, { attack: 0.3 }); return finish(o, 0.62); };
+/** Two-tone horn, six seconds. */
+const siren = (): Samples => { const o = make(6); let ph = 0; for (let i = 0; i < o.length; i++) { const t = i / RATE, f = 430 + 190 * Math.min(1, (t % 1.5) / 0.9); ph += f / RATE; o[i] = Math.tanh(Math.sin(ph * 6.283) * 2.2 + 0.4 * Math.sin(ph * 12.566)) * Math.min(1, t * 8) * Math.min(1, (6 - t) * 1.5) * (t % 1.5 > 1.36 ? 0.1 : 1); } return finish(o, 0.6); };
+const squelch = (r: Rng, len: number): Samples => { const o = make(len); hiss(o, r, 0, len * 0.4, 1, 900, 3400, { attack: 0.004, hold: len * 0.4 }); clack(o, r, 0, 0.5, 1.9, 0.004); clack(o, r, len - 0.03, 0.6, 1.7, 0.004); return finish(o, 0.4); };
+
 /** Impulse responses for the two reverbs. */
 export function impulse(kind: 'room' | 'street', r: Rng): [Samples, Samples] {
   const side = (): Samples => {
@@ -260,6 +282,8 @@ export const LINES: Record<Callout, { text: string; say: string; pitch: number; 
   manDown: { text: 'Man down!', say: 'maan daaun', pitch: 178, loud: 1 }, retreat: { text: 'Falling back!', say: 'foolIN baak', pitch: 168, loud: 1 },
   suppressed: { text: 'Taking fire!', say: 'teekIN faaIr', pitch: 170, loud: 1 }, giveUp: { text: 'Must have moved on.', say: 'mAst av muuvd on', pitch: 108, loud: 0.5 },
   body: { text: 'Body here!', say: 'baadi hiir', pitch: 158, loud: 0.9 },
+  radio: { text: 'Need support, send help!', say: 'niid sAppoort send help', pitch: 162, loud: 0.9 }, alarm: { text: 'Hit the alarm!', say: 'hIt di Alaarm', pitch: 174, loud: 1 },
+  pushing: { text: 'Moving up!', say: 'muuvIN AAp', pitch: 128, loud: 1 }, chatter: { text: 'Talking quietly', say: 'nAfIN An dA reedio tAnaait', pitch: 108, loud: 0.45 },
 };
 
 /** Formant synthesis: a stand-in for recorded voices. */
@@ -304,7 +328,12 @@ export function buildBank(seed = 7): Bank {
   for (const k of Object.keys(IMPACT) as (keyof typeof IMPACT)[]) put(`impact:${k}`, 3, () => IMPACT[k](r));
   put('ricochet', 3, () => ricochet(r)); put('whiz', 4, () => whiz(r)); put('glass', 2, () => glassBreak(r)); put('doorOpen', 1, () => door(r, true)); put('doorClose', 1, () => door(r, false));
   put('casing', 4, () => casing(r, false)); put('hull', 3, () => casing(r, true)); put('plate', 2, () => plateRing(r, false)); put('centre', 1, () => plateRing(r, true)); put('land', 2, () => land(r)); put('vault', 2, () => vault(r)); put('breath', 3, () => breath(r)); put('heart', 1, heart);
-  put('wind', 1, () => wind(r)); put('hum', 1, () => hum(r));
+  put('wind', 1, () => wind(r)); put('rain', 1, () => rain(r)); put('plant', 1, () => plant(r));
+  put('lift', 1, () => motor(r, 5.6, 46, true)); put('generator', 1, () => motor(r, 4.2, 74, true)); put('siren', 1, siren); put('squelch', 2, () => squelch(r, 0.42));
+  put('lock', 1, () => { const o = make(0.7); clack(o, r, 0, 1, 0.7, 0.02); slide(o, r, 0.1, 0.26, 0.6, 300, 2600); clack(o, r, 0.42, 1.2, 0.5, 0.03); return finish(o, 0.6); }); put('wires', 1, () => { const o = make(0.4); clack(o, r, 0, 0.8, 2.1, 0.005); clack(o, r, 0.16, 0.9, 1.8, 0.006); hiss(o, r, 0.17, 0.03, 0.8, 3000, 12000); return finish(o, 0.45); });
+  put('halt', 1, () => { const o = make(0.8); thump(o, 0, 90, 42, 0.1, 1.2); clack(o, r, 0.02, 1.1, 0.42, 0.04); slide(o, r, 0.1, 0.3, 0.3, 200, 1500); return finish(o, 0.7); });
+  put('beep', 1, () => { const o = make(0.09); const n = Math.floor(0.06 * RATE); for (let i = 0; i < n; i++) o[i] = Math.sin((i / RATE) * 1240 * 6.283) * Math.sin((i / n) * Math.PI); return finish(o, 0.22); });
+  put('paper', 1, () => { const o = make(0.5); slide(o, r, 0, 0.12, 0.7, 1200, 7000); slide(o, r, 0.16, 0.2, 0.8, 1000, 6200); return finish(o, 0.3); }); put('hum', 1, () => hum(r));
   put('ui:move', 1, () => { const o = make(0.04); clack(o, r, 0, 1, 2.6, 0.003); return finish(o, 0.14); });
   const tone = (o: Float32Array, at: number, hz: number, len: number, amp: number): void => { const n0 = Math.floor(at * RATE), n = Math.floor(len * RATE); for (let i = 0; i < n && n0 + i < o.length; i++) { const t = i / RATE; o[n0 + i] += Math.sin(t * hz * Math.PI * 2) * Math.exp((-t * 5) / len) * Math.min(1, t * 400) * amp; } };
   put('ui:item', 1, () => { const o = make(0.1); clack(o, r, 0, 0.8, 0.9, 0.012); return finish(o, 0.24); });

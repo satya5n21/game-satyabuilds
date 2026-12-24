@@ -117,12 +117,17 @@ export class NavGrid {
   pos(node: number): V3 { return { x: this.x[node], y: this.y[node], z: this.z[node] }; }
   /** Walking distance from one node to all others. */
   private flood(from: number): Float32Array {
-    const d = new Float32Array(this.count).fill(Infinity), heap = [from], key = [0]; d[from] = 0;
-    while (heap.length) {
-      const k = key[0], a = popHeap(heap, key); if (k > d[a] + 1e-4) continue;
-      for (let i = 0; i < 8; i++) { const b = this.links[a * 8 + i]; if (b < 0) continue; const c = d[a] + (i < 4 ? CELL : CELL * 1.414); if (c < d[b] - 1e-5) { d[b] = c; pushHeap(heap, key, b, c); } }
+    // Steps cost 5 or 7 fifths of a cell, so nodes can wait in rings of equal distance instead of a sorted heap.
+    const d = new Int32Array(this.count).fill(0x7fffffff), rings: number[][] = Array.from({ length: 8 }, () => []), L = this.links; d[from] = 0; rings[0].push(from);
+    for (let k = 0, idle = 0; idle < 8; k++) {
+      const ring = rings[k & 7]; if (!ring.length) { idle++; continue; } idle = 0;
+      for (let q = 0; q < ring.length; q++) {
+        const a = ring[q]; if (d[a] !== k) continue;
+        for (let i = 0; i < 8; i++) { const b = L[a * 8 + i], c = k + (i < 4 ? 5 : 7); if (b >= 0 && c < d[b]) { d[b] = c; rings[c & 7].push(b); } }
+      }
+      ring.length = 0;
     }
-    return d;
+    const out = new Float32Array(this.count); for (let a = 0; a < out.length; a++) out[a] = d[a] === 0x7fffffff ? Infinity : (d[a] * CELL) / 5; return out;
   }
 
   neighbours(node: number): number[] {

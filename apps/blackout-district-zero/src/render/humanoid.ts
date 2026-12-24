@@ -2,6 +2,7 @@ import { buildItem } from './items.ts';
 import { Bone, BufferAttribute, type BufferGeometry, Group, Matrix4, type Object3D, Quaternion, type Scene, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type V3, clamp, clamp01, dirFrom, lerp, ramp, rightOf, smooth } from '../core/math.ts';
+import type { FactionId } from '../data/factions.ts';
 import type { WeaponId } from '../data/weapons.ts';
 import type { Enemy } from '../sim/ai/enemy.ts';
 import type { GameSim } from '../sim/game.ts';
@@ -28,10 +29,18 @@ const STICKS: [number, number][] = [
 /** Pairs that may not come closer than this, which keeps limbs from folding through the body. */
 const APART: [number, number, number][] = [[J.head, J.pelvis, 0.52], [J.knL, J.knR, 0.14], [J.ftL, J.ftR, 0.14], [J.elL, J.pelvis, 0.2], [J.elR, J.pelvis, 0.2], [J.ftL, J.pelvis, 0.42], [J.ftR, J.pelvis, 0.42], [J.head, J.elL, 0.2], [J.head, J.elR, 0.2]];
 
-type Outfit = { helmet: boolean; vest: boolean; variant: number };
+type Outfit = { helmet: boolean; vest: boolean; variant: number; faction: FactionId; heavy: boolean };
+
+interface Look { cloth: number[]; legs: number[]; gear: number[]; dark: number; scarf: number; mark: number; boots: number }
+/** Told apart by outline and colour: patched civilian browns, faded army green with ash marks, and clean grey with a teal band. */
+const LOOKS: Record<FactionId, Look> = {
+  ashline: { cloth: [0x4b4f43, 0x545246, 0x44494a, 0x3a3f42], legs: [0x3c3f38, 0x46443a, 0x35393a, 0x2f3335], gear: [0x3a3b30, 0x343a3a, 0x413c30, 0x4a3a2c], dark: 0x2b2d2b, scarf: 0x86847b, mark: 0x86847b, boots: 0x1d1b19 },
+  hollow: { cloth: [0x6a4a30, 0x7a6a48, 0x3f4d60, 0x5e2f28], legs: [0x3d4552, 0x4a4034, 0x39404a, 0x2e2a28], gear: [0x5a4630, 0x4c4a3c, 0x6b5a3c, 0x3a2f26], dark: 0x33291f, scarf: 0x8a4a2e, mark: 0x7a6a48, boots: 0x3a2a1c },
+  meridian: { cloth: [0x7d8486, 0x757c80, 0x848a8a, 0x4a5256], legs: [0x5c6468, 0x565d62, 0x62696b, 0x343a3e], gear: [0x23292d, 0x272d31, 0x20262a, 0x1c2023], dark: 0x191d20, scarf: 0x1d2225, mark: 0x2f9a94, boots: 0x15181a },
+};
 
 function outfit(o: Outfit): BufferGeometry {
-  const cloth = [0x4b4f43, 0x545246, 0x44494a, 0x3a3f42][o.variant], dark = 0x2b2d2b, skin = 0x7a5f50, ash = 0x86847b, boots = 0x1d1b19, gear = [0x3a3b30, 0x343a3a, 0x413c30, 0x4a3a2c][o.variant];
+  const L = LOOKS[o.faction], cloth = L.cloth[o.variant], dark = L.dark, skin = 0x7a5f50, ash = L.scarf, boots = L.boots, gear = L.gear[o.variant], legs = L.legs[o.variant], civil = o.faction === 'hollow';
   const kits = new Map<Part, Kit>(), k = (p: Part): Kit => { if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; };
   const limb = (p: Part, len: number, r0: number, r1: number, c: number): Kit => {
     const n = 5, q = k(p);
@@ -52,22 +61,36 @@ function outfit(o: Outfit): BufferGeometry {
     k('chest').box('matte', dark, [0, 0.3, -0.127], [0.05, 0.36, 0.01]).box('matte', gear, [0.02, 0.3, -0.131], [0.045, 0.46, 0.014], [0, 0, 0.62]).bevel('matte', gear, [0.09, 0.17, -0.135], [0.09, 0.09, 0.05], 0.012);
     k('chest').ball('matte', cloth, [0, 0.47, 0.055], 0.085, [1.25, 0.6, 0.9], 10);
   }
+  if (o.heavy) {
+    // Plates in front and on the shoulders. The back carries only soft packs in warning orange: that is where to shoot.
+    k('chest').bevel('matte', gear, [0, 0.3, -0.175], [0.4, 0.46, 0.09], 0.03).bevel('matte', dark, [0, 0.43, -0.225], [0.3, 0.12, 0.03], 0.012).bevel('matte', L.mark, [0, 0.31, -0.224], [0.2, 0.035, 0.012], 0.004).bevel('matte', gear, [0, 0.51, -0.09], [0.3, 0.09, 0.14], 0.03);
+    for (const s of [-1, 1]) k('chest').bevel('matte', gear, [s * 0.215, 0.42, -0.02], [0.12, 0.17, 0.24], 0.035).cyl('matte', 0xc8642a, [s * 0.075, 0.3, 0.185], 0.062, 0.3, 12).cyl('matte', dark, [s * 0.075, 0.46, 0.185], 0.03, 0.04, 8);
+    k('chest').box('matte', 0xd98a3a, [0, 0.3, 0.2], [0.24, 0.03, 0.13]); k('pelvis').bevel('matte', gear, [0, -0.05, -0.15], [0.26, 0.24, 0.05], 0.02);
+  }
   // Head, scarf and headgear
   const h = k('head');
   h.cyl('matte', skin, [0, 0.03, 0.01], 0.052, 0.09, 10).ball('matte', skin, [0, 0.165, -0.005], 0.098, [0.86, 1.14, 1], 14).box('matte', 0x6c5244, [0, 0.155, -0.101], [0.022, 0.034, 0.024]);
   h.ball('matte', ash, [0, 0.105, -0.012], 0.099, [0.93, 0.72, 1.04], 12).cyl('matte', ash, [0, 0.055, 0.006], 0.082, 0.05, 12, [0, 0, 0], 0.072);
   for (const s of [-1, 1]) h.box('matte', 0x15110f, [s * 0.034, 0.178, -0.09], [0.028, 0.011, 0.014]);
-  if (o.helmet) {
+  if (o.heavy) {
+    h.ball('matte', gear, [0, 0.19, 0], 0.14, [0.98, 1.05, 1.06], 16).bevel('matte', dark, [0, 0.165, -0.125], [0.19, 0.15, 0.04], 0.02).box('matte', 0x5b7a80, [0, 0.185, -0.147], [0.14, 0.026, 0.008]).bevel('matte', gear, [0, 0.06, -0.08], [0.2, 0.08, 0.13], 0.02);
+  } else if (civil && !o.helmet) {
+    // Caps, woollen hats and hoods. No two alike, none of them army issue.
+    if (o.variant === 0) h.ball('matte', 0x8a3f2a, [0, 0.225, 0.006], 0.108, [0.96, 0.82, 1.06], 14).cyl('matte', 0x6d3222, [0, 0.195, 0.004], 0.108, 0.04, 14).ball('matte', 0xc9b48a, [0, 0.32, 0.01], 0.025, [1, 1, 1], 8);
+    else if (o.variant === 1) h.ball('matte', 0x3d4a3a, [0, 0.22, 0.004], 0.106, [0.97, 0.66, 1.06], 14).box('matte', 0x2d382b, [0, 0.212, -0.135], [0.14, 0.012, 0.1], [0.18, 0, 0]);
+    else if (o.variant === 2) h.ball('matte', cloth, [0, 0.185, 0.022], 0.127, [1, 1.1, 1.02], 14).ball('matte', 0x14110f, [0, 0.17, -0.03], 0.1, [0.86, 1.02, 0.9], 12).ball('matte', skin, [0, 0.165, -0.045], 0.082, [0.86, 1.1, 0.9], 12);
+    else h.cyl('matte', 0x2a211a, [0, 0.235, 0], 0.175, 0.014, 18).cyl('matte', 0x352a20, [0, 0.285, 0], 0.1, 0.1, 16, [0, 0, 0], 0.088).cyl('matte', 0x7a2a1c, [0, 0.25, 0], 0.103, 0.022, 16);
+  } else if (o.helmet) {
     h.ball('matte', gear, [0, 0.205, 0.004], 0.122, [0.98, 0.94, 1.1], 16).box('matte', gear, [0, 0.215, -0.118], [0.15, 0.02, 0.05], [0.25, 0, 0]).box('matte', dark, [0, 0.245, -0.122], [0.045, 0.04, 0.025]);
     for (const s of [-1, 1]) h.bevel('matte', dark, [s * 0.106, 0.16, 0.012], [0.035, 0.08, 0.07], 0.012);
   } else if (o.variant === 3) h.ball('matte', 0x7a2a1c, [0.02, 0.215, 0.005], 0.112, [1.1, 0.42, 1.12], 14).cyl('matte', 0x4a1a12, [0, 0.19, 0.004], 0.1, 0.022, 14).box('metal', 0xb8a058, [-0.045, 0.225, -0.095], [0.02, 0.024, 0.006]);
   else if (o.variant === 1) h.ball('matte', dark, [0, 0.215, 0.008], 0.107, [0.96, 0.82, 1.05], 14).cyl('matte', 0x37393a, [0, 0.195, 0.004], 0.106, 0.035, 14);
   else h.ball('matte', 0x3a3d36, [0, 0.22, 0.004], 0.104, [0.97, 0.66, 1.06], 14).box('matte', 0x3a3d36, [0, 0.212, -0.128], [0.13, 0.012, 0.085], [0.18, 0, 0]);
   for (const [u, f, th, s, ft, m] of [['upL', 'foL', 'thL', 'shL', 'fL', -1], ['upR', 'foR', 'thR', 'shR', 'fR', 1]] as const) {
-    limb(u, LEN.upper, 0.066, 0.05, cloth); limb(f, LEN.fore - 0.03, 0.05, 0.036, cloth); limb(th, LEN.thigh, 0.09, 0.064, [0x3c3f38, 0x46443a, 0x35393a, 0x2f3335][o.variant]); limb(s, LEN.shin - 0.05, 0.062, 0.046, [0x3c3f38, 0x46443a, 0x35393a, 0x2f3335][o.variant]);
+    limb(u, LEN.upper, 0.066, 0.05, cloth); limb(f, LEN.fore - 0.03, 0.05, 0.036, cloth); limb(th, LEN.thigh, 0.09, 0.064, legs); limb(s, LEN.shin - 0.05, 0.062, 0.046, legs);
     k(f).cyl('matte', dark, [0, LEN.fore - 0.03, 0], 0.038, 0.04, 10).ball('matte', dark, [0, LEN.fore + 0.02, -0.005], 0.042, [0.72, 1.25, 1], 10);
-    // The deserters' mark: an ash-grey band painted over the old unit patch.
-    if (m < 0) k(u).cyl('matte', ash, [0, 0.12, 0], 0.0665, 0.05, 12, [0, 0, 0], 0.064);
+    // The deserters paint an ash-grey band over the old unit patch. Meridian wears its own colour on both arms.
+    if (!civil && (m < 0 || o.faction === 'meridian')) k(u).cyl('matte', L.mark, [0, 0.12, 0], 0.0665, 0.05, 12, [0, 0, 0], 0.064);
     if (o.vest) k(s).bevel('matte', dark, [0, 0.015, -0.055], [0.1, 0.13, 0.045], 0.018);
     k(s).cyl('matte', boots, [0, LEN.shin - 0.1, 0], 0.053, 0.17, 10, [0, 0, 0], 0.056);
     k(ft).bevel('matte', boots, [0, 0.005, -0.045], [0.092, 0.075, 0.25], 0.02).box('matte', 0x0f0e0d, [0, -0.04, -0.045], [0.096, 0.024, 0.262]);
@@ -218,13 +241,15 @@ function quatTo(yaw: number, pitch: number, roll: number): Quaternion {
 export class Cast {
   private bodies = new Map<number, Body>(); private items = new Map<number, Object3D>(); private outfits = new Map<string, BufferGeometry>();
   private group = new Group(); private shared: Shared;
-  constructor(scene: Scene, shared: Shared) {
+  constructor(scene: Scene, shared: Shared, factions: FactionId[]) {
     this.shared = shared; scene.add(this.group);
     // Built up front, so the first enemy does not cause a hitch.
-    for (const vest of [false, true]) for (const helmet of vest ? [false, true] : [false]) for (let variant = 0; variant < 3; variant++) this.geometry({ helmet, vest, variant });
-    this.geometry({ helmet: false, vest: true, variant: 3 });
+    for (const faction of factions) {
+      for (const vest of [false, true]) for (const helmet of vest && faction !== 'hollow' ? [false, true] : [false]) for (let variant = 0; variant < 3; variant++) this.geometry({ helmet, vest, variant, faction, heavy: false });
+      this.geometry({ helmet: false, vest: true, variant: 3, faction, heavy: false }); if (factions.length > 1) this.geometry({ helmet: true, vest: true, variant: 0, faction, heavy: true });
+    }
   }
-  private geometry(o: Outfit): BufferGeometry { const key = `${o.helmet}${o.vest}${o.variant}`; let g = this.outfits.get(key); if (!g) this.outfits.set(key, (g = outfit(o))); return g; }
+  private geometry(o: Outfit): BufferGeometry { const key = `${o.faction}${o.heavy}${o.helmet}${o.vest}${o.variant}`; let g = this.outfits.get(key); if (!g) this.outfits.set(key, (g = outfit(o))); return g; }
 
   private kept: Body | null = null;
   /** Frees a body. The first one's material stays, because its compiled shader is shared by all later bodies. */
@@ -247,7 +272,7 @@ export class Cast {
     for (const [id, b] of this.bodies) if (!live.has(id)) { this.drop(b); this.bodies.delete(id); }
     for (const e of g.enemies) {
       let b = this.bodies.get(e.id);
-      if (!b) { b = new Body(this.geometry({ vest: e.tier.vest > 0, helmet: e.helmet > 0, variant: e.title ? 3 : Math.floor(e.look * 2.999) }), this.shared, e.def.id); this.bodies.set(e.id, b); this.group.add(b.mesh, b.gun.root); }
+      if (!b) { b = new Body(this.geometry({ vest: e.tier.vest > 0, helmet: e.helmet > 0, variant: e.title ? 3 : e.tier.plate ? 0 : Math.floor(e.look * 2.999), faction: e.faction.id, heavy: !!e.tier.plate }), this.shared, e.def.id); this.bodies.set(e.id, b); this.group.add(b.mesh, b.gun.root); }
       if (!e.dead) b.animate(e, dt);
       else { if (!b.fallen) b.die(e, e.def.kind === 'shotgun' ? 2.6 : 2.4, Math.max(dt, 1 / 120)); b.fall(g, dt); }
       if (g.light) { const [r, gg, bl] = g.light.sample({ x: e.pos.x, y: b.joints[J.neck].y - 0.3, z: e.pos.z }); b.material.baked.value.setRGB(r, gg, bl); for (const m of b.gun.materials) m.baked.value.setRGB(r, gg, bl); }

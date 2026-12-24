@@ -3,18 +3,23 @@ import {
 } from '../../core/math.ts';
 import { ARMOUR, NOISE, SUPPRESSION } from '../../data/balance.ts';
 import { TIERS, type TierDef, type TierId } from '../../data/enemies.ts';
+import { FACTIONS, type FactionDef } from '../../data/factions.ts';
 import { WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons.ts';
 import { SURFACES } from '../../data/surfaces.ts';
 import { type Body, SIGHT } from '../collision.ts';
 import type { Callout, Zone } from '../events.ts';
 import type { GameSim } from '../game.ts';
+import type { Machine } from '../machines.ts';
+import type { ItemId } from '../../data/items.ts';
 import { type Pose, rayCapsule } from '../hitbox.ts';
 import { type CoverPick, findCover, findFlank, hiddenFrom, searchPoints } from './positions.ts';
 import { glimpse, sightGain } from './senses.ts';
 import type { Knowledge, Squad } from './squad.ts';
 
 export type Awareness = 'unaware' | 'suspicious' | 'searching' | 'combat';
-export type Task = 'patrol' | 'look' | 'sweep' | 'engage' | 'toCover' | 'inCover' | 'peek' | 'flank' | 'advance' | 'retreat' | 'hold';
+/** Somebody an enemy may fight: the player, or a member of another faction. */
+export interface Foe { readonly id: number; readonly pos: V3; readonly pose: Pose; readonly speed: number; dead: boolean; eye(): V3 }
+export type Task = 'push' | 'alarm' | 'radio' | 'patrol' | 'look' | 'sweep' | 'engage' | 'toCover' | 'inCover' | 'peek' | 'flank' | 'advance' | 'retreat' | 'hold';
 
 export interface EnemySpawn { tier: TierId; pos: V3; yaw: number; route: V3[]; weapon?: WeaponId; name?: string }
 
@@ -22,6 +27,13 @@ export class Enemy {
   readonly id: number;
   readonly tier: TierDef;
   readonly squad: Squad;
+  readonly faction: FactionDef;
+  /** Who is being fought or was last noticed. */
+  foe: Foe;
+  /** A key or pass that can be taken from the body. */
+  key: ItemId | null = null;
+  /** Rounds in a full magazine or belt. */
+  readonly full: number;
   readonly body: Body;
   readonly pose: Pose = { pos: v3(), yaw: 0, crouch: 0, lean: 0 };
   readonly def: WeaponDef;
@@ -41,7 +53,7 @@ export class Enemy {
   task: Task = 'patrol';
   /** 0 calm to 1 certain. */
   alert = 0;
-  /** True only while a line-of-sight test to the player succeeds. */
+  /** True only while a line-of-sight test to the foe succeeds. */
   sees = false;
   known: Knowledge | null = null;
   suppression = 0;
@@ -96,18 +108,25 @@ export class Enemy {
   private suppressShots = 0;
   private hurtAt = -99;
   private seenBodies = new Set<number>();
+  private lag = 0; private fightT = 0; private panel: Machine | null = null; private haste = false;
 
   constructor(g: GameSim, id: number, squad: Squad, spawn: EnemySpawn) {
     this.g = g; this.id = id; this.squad = squad; squad.members.push(this);
-    this.tier = TIERS[spawn.tier];
+    const F = (this.faction = FACTIONS[squad.faction]), T = TIERS[spawn.tier], c = spawn.pos.y < -2 || !g.condition ? null : g.condition;
+    this.tier = {
+      ...T, weapons: F.weapons[spawn.tier], reaction: T.reaction * F.reaction, flank: Math.min(0.9, T.flank * F.flank), aggression: Math.min(1, T.aggression * F.aggression),
+      helmetChance: T.helmetChance * F.helmet, hearing: T.hearing * (c?.hearing ?? 1), sight: { ...T.sight, range: T.sight.range * F.sight * (c?.sight ?? 1) },
+    };
+    this.foe = g.player;
     this.title = spawn.name;
     this.look = g.rng.next();
     this.def = WEAPONS[spawn.weapon ?? pickWeighted(this.tier.weapons, g.rng.next())];
-    this.rounds = this.def.capacity;
+    this.full = this.def.reload.type === 'magazine' ? this.tier.belt ?? this.def.capacity : this.def.capacity;
+    this.rounds = this.full;
     this.mags = this.tier.spareMags;
     this.health = this.tier.health;
     this.vest = this.tier.vest;
-    this.helmet = !spawn.name && g.rng.chance(this.tier.helmetChance) ? 60 : 0;
+    this.helmet = !spawn.name && g.rng.chance(this.tier.helmetChance) ? (this.tier.plate ? 110 : 60) : 0;
     this.body = { pos: copy(spawn.pos), vel: v3(), radius: 0.28, height: 1.75, grounded: true, surface: 'concrete' };
     this.yaw = this.aimYaw = spawn.yaw;
     this.route = spawn.route;
@@ -125,6 +144,13 @@ export class Enemy {
 
   update(dt: number): void {
     if (this.dead) return;
+    // Far from the action a patrol moves in coarse steps, which nobody can see.
+    if (this.awareness === 'unaware') {
+      const far = dist2d(this.pos, this.g.player.pos); this.lag += dt;
+      if (far > 62 && this.lag < (far > 105 ? 0.28 : 0.11)) return;
+      dt = this.lag;
+    }
+    this.lag = 0;
     this.suppression = Math.max(0, this.suppression - SUPPRESSION.enemyDecay * dt);
     this.flinch = Math.max(0, this.flinch - dt * 2.6);
     this.wary = Math.max(0, this.wary - dt * 0.02);
@@ -151,33 +177,28 @@ export class Enemy {
   // ---- Senses ---------------------------------------------------------------------------------------------------
 
   private perceive(step: number): void {
-    const p = this.g.player;
+    const p = this.g.player, fighting = this.awareness === 'combat', eye = this.eye(), rival = this.g.rivalNear(this);
     this.sees = false;
-    if (p.dead) { this.alert = Math.max(0, this.alert - step * 0.3); return; }
-    const eye = this.eye(), d = dist(eye, p.pos);
-    const range = this.tier.sight.range * 1.35;
-    if (d < range) {
-      const look = this.awareness === 'combat' ? this.aimYaw : this.headYaw();
-      const off = Math.abs(angleDelta(look, yawOf(sub(p.pos, eye))));
-      const cone = this.awareness === 'combat' ? 95 * DEG : this.tier.sight.halfAngle * DEG;
-      if (off < cone || d < 2.2) {
-        const view = glimpse(this.g.world, eye, p.pose);
-        if (view.fraction > 0 && view.point) {
-          if (this.awareness === 'combat') {
-            this.spot(view.point, step);
-          } else {
-            const gain = sightGain(this.tier, {
-              eye, lookYaw: look, target: p.pose, targetSpeed: p.speed, fraction: view.fraction, light: this.g.lightAt(p.pos),
-            }) * (this.awareness === 'unaware' ? 1 : 1.8) * (1 + this.wary);
-            if (gain > 0) {
-              this.alert = Math.min(1, this.alert + gain * step);
-              if (this.alert >= 1) { this.spot(view.point, step); this.enterCombat(); }
-              else if (this.alert > 0.4) this.notice(p.pos, 1.5 + d * 0.06, 0.5);
-              return;
-            }
-          }
-        }
-      }
+    if (p.dead && !rival) { this.alert = Math.max(0, this.alert - step * 0.3); return; }
+    const look = fighting ? this.aimYaw : this.headYaw(), range = this.tier.sight.range * 1.35, cone = fighting ? 95 * DEG : this.tier.sight.halfAngle * DEG;
+    const all = new Set<Foe>(fighting ? [this.foe, p] : [p]); if (rival) all.add(rival);
+    let best: { foe: Foe; point: V3; score: number; d: number } | null = null;
+    for (const t of all) {
+      const d = dist(eye, t.pos);
+      if (t.dead || d > range || (Math.abs(angleDelta(look, yawOf(sub(t.pos, eye)))) > cone && d > 2.2)) continue;
+      const view = glimpse(this.g.world, eye, t.pose);
+      if (!view.point) continue;
+      // A torch gives its owner away, however dark it is.
+      const torch = t === p && p.torch;
+      const score = fighting ? 1 / (d + 4) * (t === this.foe ? 1.6 : 1) : sightGain(this.tier, { eye, lookYaw: look, target: t.pose, targetSpeed: t.speed, fraction: view.fraction, light: torch ? 1 : this.g.lightAt(t.pos) }) * (torch ? 1.5 : 1);
+      if (score > (best?.score ?? 0)) best = { foe: t, point: view.point, score, d };
+    }
+    if (best && fighting) { if (best.foe !== this.foe) { this.foe = best.foe; this.exposure = 0; } this.spot(best.point, step); }
+    else if (best) {
+      this.alert = Math.min(1, this.alert + best.score * (this.awareness === 'unaware' ? 1 : 1.8) * (1 + this.wary) * step);
+      if (this.alert >= 1) { this.foe = best.foe; this.spot(best.point, step); this.enterCombat(); }
+      else if (this.alert > 0.4) this.notice(best.foe.pos, 1.5 + best.d * 0.06, 0.5);
+      return;
     }
     if (this.sees) return;
     this.exposure = Math.max(0, this.exposure - step * 0.8);
@@ -191,12 +212,12 @@ export class Enemy {
     this.lastSeen = this.now;
     this.exposure += step;
     this.lost = false;
-    this.known = { pos: copy(this.g.player.pos), time: this.now, error: 0, seen: true };
+    this.known = { pos: copy(this.foe.pos), time: this.now, error: 0, seen: true, who: this.foe };
   }
 
   private lookForBodies(eye: V3): void {
     for (const e of this.g.enemies) {
-      if (!e.dead || this.seenBodies.has(e.id) || dist(e.pos, eye) > 15) continue;
+      if (!e.dead || e.faction !== this.faction || this.seenBodies.has(e.id) || dist(e.pos, eye) > 15) continue;
       if (Math.abs(angleDelta(this.headYaw(), yawOf(sub(e.pos, eye)))) > this.tier.sight.halfAngle * DEG) continue;
       if (!this.g.world.clear(eye, { x: e.pos.x, y: e.pos.y + 0.3, z: e.pos.z }, SIGHT)) continue;
       this.seenBodies.add(e.id);
@@ -232,16 +253,20 @@ export class Enemy {
     if (line === 'contact' || line === 'covering' || line === 'flanking' || line === 'advancing') {
       if (this.sees) return;
       if (!this.known || this.known.time < info.time) this.known = { ...info, pos: copy(info.pos), error: Math.max(info.error, 1.5), seen: false };
+      if (info.who && !info.who.dead) this.foe = info.who;
       if (this.awareness !== 'combat') { this.lastSeen = this.now; this.enterCombat(); }
     } else if ((line === 'searching' || line === 'body' || line === 'lost' || line === 'hit') && (this.awareness === 'unaware' || this.awareness === 'suspicious')) {
       this.investigate({ ...info, pos: copy(line === 'hit' ? from.pos : info.pos), error: 5, seen: false });
     }
   }
 
-  suppress(distance: number): void {
+  /** Told where to go by radio. */
+  summon(pos: V3): void { this.haste = true; this.wary = 1; this.investigate({ pos: copy(pos), time: this.now, error: 5, seen: false }); this.wait = this.g.rng.range(0, 1.2); }
+
+  suppress(distance: number, by = 0): void {
     if (distance < SUPPRESSION.enemyRadius) this.suppression = clamp01(this.suppression + SUPPRESSION.enemyPerMiss);
     if (this.awareness === 'unaware' || this.awareness === 'suspicious') {
-      const p = this.g.player.pos, e = dist(p, this.pos) * 0.18;
+      const p = this.g.foeOf(by).pos, e = dist(p, this.pos) * 0.18;
       this.investigate({ pos: { x: p.x + this.g.rng.range(-e, e), y: p.y, z: p.z + this.g.rng.range(-e, e) }, time: this.now, error: e, seen: false });
     }
   }
@@ -283,17 +308,18 @@ export class Enemy {
     this.react = this.tier.reaction * this.g.rng.range(0.8, 1.25) * (calm ? 1 : 0.55);
     this.announced = false;
     this.lost = false;
+    this.haste = false; this.fightT = 0; this.panel = null;
     this.peeks = 0;
     this.exposure = 0;
     this.cover = null;
-    this.setTask('engage', this.g.rng.range(0.8, 1.8));
+    this.setTask(this.tier.plate ? 'push' : 'engage', this.g.rng.range(0.8, 1.8));
     this.stop();
   }
 
   private calmDown(): void {
     this.awareness = 'unaware';
     this.alert = 0;
-    this.wary = 0.6;
+    this.wary = 0.6; this.haste = false; this.foe = this.g.player;
     this.known = null;
     this.setTask('patrol', 0);
     this.say('giveUp');
@@ -317,9 +343,10 @@ export class Enemy {
     const goal = this.route[this.routeAt];
     if (this.goTo(goal, this.tier.walk)) {
       this.routeAt = (this.routeAt + 1) % this.route.length;
-      this.wait = this.g.rng.range(1.5, 5);
+      this.wait = this.g.rng.range(...this.faction.linger);
       this.lookFrom = this.yaw;
       this.pathGoal = null;
+      if (this.g.rng.chance(0.3) && dist2d(this.pos, this.g.player.pos) < 45) this.say('chatter');
     }
   }
 
@@ -345,8 +372,9 @@ export class Enemy {
       this.aimYaw = this.lookFrom + Math.sin((this.wait + this.id) * 2.1) * 1.3;
       return;
     }
-    if (!this.points.length || this.taskT > 45) { this.calmDown(); return; }
-    if (this.goTo(this.points[0], this.wary > 0.5 ? 2.3 : 1.7) || this.stuckCount > 3) {
+    if (!this.points.length || this.taskT > (this.haste ? 90 : 45)) { this.calmDown(); return; }
+    if (this.haste && dist2d(this.points[0], this.pos) < 16) this.haste = false;
+    if (this.goTo(this.points[0], this.haste ? this.tier.run * 0.92 : Math.min(this.tier.run, this.wary > 0.5 ? 2.3 : 1.7)) || this.stuckCount > 3) {
       this.points.shift();
       this.pathGoal = null;
       this.stuckCount = 0;
@@ -359,12 +387,17 @@ export class Enemy {
 
   private threatEye(): V3 {
     const k = this.known!;
-    return this.sees ? this.g.player.eye() : { x: k.pos.x, y: k.pos.y + 1.5, z: k.pos.z };
+    return this.sees ? this.foe.eye() : { x: k.pos.x, y: k.pos.y + 1.5, z: k.pos.z };
   }
 
   private combat(dt: number): void {
     if (!this.known) { this.calmDown(); return; }
-    if (this.g.player.dead) { this.stop(); this.wantCrouch = false; if (this.now - this.lastSeen > 5) this.calmDown(); return; }
+    if (this.foe.dead) {
+      this.stop(); this.wantCrouch = false;
+      if (this.foe.id > 0 && !this.g.player.dead) { if (this.now - this.lastSeen > 1.2) { const at = copy(this.foe.pos); this.foe = this.g.player; this.investigate({ pos: at, time: this.now, error: 6, seen: false }); } }
+      else if (this.now - this.lastSeen > 5) this.calmDown();
+      return;
+    }
     if (this.react > 0) {
       this.react -= dt;
       this.stop();
@@ -376,13 +409,18 @@ export class Enemy {
     }
     this.taskT += dt;
     this.decideT -= dt;
+    this.fightT += dt;
     const unseen = this.now - this.lastSeen;
     if (!this.lost && unseen > 5) { this.lost = true; this.say('lost'); }
     if (this.rounds <= 0 && this.reloading <= 0) this.reload();
     if (!this.broke && this.health < this.tier.retreatBelow) { this.retreat(); }
 
+    if (this.mayCall()) this.beginCall();
     switch (this.task) {
-      case 'engage': this.engage(unseen); break;
+      case 'push': this.push(unseen); break;
+      case 'alarm': this.toPanel(); break;
+      case 'radio': this.onRadio(); break;
+      case 'engage': if (this.tier.plate) this.push(unseen); else this.engage(unseen); break;
       case 'toCover': case 'advance': case 'retreat': this.runToCover(unseen); break;
       case 'inCover': this.inCover(unseen); break;
       case 'peek': this.peek(unseen); break;
@@ -391,12 +429,53 @@ export class Enemy {
     }
   }
 
+  // Calling for help: a run to an alarm panel when one is near, otherwise a radio call from where he stands. Both take time and can be stopped.
+
+  private mayCall(): boolean {
+    const q = this.squad;
+    return q.caller === this && this.fightT > 5 && this.foe.id === 0 && this.now > q.nextCall && q.calls < 2 && this.task !== 'alarm' && this.task !== 'radio' && this.reloading <= 0 && !this.broke && this.suppression < 0.5
+      && this.now - this.hurtAt > 1.5 && this.g.response.left(q) > 0 && (this.task === 'inCover' || this.now - this.lastSeen > 1 || this.fightT > 9);
+  }
+  private beginCall(): void {
+    this.squad.calls++; this.stop();
+    const panel = this.g.response.panelNear(this.pos, 34);
+    if (panel) { this.panel = panel; this.pathGoal = null; this.stuckCount = 0; this.setTask('alarm', 16); this.say('alarm'); return; }
+    this.setTask('radio', 4.2); this.say('radio'); this.g.emit({ type: 'alarm', phase: 'calling', how: 'radio', pos: this.eye() });
+  }
+  private endCall(done: boolean, how: 'radio' | 'panel'): void {
+    this.panel = null; this.squad.nextCall = this.now + 14;
+    if (done) this.g.response.raise(this.squad, this.known!.pos, how, this.pos); else this.g.emit({ type: 'alarm', phase: 'stopped', how, pos: this.eye() });
+    this.setTask('engage', 1.2);
+  }
+  private toPanel(): void {
+    const m = this.panel!; this.wantCrouch = false;
+    if (m.lamp !== 'green' || this.taskT > this.taskDur || this.stuckCount > 3) { this.stuckCount = 0; this.endCall(false, 'panel'); return; }
+    const front = { x: m.pos.x - Math.sin(m.yaw) * 0.55, y: m.pos.y - 1.35, z: m.pos.z - Math.cos(m.yaw) * 0.55 };
+    if (this.goTo(front, this.tier.run)) { this.stop(); if (this.taskDur < 90) { this.setTask('alarm', 99); this.g.emit({ type: 'alarm', phase: 'calling', how: 'panel', pos: this.eye() }); } if (this.taskT > 1.8) this.endCall(true, 'panel'); }
+  }
+  private onRadio(): void {
+    this.stop(); this.wantCrouch = true;
+    if (this.taskT > 0.3 && (this.now - this.hurtAt < 0.3 || this.suppression > 0.8)) { this.endCall(false, 'radio'); return; }
+    if (this.taskT > this.taskDur) this.endCall(true, 'radio');
+  }
+
+  /** Heavies do not hide. They walk at the last known position and keep firing at it. */
+  private push(unseen: number): void {
+    if (this.task !== 'push') this.setTask('push', 0);
+    this.wantCrouch = false; this.wantFire = this.reloading <= 0;
+    if (unseen > 10) { this.beginHunt(); return; }
+    if (!this.sees && this.suppressShots <= 0 && unseen < 6 && this.pause <= 0 && this.known!.error < 5) { this.suppressShots = this.g.rng.int(5, 10); if (this.g.rng.chance(0.4)) this.say('pushing'); }
+    const near = dist2d(this.pos, this.known!.pos), close = this.def.kind === 'shotgun' ? 5 : 9;
+    if (this.reloading > 0 || (this.sees && near < close) || near < 1.5) { this.stop(); return; }
+    if (this.goTo(this.known!.pos, this.tier.run * (this.sees ? 0.8 : 1)) || this.stuckCount > 3) { this.stuckCount = 0; this.stop(); if (unseen > 3) this.beginHunt(); }
+  }
+
   private ideal(): number { return this.def.kind === 'shotgun' ? 8 : this.def.kind === 'rifle' ? 20 : 14; }
 
   /** Picks cover and starts moving there. Falls back to fighting from here. */
   private seekCover(kind: 'toCover' | 'advance' | 'retreat'): boolean {
     const eye = this.threatEye();
-    const taken = this.g.enemies.filter((e) => e !== this && !e.dead && e.cover).map((e) => e.cover!.hide);
+    const taken = this.g.enemies.filter((e) => e !== this && !e.dead && e.cover && e.awareness === 'combat').map((e) => e.cover!.hide);
     const d = dist2d(this.pos, eye);
     const pick = findCover(this.g.world, this.g.nav, this.g.rng, this.pos, eye, taken, {
       maxMove: kind === 'retreat' ? 24 : kind === 'advance' ? 17 : 13,
@@ -421,7 +500,7 @@ export class Enemy {
     this.wantFire = true;
     this.stop();
     // Drop to a knee at range, stay mobile up close.
-    this.wantCrouch = this.sees && dist(this.pos, this.g.player.pos) > 13 && this.id % 2 === 0;
+    this.wantCrouch = this.sees && dist(this.pos, this.foe.pos) > 13 && this.id % 2 === 0;
     const pressed = this.suppression > 0.35 || this.now - this.hurtAt < 0.5 || this.reloading > 0;
     if (this.decideT > 0) return;
     if (pressed || this.taskT > this.taskDur || unseen > 0.8) {
@@ -504,7 +583,7 @@ export class Enemy {
       return;
     }
     // Caught in the open by the target: fight from here.
-    if (this.sees && unseen < 0.2 && dist(this.pos, this.g.player.pos) < 11) this.setTask('engage', this.g.rng.range(1, 2));
+    if (this.sees && unseen < 0.2 && dist(this.pos, this.foe.pos) < 11) this.setTask('engage', this.g.rng.range(1, 2));
   }
 
   private runToCover(unseen: number): void {
@@ -517,13 +596,13 @@ export class Enemy {
       return;
     }
     if (this.taskT > this.taskDur || this.stuckCount > 3) { this.stuckCount = 0; this.setTask('engage', 1.5); }
-    else if (this.task === 'advance' && unseen < 0.1 && this.taskT > 1.4 && dist(this.pos, this.g.player.pos) < 8) this.setTask('engage', 1.2);
+    else if (this.task === 'advance' && unseen < 0.1 && this.taskT > 1.4 && dist(this.pos, this.foe.pos) < 8) this.setTask('engage', 1.2);
   }
 
   private inCover(unseen: number): void {
     this.stop();
     this.wantCrouch = true;
-    if (this.rounds < this.def.capacity * 0.45 && this.reloading <= 0) this.reload();
+    if (this.rounds < this.full * 0.45 && this.reloading <= 0) this.reload();
     // Spotted while hiding: the cover no longer works.
     if (this.sees && this.taskT > 0.35 && !hiddenFrom(this.g.world, this.pos, this.threatEye())) {
       this.wantFire = true;
@@ -662,14 +741,14 @@ export class Enemy {
     // The body follows the aim, or the direction of travel when running.
     const face = this.running ? travel : this.aimYaw;
     this.yaw = turnTowards(this.yaw, face, this.tier.turn * 1.3 * dt);
-    const want = this.awareness === 'combat' ? (this.running ? 0.35 : 1) : this.awareness === 'searching' ? 0.8 : this.awareness === 'suspicious' ? 0.55 : 0;
+    const want = this.task === 'radio' || (this.task === 'alarm' && !this.running) ? 0.2 : this.awareness === 'combat' ? (this.running ? 0.35 : 1) : this.awareness === 'searching' ? 0.8 : this.awareness === 'suspicious' ? 0.55 : 0;
     this.ready = damp(this.ready, want, 7, dt);
   }
 
   private reload(): void {
     if (this.mags <= 0 || this.reloading > 0) return;
     const r = this.def.reload;
-    this.reloadTotal = this.reloading = r.type === 'magazine' ? (this.rounds > 0 ? r.tactical.dur : r.empty.dur) * 1.15 : 3.2;
+    this.reloadTotal = this.reloading = r.type === 'magazine' ? (this.rounds > 0 ? r.tactical.dur : r.empty.dur) * (this.tier.belt ? 1.9 : 1.15) : 3.2;
     this.burst = 0;
     this.say('reloading');
     this.g.emit({ type: 'mech', actor: this.id, sound: 'magOut', weapon: this.def.id, pos: this.gunPoint() });
@@ -677,7 +756,7 @@ export class Enemy {
 
   private friendInLine(from: V3, dir: V3, range: number): boolean {
     for (const e of this.g.enemies) {
-      if (e === this || e.dead) continue;
+      if (e === this || e.dead || e.faction !== this.faction) continue;
       const a = { x: e.pos.x, y: e.pos.y + 0.3, z: e.pos.z }, c = { x: e.pos.x, y: e.pos.y + 1.7, z: e.pos.z };
       if (rayCapsule(from, dir, a, c, 0.45, range) !== Infinity) return true;
     }
@@ -691,7 +770,7 @@ export class Enemy {
     if (this.reloading > 0) {
       this.reloading -= dt;
       if (this.reloading <= 0) {
-        this.mags--; this.rounds = this.def.capacity;
+        this.mags--; this.rounds = this.full;
         this.g.emit({ type: 'mech', actor: this.id, sound: 'magIn', weapon: this.def.id, pos: this.gunPoint() });
       }
       return;
@@ -712,7 +791,7 @@ export class Enemy {
     // Error shrinks the longer the target stays exposed.
     const t = this.tier.aim;
     let cone = t.settled + (t.start - t.settled) * Math.exp(-this.exposure / t.settle);
-    cone += Math.min(1.6, this.g.player.speed * 0.26) + this.speed * 0.5 + this.suppression * 2.4 + this.flinch * 5 + this.kick;
+    cone += Math.min(1.6, this.foe.speed * 0.26) + this.speed * 0.5 + this.suppression * 2.4 + this.flinch * 5 + this.kick;
     if (!this.squad.requestToken(this, this.now)) cone *= 1.7;
     if (!this.sees) cone += 1.6;
     const r = this.g.rng;
@@ -745,22 +824,25 @@ export class Enemy {
   // ---- Damage ---------------------------------------------------------------------------------------------------
 
   /** Returns damage dealt after armour. */
-  hurt(raw: number, zone: Zone, dir: V3): { dealt: number; armoured: boolean } {
-    let dmg = raw, armoured = false;
-    if (zone === 'torso' && this.vest > 0) { armoured = true; dmg *= 1 - ARMOUR.vest.absorb; this.vest = Math.max(0, this.vest - raw * ARMOUR.vest.wear); }
+  hurt(raw: number, zone: Zone, dir: V3, by: Foe = this.g.player): { dealt: number; armoured: boolean } {
+    let dmg = raw, armoured = false; const P = this.tier.plate, f = dirFrom(this.yaw, 0), behind = dir.x * f.x + dir.z * f.z > 0.1;
+    if (P && zone === 'limb') dmg *= P.limb;
+    else if (P && zone === 'torso' && behind) dmg *= P.back;
+    else if (P && zone === 'torso') { if (this.vest > 0) { armoured = true; dmg *= P.front; this.vest = Math.max(0, this.vest - raw * P.wear); } }
+    else if (zone === 'torso' && this.vest > 0) { armoured = true; dmg *= 1 - ARMOUR.vest.absorb; this.vest = Math.max(0, this.vest - raw * ARMOUR.vest.wear); }
     else if (zone === 'head' && this.helmet > 0) { armoured = true; dmg *= 1 - ARMOUR.helmet.absorb; this.helmet = Math.max(0, this.helmet - raw * ARMOUR.helmet.wear); }
     this.health -= dmg;
-    this.flinch = Math.min(1, this.flinch + 0.35 + dmg / 90);
+    this.flinch = Math.min(1, this.flinch + (P ? dmg / 130 : 0.35 + dmg / 90));
     this.flinchDir = copy(dir);
     this.flinchZone = zone;
     this.hurtAt = this.now;
-    this.suppression = clamp01(this.suppression + 0.3);
+    this.suppression = clamp01(this.suppression + (P ? 0.08 : 0.3));
     if (this.health <= 0) { this.die(); return { dealt: dmg, armoured }; }
     if (this.awareness !== 'combat') {
       // Pain tells the direction, not the exact place.
-      const d = Math.min(22, dist(this.pos, this.g.player.pos)) * this.g.rng.range(0.75, 1.2);
+      const d = Math.min(22, dist(this.pos, by.pos)) * this.g.rng.range(0.75, 1.2); this.foe = by;
       const guess = mad(this.pos, dir, -d);
-      this.known = { pos: { x: guess.x, y: this.pos.y, z: guess.z }, time: this.now, error: 5, seen: false };
+      this.known = { pos: { x: guess.x, y: this.pos.y, z: guess.z }, time: this.now, error: 5, seen: false, who: by };
       this.lastSeen = this.now;
       this.enterCombat();
       this.announced = true;
@@ -778,6 +860,8 @@ export class Enemy {
     this.sees = false;
     this.cover = null;
     if (this.squad.flanker === this) this.squad.flanker = null;
+    if (this.task === 'radio' || (this.task === 'alarm' && this.taskDur > 90)) this.g.emit({ type: 'alarm', phase: 'stopped', how: this.task === 'radio' ? 'radio' : 'panel', pos: this.eye() });
+    if (this.squad.caller === this) this.squad.caller = this.squad.alive().find((e) => !e.tier.plate) ?? null;
     const witness = this.squad.alive().find((e) => e.awareness === 'combat' && dist(e.pos, this.pos) < 22);
     witness?.say('manDown');
   }

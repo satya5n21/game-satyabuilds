@@ -6,6 +6,8 @@ import { estimate, loadedRounds } from '../sim/armoury.ts';
 import type { GameEvent } from '../sim/events.ts';
 import type { GameSim } from '../sim/game.ts';
 import { type Camera, Vector3 } from 'three';
+import { FACTIONS } from '../data/factions.ts';
+import { ZONE_NAME, zoneAt } from '../levels/district.ts';
 import type { Goal } from '../sim/mission.ts';
 import { type Settings, keyName } from './settings.ts';
 
@@ -45,14 +47,16 @@ export class Hud {
     this.stamina = new Panel('stamina', this.root); this.staminaBar = el('fill', el('bar', this.stamina.root));
     this.stance = new Panel('stance', this.root); this.objective = new Panel('objective', this.root);
     this.fps = el('fps', this.root); this.exit = el('exit', this.root); this.exitName = el('exit-name', this.exit); this.exitLeft = el('exit-left', this.exit); this.marks = el('marks', this.root);
+    this.signal = el('signal', this.root); el('signal-name', this.signal).textContent = 'Receiver'; this.signalBars = Array.from({ length: 8 }, () => el('tick', this.signal, 'i'));
   }
+  private signal: HTMLElement; private signalBars: HTMLElement[]; private zone = ''; private talk = 0; private calling = false;
   private exit: HTMLElement; private exitName: HTMLElement; private exitLeft: HTMLElement; private marks: HTMLElement; private marksT = 0; private spots: { el: HTMLElement; dist: HTMLElement; pos: V3 }[] = [];
 
   private set(e: HTMLElement, t: string): void { if (this.text.get(e) !== t) { this.text.set(e, t); e.textContent = t; } }
 
   reset(): void {
     for (const a of this.arcs) a.el.remove(); for (const l of this.lines) l.el.remove();
-    this.arcs = []; this.lines = []; this.notices.replaceChildren(); this.last = { stance: '', slot: -1, state: '', item: -1 }; for (const s of this.spots) s.el.remove(); this.spots = []; this.marksT = 0; this.exit.classList.remove('on'); this.weapon.hide(); this.body.hide(); this.objective.hide(); this.stance.hide(); this.markerT = 0;
+    this.arcs = []; this.lines = []; this.notices.replaceChildren(); this.last = { stance: '', slot: -1, state: '', item: -1 }; for (const s of this.spots) s.el.remove(); this.spots = []; this.marksT = 0; this.exit.classList.remove('on'); this.weapon.hide(); this.body.hide(); this.objective.hide(); this.stance.hide(); this.markerT = 0; this.zone = ''; this.calling = false;
   }
 
   notice(text: string): void {
@@ -77,7 +81,10 @@ export class Hud {
     const m = g.mission!; this.showGoals(m.goals(), seconds); this.marksT = seconds;
     for (const s of this.spots) s.el.remove(); this.spots = [];
     const put = (name: string, pos: V3, cls: string): void => { const e = el(`mark ${cls}`, this.marks); el('mark-name', e).textContent = name; this.spots.push({ el: e, dist: el('mark-dist', e), pos: { x: pos.x, y: pos.y + 1.6, z: pos.z } }); };
-    if (!m.primaryDone()) put(m.place.name, m.place.centre, 'goal'); for (const x of m.exits) put(`Way out: ${x.name}`, x.pos, 'out');
+    if (!m.primaryDone()) put(m.place.name, m.place.centre, 'goal'); for (const w of m.ways()) {
+      put(`${w.open ? 'Way out' : 'Closed way out'}: ${w.exit.name}`, w.exit.pos, w.open ? 'out' : 'out shut'); const n = w.exit.needs; if (!w.open && n!.kind === 'power') put(n!.label, n!.at, 'out');
+      const l = el(`goal way${w.open ? '' : ' shut'}`, this.objective.root); l.textContent = w.text;
+    }
   }
 
   /** Moves the signs with the view. */
@@ -112,15 +119,23 @@ export class Hud {
         return;
       case 'callout': {
         if (!this.s.captions) return;
+        if (Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z) > 55) return;
         // Several enemies saying the same thing at once read as one line.
         if (this.lines.some((x) => x.text === e.line && x.t > 1.2)) return;
-        const l = el('caption', this.captions), arrow = el('arrow', l, 'span'), t = el('line', l, 'span'); t.textContent = LINES[e.line].text;
-        this.lines.push({ el: l, pos: e.pos, t: 2.6, arrow, text: e.line });
+        const l = el('caption', this.captions), arrow = el('arrow', l, 'span'), t = el('line', l, 'span'); const f = e.line === 'chatter' ? g.enemies.find((q) => q.id === e.actor)?.faction ?? FACTIONS.ashline : null; t.textContent = f ? f.chatter[this.talk++ % f.chatter.length] : LINES[e.line].text;
+        this.lines.push({ el: l, pos: e.pos, t: f ? 5 : 2.6, arrow, text: e.line });
         if (this.lines.length > 4) this.lines.shift()!.el.remove();
         return;
       }
       case 'objective': this.showMission(g, 8); this.notice(e.text); return;
       case 'extract': if (e.phase === 'left') this.notice('You left the way out. The countdown starts over'); return;
+      case 'alarm': {
+        const near = Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z) < 60;
+        if (e.phase === 'calling' && near) { this.calling = true; this.notice(e.how === 'radio' ? 'Someone is calling for help on the radio' : 'Someone is at the alarm panel'); }
+        else if (e.phase === 'stopped' && this.calling) { this.calling = false; this.notice(e.how === 'radio' ? 'The radio call was cut off' : 'The alarm was not raised'); }
+        else if (e.phase === 'raised') { this.calling = false; this.notice('Alarm raised. More of them are coming'); }
+        return;
+      }
       case 'bleed': this.body.show(4); if (e.started) this.notice('You are bleeding'); return;
       case 'heal': this.body.show(4); return;
       case 'cleared': this.objective.show(8); this.set(this.objective.root, `Yard clear. ${g.shotsHit} of ${g.shotsFired} shots hit`); return;
@@ -156,11 +171,15 @@ export class Hud {
     const t = g.target;
     this.prompt.classList.toggle('on', !!t); this.dot.classList.toggle('on', !!t && h.ads < 0.5);
     if (g.searching) { this.prompt.classList.add('on'); this.set(this.prompt, `Searching. ${keyName(S.keys.interact)} to stop`); }
+    else if (g.working) { this.prompt.classList.add('on'); this.set(this.prompt, `Stay with it. ${keyName(S.keys.interact)} to stop`); }
     else if (t) this.set(this.prompt, `${keyName(S.keys.interact)}   ${t.label}`);
-    const part = h.state === 'use' && h.using ? h.t / h.dur : g.searching ? g.searching.t / g.searching.stash.time : -1; this.use.classList.toggle('on', part >= 0);
+    const part = h.state === 'use' && h.using ? h.t / h.dur : g.searching ? g.searching.t / g.searching.stash.time : g.working ? g.working.t / g.working.machine.time : -1; this.use.classList.toggle('on', part >= 0);
     if (part >= 0) (this.useBar.firstElementChild as HTMLElement).style.transform = `scaleX(${clamp01(part)})`;
     const m = g.mission; this.exit.classList.toggle('on', !!m && (!!m.leaving || m.outcome === 'extracted'));
     if (m?.leaving) { this.set(this.exitName, m.outcome ? 'Extracted' : `Leaving by ${m.leaving.exit.name}`); this.set(this.exitLeft, m.outcome ? '' : (Math.max(0, EXTRACT.seconds - m.leaving.t)).toFixed(1)); }
+
+    const power = m && !m.outcome ? m.signal() : null; this.signal.classList.toggle('on', !!power); if (power) this.signalBars.forEach((b, i) => b.classList.toggle('lit', power * 8 > i + 0.4));
+    if (m) { const z = zoneAt(p.pos); if (z !== this.zone) { if (this.zone) this.notice(ZONE_NAME[z]); this.zone = z; } }
 
     this.cross.classList.toggle('on', S.crosshair && !!w && h.ads < 0.3 && !p.sprinting && !p.dead);
     if (S.crosshair && w) this.cross.style.setProperty('--gap', `${Math.round(h.spread(w, p) * 9 + 3)}px`);

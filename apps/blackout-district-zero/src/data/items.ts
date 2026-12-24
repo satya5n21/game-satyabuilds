@@ -9,7 +9,7 @@ export type ItemId =
   | 'bandage' | 'medkit' | 'ration' | 'peaches' | 'cola'
   | 'patrolVest' | 'ridgeHelmet' | 'chestRig' | 'assaultRig' | 'dayPack' | 'fieldPack'
   | 'watch' | 'necklace' | 'coins' | 'lighter' | 'phone' | 'camera' | 'laptop' | 'drive' | 'copper' | 'tools' | 'radio' | 'pills' | 'battery' | 'silverware' | 'whisky' | 'cash'
-  | 'dossier' | 'medCase' | 'dogTag';
+  | 'dossier' | 'medCase' | 'dogTag' | 'keyHollow' | 'keyMeridian';
 
 export interface ItemDef {
   id: ItemId;
@@ -73,6 +73,8 @@ const list: ItemDef[] = [
   { id: 'dossier', name: 'Document case', kind: 'contract', w: 2, h: 2, weight: 1.4, value: 0, rarity: 'rare', stack: 1, text: 'Sealed. The client wants it back the same way.' },
   { id: 'medCase', name: 'Medical case', kind: 'contract', w: 2, h: 2, weight: 3.4, value: 0, rarity: 'rare', stack: 1, text: 'Insulin and antibiotics, packed in foam. The relief camp is waiting for it.' },
   { id: 'dogTag', name: 'Identity tag', kind: 'contract', w: 1, h: 1, weight: 0.02, value: 0, rarity: 'rare', stack: 1, text: 'Proof for the client. The unit number has been scratched out.' },
+  { id: 'keyHollow', name: 'Grate key', kind: 'contract', w: 1, h: 1, weight: 0.05, value: 0, rarity: 'uncommon', stack: 1, text: 'Hollow Road paints its keys yellow. This one opens the culvert behind the relay mast.' },
+  { id: 'keyMeridian', name: 'Meridian pass', kind: 'contract', w: 1, h: 1, weight: 0.02, value: 0, rarity: 'uncommon', stack: 1, text: 'Plastic card, no photograph. Opens the barrier at the guarded dock.' },
 ];
 
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d])) as Record<ItemId, ItemDef>;

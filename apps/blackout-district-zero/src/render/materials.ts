@@ -7,6 +7,7 @@ export type LightSource = 'map' | 'vertex' | 'object';
 /** Values shared by every material in a level. */
 export interface Shared {
   uRange: IUniform<number>; uSunDir: IUniform<Vector3>; uFogTint: IUniform<Color>; uFogSun: IUniform<Color>; uFogDensity: IUniform<number>; /** Metres of clear air around the eye, inside buildings. */ uFogClear: IUniform<number>; uMacro: IUniform<Texture | null>; uFlash: IUniform<number>;
+  /** Tints for the outdoor layers of the baked light. */ uSkyTint: IUniform<Color>; uSunA: IUniform<Color>; uSunB: IUniform<Color>; /** Brightness of the far skyline. */ uFar: IUniform<number>; /** 0 dry to 1 raining. */ uWet: IUniform<number>;
 }
 
 export function sharedUniforms(level: LevelDef, macro: Texture, range: number): Shared {
@@ -14,6 +15,7 @@ export function sharedUniforms(level: LevelDef, macro: Texture, range: number): 
   return {
     uRange: { value: range }, uSunDir: { value: new Vector3(sun.dir.x, sun.dir.y, sun.dir.z) }, uFogTint: { value: new Color(...fog.color) },
     uFogSun: { value: new Color(...sun.color).multiplyScalar(0.95) }, uFogDensity: { value: fog.density }, uFogClear: { value: 0 }, uMacro: { value: macro }, uFlash: { value: 0 },
+    uSkyTint: { value: new Color(1, 1, 1) }, uSunA: { value: new Color(1, 1, 1) }, uSunB: { value: new Color(0, 0, 0) }, uFar: { value: 1 }, uWet: { value: 0 },
   };
 }
 
@@ -28,33 +30,34 @@ vec3 districtFog(vec3 color, vec3 world) {
   return mix(color, mix(uFogTint, uFogSun, s * 0.62), f);
 }`;
 
-interface Options { light: LightSource; shared: Shared; puddles?: boolean; macro?: boolean; detail?: boolean; fog?: boolean }
+interface Options { light: LightSource; shared: Shared; /** Outdoor layers that belong to the light map. */ sky?: Texture; puddles?: boolean; macro?: boolean; detail?: boolean; fog?: boolean }
 
 /** Extends the standard material with baked light, light-aware reflections, wear and fog. */
 export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial & { baked: IUniform<Color> } {
   const baked: IUniform<Color> = { value: new Color(0.3, 0.3, 0.3) };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, o.shared, { uBaked: baked });
+    Object.assign(s.uniforms, o.shared, { uBaked: baked }, o.sky ? { uSkyMap: { value: o.sky } } : {});
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;${o.detail ? ' varying vec3 vSpot; varying vec3 vSpotN;' : ''}${o.light === 'vertex' ? '\nattribute vec3 aBaked; varying vec3 vBaked;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld; varying vec3 vWorldN;${o.detail ? ' varying vec3 vSpot; varying vec3 vSpotN;' : ''}${o.light === 'vertex' ? '\nattribute vec3 aBaked; attribute vec3 aSky; varying vec3 vBaked; uniform float uRange; uniform vec3 uSkyTint, uSunA, uSunB;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #ifdef USE_INSTANCING
           vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
         #endif
         vWorldN = inverseTransformDirection(transformedNormal, viewMatrix);
-        ${o.light === 'vertex' ? 'vBaked = aBaked;' : ''}
+        ${o.light === 'vertex' ? 'vec3 outer = aSky * aSky; vBaked = (aBaked * aBaked + outer.x * uSkyTint + outer.y * uSunA + outer.z * uSunB) * uRange;' : ''}
         ${o.detail ? (o.light === 'object' ? `vSpot = position * ${o.fog === false ? '5.5' : '2.4'}; vSpotN = normal;` : 'vSpot = vWorld * 0.9; vSpotN = vWorldN;') : ''}`);
     let f = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWorld; varying vec3 vWorldN; uniform float uRange; uniform sampler2D uMacro; uniform vec3 uBaked;
+        varying vec3 vWorld; varying vec3 vWorldN; uniform float uRange; uniform sampler2D uMacro; uniform vec3 uBaked; uniform float uWet;
+        ${o.light === 'map' ? 'uniform sampler2D uSkyMap; uniform vec3 uSkyTint, uSunA, uSunB;' : ''}
         ${o.light === 'vertex' ? 'varying vec3 vBaked;' : ''}
         ${o.detail ? 'varying vec3 vSpot; varying vec3 vSpotN;' : ''}
         ${FOG_GLSL}
         float puddle = 0.0;`)
       .replace('#include <lights_fragment_maps>', /* glsl */ `
-        ${o.light === 'map' ? 'vec3 light = texture2D(lightMap, vLightMapUv).rgb; light = light * light * uRange;'
-    : o.light === 'vertex' ? 'vec3 light = vBaked * vBaked * uRange;'
+        ${o.light === 'map' ? 'vec3 light = texture2D(lightMap, vLightMapUv).rgb, outer = texture2D(uSkyMap, vLightMapUv).rgb; outer *= outer; light = (light * light + outer.x * uSkyTint + outer.y * uSunA + outer.z * uSunB) * uRange;'
+    : o.light === 'vertex' ? 'vec3 light = vBaked;'
       : 'vec3 light = uBaked * mix(0.62, 1.3, vWorldN.y * 0.5 + 0.5);'}
         // Bumps shade ambient light a little, which flat baked light cannot do by itself.
         light *= mix(0.72, 1.08, clamp(dot(geometryNormal, normalize(vNormal)) * 2.0 - 1.0, 0.0, 1.0));
@@ -67,8 +70,8 @@ export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial
         vec2 flat1 = abs(vWorldN.y) > 0.5 ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y);
         vec3 big = texture2D(uMacro, flat1 * 0.043).rgb;
         diffuseColor.rgb *= 0.72 + big.r * 0.56;
-        ${o.puddles ? 'puddle = smoothstep(0.565, 0.64, texture2D(uMacro, vWorld.xz * 0.021 + 0.31).r + (big.g - 0.5) * 0.12) * step(0.5, vWorldN.y); diffuseColor.rgb *= mix(1.0, 0.36, puddle);' : ''}`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * sampledDiffuseColor.a;\n${o.puddles ? 'roughnessFactor = mix(roughnessFactor * 0.92, 0.07, puddle);' : ''}`)
+        ${o.puddles ? 'puddle = smoothstep(0.565 - uWet * 0.09, 0.64 - uWet * 0.05, texture2D(uMacro, vWorld.xz * 0.021 + 0.31).r + (big.g - 0.5) * 0.12) * step(0.5, vWorldN.y); diffuseColor.rgb *= mix(1.0 - uWet * 0.3, 0.36, puddle);' : ''}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * sampledDiffuseColor.a;\n${o.puddles ? 'roughnessFactor = mix(roughnessFactor * (0.92 - uWet * 0.38), 0.07, puddle);' : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.puddles ? 'normal = normalize(mix(normal, normalize(vNormal), puddle * 0.97));' : ''}`);
     if (o.detail) f = f.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 w = abs(vSpotN); w /= (w.x + w.y + w.z + 1e-4);

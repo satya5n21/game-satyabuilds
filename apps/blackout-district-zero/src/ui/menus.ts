@@ -11,7 +11,7 @@ export interface MenuHost {
 }
 
 type Screen = 'title' | 'pause' | 'settings' | 'death' | 'ask' | null;
-type Tab = 'Controls' | 'Keys' | 'View' | 'Graphics' | 'Sound' | 'Save';
+type Tab = 'Controls' | 'Keys' | 'View' | 'Graphics' | 'Sound' | 'Save' | 'Test';
 type NumberKey = keyof typeof RANGE;
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 
@@ -90,7 +90,7 @@ export class Menus {
   private settings(): void {
     const m = make('main', 'settings', this.root), top = make('header', '', m); make('h2', '', top, 'Settings');
     const tabs = make('div', 'tabs', top); tabs.setAttribute('role', 'tablist');
-    for (const t of ['Controls', 'Keys', 'View', 'Graphics', 'Sound', 'Save'] as Tab[]) { const b = this.button(tabs, t, () => { this.tab = t; this.show('settings'); }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === this.tab)); }
+    for (const t of ['Controls', 'Keys', 'View', 'Graphics', 'Sound', 'Save', 'Test'] as Tab[]) { const b = this.button(tabs, t, () => { this.tab = t; this.show('settings'); }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === this.tab)); }
     const f = make('div', 'fields', m); f.dataset.tab = this.tab; const pct = (v: number): string => `${Math.round(v * 100)}%`;
     if (this.tab === 'Controls') {
       this.slider(f, 'Mouse sensitivity', 'sensitivity', (v) => v.toFixed(2)); this.slider(f, 'Sensitivity while aiming', 'adsSensitivity', (v) => v.toFixed(2)); this.toggle(f, 'Invert vertical look', 'invertY');
@@ -102,7 +102,8 @@ export class Menus {
     } else if (this.tab === 'Graphics') {
       this.choice(f, 'Quality', ['low', 'medium', 'high'], this.s.quality, (v) => { this.s.quality = v as Quality; }); this.slider(f, 'Resolution scale', 'scale', pct); this.toggle(f, 'Lower resolution when the frame rate drops', 'autoScale'); this.toggle(f, 'Show frame rate', 'showFps');
     } else if (this.tab === 'Save') this.saveTab(f);
-    else { this.slider(f, 'Everything', 'master', pct); this.slider(f, 'Weapons and world', 'effects', pct); this.slider(f, 'Voices', 'voices', pct); this.slider(f, 'Wind and hum', 'ambience', pct); }
+    else if (this.tab === 'Test') { this.toggle(f, 'Open every zone', 'openZones'); make('p', 'dim', f, 'The Industrial Zone and the Underground Facility stay closed until your progress opens them, and that part of the game is not built yet. This option opens their gates now, so you can play them. It takes effect at the next deployment.'); }
+    else { this.slider(f, 'Everything', 'master', pct); this.slider(f, 'Weapons and world', 'effects', pct); this.slider(f, 'Voices', 'voices', pct); this.slider(f, 'Wind, rain and hum', 'ambience', pct); }
     const foot = make('footer', '', m); this.button(foot, 'Back', () => this.show(this.back), 'primary'); if (this.tab !== 'Save') this.button(foot, 'Reset this page', () => this.reset());
   }
 
@@ -141,7 +142,7 @@ export class Menus {
   private assign(code: string): void { if (!this.capture) return; this.s.keys[this.capture.action] = code; this.capture = null; this.host.changed(); this.show('settings'); }
 
   private reset(): void {
-    const pages: Record<Tab, (keyof Settings)[]> = { Controls: ['sensitivity', 'adsSensitivity', 'invertY', 'aimToggle', 'crouchToggle', 'leanToggle'], Keys: ['keys'], View: ['fov', 'sway', 'shake', 'exactAmmo', 'crosshair', 'hitMarker', 'captions'], Graphics: ['quality', 'scale', 'autoScale', 'showFps'], Sound: ['master', 'effects', 'voices', 'ambience'], Save: [] };
+    const pages: Record<Tab, (keyof Settings)[]> = { Controls: ['sensitivity', 'adsSensitivity', 'invertY', 'aimToggle', 'crouchToggle', 'leanToggle'], Keys: ['keys'], View: ['fov', 'sway', 'shake', 'exactAmmo', 'crosshair', 'hitMarker', 'captions'], Graphics: ['quality', 'scale', 'autoScale', 'showFps'], Test: ['openZones'], Sound: ['master', 'effects', 'voices', 'ambience'], Save: [] };
     for (const k of pages[this.tab]) { if (k === 'keys') Object.assign(this.s.keys, DEFAULTS.keys); else Object.assign(this.s, { [k]: DEFAULTS[k] }); }
     this.host.changed(); this.show('settings');
   }

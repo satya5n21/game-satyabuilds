@@ -66,7 +66,7 @@ export class Input {
     }
     this.wheel = 0;
     const out: PlayerInput = {
-      forward: n('forward', 'back'), right: n('right', 'left'), sprint, walk: this.walk, crouch: this.crouch, jump: this.hit('jump'), lean: this.lean, interact: this.hit('interact'),
+      forward: n('forward', 'back'), right: n('right', 'left'), sprint, walk: this.walk, crouch: this.crouch, jump: this.hit('jump'), lean: this.lean, interact: this.hit('interact'), torch: this.hit('torch'),
       fire: this.held('fire'), firePressed: this.hit('fire'), ads: this.aim, reload: this.hit('reload'), mode: this.hit('mode'), inspect: this.hit('inspect'), check: this.hit('check'), slot, bandage: this.hit('bandage'), medkit: this.hit('medkit'), food: this.hit('food'),
     };
     return out;

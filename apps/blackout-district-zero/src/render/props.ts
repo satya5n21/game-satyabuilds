@@ -16,6 +16,9 @@ export function buildProps(props: PropDef[]): Map<Finish, BufferGeometry> {
   return k.build();
 }
 
+/** One prop at the origin of a kit, for things that are built while playing. */
+export function fillProp(k: Kit, p: PropDef): void { model(k, p, new Rng(p.seed * 7717)); }
+
 function model(k: Kit, p: PropDef, r: Rng): void {
   switch (p.kind) {
     case 'car': car(k, r); break;
@@ -209,6 +212,69 @@ function model(k: Kit, p: PropDef, r: Rng): void {
       k.cyl('matte', 0x40362c, [0, 1.6, 0], 0.13, 3.2, 9, [0, 0, 0], 0.08);
       const branch = (x: number, y: number, z: number, yaw: number, pitch: number, len: number, w: number, n: number): void => { const ex = x + Math.sin(yaw) * Math.cos(pitch) * len, ey = y + Math.sin(pitch) * len, ez = z + Math.cos(yaw) * Math.cos(pitch) * len; k.push((x + ex) / 2, (y + ey) / 2, (z + ez) / 2, yaw, Math.PI / 2 - pitch); k.cyl('matte', 0x40362c, [0, 0, 0], w, len, 6, [0, 0, 0], w * 0.6); k.pop(); if (n) for (let i = 0; i < 3; i++) branch(ex, ey, ez, yaw + r.range(-1.1, 1.1), pitch + r.range(-0.3, 0.5), len * r.range(0.5, 0.75), w * 0.55, n - 1); };
       for (let i = 0; i < 6; i++) branch(0, r.range(1.9, 3.1), 0, i * 1.05 + r.range(-0.3, 0.3), r.range(0.4, 0.95), r.range(0.9, 1.5), 0.05, 2); break;
+    }
+    case 'pine': {
+      const h = r.range(8.5, 13), lean = r.range(-0.03, 0.03), low = r.range(1.7, 2.7), n = 7;
+      k.push(0, 0, 0, r.next() * 6, lean, lean);
+      k.cyl('matte', shade(0x3d2f24, r, 0.15), [0, h * 0.46, 0], 0.2, h * 0.94, 7, [0, 0, 0], 0.05);
+      for (let i = 0; i < 4; i++) k.cyl('matte', 0x2c231b, [Math.cos(i * 1.9) * 0.24, low * 0.55 + i * 0.22, Math.sin(i * 1.9) * 0.24], 0.015, 0.5, 4, [0, -i * 1.9, Math.PI / 2 - 0.3]);
+      // Layered skirts of needles, open underneath.
+      for (let i = 0; i < n; i++) { const t = i / (n - 1), y = low + (h - low) * (t * 0.9 + 0.08), w = (1 - t * 0.86) * h * 0.17 * r.range(0.86, 1.14); k.cyl('matte', shade(i % 2 ? 0x2a3522 : 0x25301f, r, 0.22), [r.range(-0.08, 0.08), y, r.range(-0.08, 0.08)], w, (h - low) * 0.23, 8, [0, r.next() * 3, 0], w * 0.12); }
+      k.pop(); break;
+    }
+    case 'bush': { const s = p.size ?? 1.6; for (let i = 0; i < 9; i++) { const a = i * 0.9 + r.next(), d = i ? s * r.range(0.14, 0.34) : 0; k.ball('matte', shade(r.pick([0x38421f, 0x424a26, 0x4a4524]), r, 0.25), [Math.cos(a) * d, r.range(0.38, 0.92), Math.sin(a) * d], s * r.range(0.22, 0.33), [1, 0.85, 1], 6); } for (let i = 0; i < 22; i++) { const a = r.next() * 6.3, d = s * r.range(0.25, 0.52); k.box('matte', shade(0x4d5228, r, 0.4), [Math.cos(a) * d, r.range(0.5, 1.15), Math.sin(a) * d], [0.02, r.range(0.25, 0.5), 0.07], [r.range(-0.6, 0.6), a, r.range(-0.6, 0.6)]); } break; }
+    case 'rock': { const s = p.size ?? 1.6; k.ball('matte', shade(0x6b675e, r, 0.1), [0, s * 0.2, 0], s * 0.52, [1, 0.86, 0.8], 7); for (let i = 0; i < 3; i++) { const a = r.next() * 6.3; k.ball('matte', shade(0x625e55, r, 0.12), [Math.cos(a) * s * 0.36, s * 0.1, Math.sin(a) * s * 0.3], s * r.range(0.18, 0.28), [1.1, 0.8, 1], 6); } k.ball('matte', 0x3c4526, [s * 0.05, s * 0.53, 0], s * 0.22, [1.2, 0.35, 1], 6); break; }
+    case 'log': { const w = p.size ?? 3.4; k.cyl('matte', 0x46372a, [0, 0.25, 0], 0.26, w, 10, [0, 0, Math.PI / 2], 0.22); for (const x of [-w / 2 - 0.002, w / 2 + 0.002]) k.cyl('matte', 0x8a6c48, [x, 0.25, 0], 0.2, 0.01, 10, [0, 0, Math.PI / 2]); k.cyl('matte', 0x3a2d22, [w * 0.2, 0.52, 0.08], 0.05, 0.4, 6, [0.4, 0, -0.3]); break; }
+    case 'campfire':
+      for (let i = 0; i < 9; i++) k.ball('matte', shade(0x5e5a52, r, 0.2), [Math.cos(i * 0.7) * 0.44, 0.07, Math.sin(i * 0.7) * 0.44], 0.12, [1, 0.8, 1], 6);
+      for (let i = 0; i < 5; i++) k.cyl('matte', 0x1b1613, [Math.cos(i * 1.26) * 0.13, 0.15, Math.sin(i * 1.26) * 0.13], 0.045, 0.5, 6, [0.9, -i * 1.26 + 1.57, 0]);
+      for (let i = 0; i < 7; i++) k.box('glow', r.pick([0xff7a22, 0xff5010, 0xffa040]), [r.range(-0.16, 0.16), 0.07, r.range(-0.16, 0.16)], [0.08, 0.05, 0.08], [r.next(), r.next(), 0]); break;
+    case 'alarmPanel':
+      k.bevel('paint', 0x9b9d98, [0, 0.2, 0], [0.34, 0.44, 0.12], 0.012); k.box('paint', 0x8c1d16, [0, 0.33, -0.064], [0.3, 0.1, 0.006]); k.cyl('paint', 0xb3261c, [0, 0.17, -0.075], 0.055, 0.04, 16, [Math.PI / 2, 0, 0]); k.cyl('metal', 0xd0b13c, [0, 0.17, -0.062], 0.08, 0.012, 18, [Math.PI / 2, 0, 0]); k.box('glow', 0xff3a26, [0.11, 0.05, -0.063], [0.03, 0.03, 0.006]);
+      k.cyl('metal', 0x5d6162, [0, 0.72, 0.02], 0.02, 0.6, 8); k.cyl('paint', 0x8c1d16, [0, 1.08, 0], 0.09, 0.12, 14); break;
+    case 'transmitter':
+      k.bevel('paint', 0x3f4a42, [0, 0.55, 0], [0.68, 1.08, 0.46], 0.02); k.box('matte', 0x1c211e, [0, 0.82, -0.235], [0.56, 0.36, 0.01]); for (let i = 0; i < 4; i++) k.cyl('metal', 0xa7aaa4, [-0.19 + i * 0.125, 0.52, -0.24], 0.032, 0.03, 12, [Math.PI / 2, 0, 0]);
+      for (let i = 0; i < 6; i++) k.box(i % 2 ? 'glow' : 'matte', i % 2 ? 0x52e08a : 0x2b322d, [-0.2 + i * 0.08, 0.92, -0.243], [0.03, 0.03, 0.004]); k.box('matte', 0xb1aa92, [0.08, 0.74, -0.243], [0.24, 0.1, 0.004]);
+      k.cyl('metal', 0x7d817d, [0.22, 1.75, 0.1], 0.012, 1.4, 6); k.cyl('metal', 0x7d817d, [-0.22, 1.5, 0.1], 0.009, 0.9, 6); break;
+    case 'mast':
+      for (const [x, z] of [[-0.42, -0.42], [0.42, -0.42], [0, 0.45]] as const) k.cyl('metal', 0x7a4638, [x, 9, z], 0.045, 18, 6);
+      for (let i = 0; i < 18; i++) { k.box('metal', i % 6 < 3 ? 0x9a4a38 : 0xb3b1a8, [0, i + 0.5, -0.42], [0.86, 0.04, 0.04], [0, 0, i % 2 ? 0.75 : -0.75]); for (const s of [-1, 1]) k.box('metal', i % 6 < 3 ? 0x9a4a38 : 0xb3b1a8, [s * 0.21, i + 0.5, 0.015], [0.04, 0.04, 0.98], [i % 2 ? 0.7 : -0.7, s * -0.45, 0]); }
+      for (const y of [12, 14.5, 17]) for (const s of [-1, 1]) k.cyl('paint', 0xaaa89d, [s * 0.75, y, 0], 0.3, 0.16, 14, [0, 0, Math.PI / 2]); k.box('glow', 0xff2a1a, [0, 18.1, 0], [0.12, 0.16, 0.12]); break;
+    case 'press':
+      k.bevel('paint', 0x40524a, [0, 0.55, 0], [2.36, 1.1, 1.86], 0.03); k.bevel('paint', 0x3a4a43, [0, 2.1, 0.5], [2.36, 1.9, 0.76], 0.03); k.bevel('paint', 0x4a5e54, [0, 2.75, -0.2], [2, 0.66, 1.1], 0.03); k.cyl('metal', 0xa6a8a2, [0, 1.95, -0.3], 0.17, 1.1, 16); k.box('metal', 0x7e817d, [0, 1.38, -0.3], [1.1, 0.12, 0.8]); k.box('metal', 0x66696a, [0, 1.13, -0.3], [1.4, 0.06, 1]);
+      k.box('paint', 0xb0851c, [0, 1.06, -0.94], [2.3, 0.1, 0.02]); k.bevel('paint', 0x8e918b, [1.05, 1.5, -0.7], [0.22, 0.34, 0.14], 0.01); k.cyl('paint', 0xb3261c, [1.05, 1.55, -0.78], 0.035, 0.03, 10, [Math.PI / 2, 0, 0]); break;
+    case 'conveyor': {
+      const l = p.size ?? 6; for (const s of [-1, 1]) k.box('paint', 0x8f7426, [s * 0.44, 0.78, 0], [0.05, 0.2, l]); k.box('matte', 0x1d1f20, [0, 0.87, 0], [0.82, 0.03, l]);
+      for (let z = -l / 2 + 0.2; z < l / 2; z += 0.42) k.cyl('metal', 0x7f8381, [0, 0.82, z], 0.045, 0.84, 8, [0, 0, Math.PI / 2]); for (let z = -l / 2 + 0.3; z < l / 2; z += 1.5) for (const s of [-1, 1]) k.box('metal', 0x4a4d4e, [s * 0.4, 0.36, z], [0.06, 0.72, 0.06]);
+      for (let z = -l / 2 + 0.6; z < l / 2 - 0.4; z += r.range(1, 2.2)) { const w = r.range(0.3, 0.5); k.box('matte', shade(0x927349, r, 0.15), [r.range(-0.1, 0.1), 0.89 + w * 0.4, z], [w, w * 0.8, w], [0, r.range(-0.4, 0.4), 0]); } break;
+    }
+    case 'tank': {
+      const s = p.size ?? 4, h = s * 1.1, c = r.pick([0x8f8d82, 0x7c867f, 0x8a7a62]); k.cyl('paint', c, [0, h / 2, 0], s / 2, h, 26); k.cyl('paint', shade(c, r, 0.08), [0, h + s * 0.05, 0], s / 2, s * 0.1, 26, [0, 0, 0], s * 0.16);
+      for (const y of [0.03, 0.34, 0.67, 0.98]) k.cyl('metal', 0x6b6d68, [0, h * y, 0], s / 2 + 0.025, 0.06, 26); for (let y = 0.4; y < h; y += 0.34) k.box('metal', 0x5b5e5c, [0, y, -s / 2 - 0.12], [0.42, 0.03, 0.03]); for (const x of [-0.21, 0.21]) k.box('metal', 0x5b5e5c, [x, h / 2 + 0.2, -s / 2 - 0.12], [0.03, h, 0.03]);
+      k.cyl('metal', 0x6d6f6c, [s * 0.4, 0.4, s * 0.4], 0.09, 0.8, 10); k.cyl('metal', 0x8a2f22, [s * 0.4, 0.85, s * 0.4], 0.16, 0.03, 14); break;
+    }
+    case 'drums': for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]] as const) { const c = r.pick([0x2f4d5e, 0x5f3a22, 0x6a6a30]); k.cyl('paint', c, [x, 0.58, z], 0.275, 0.86, 16); for (const y of [0.16, 0.45, 0.73, 1]) k.cyl('paint', c, [x, y, z], 0.29, 0.03, 16); } k.box('matte', 0x7f6340, [0, 0.07, 0], [1.2, 0.13, 1.15]); break;
+    case 'serverRack':
+      k.box('matte', 0x1c1f22, [0, 1.05, 0], [0.78, 2.1, 0.98]); for (let i = 0; i < 13; i++) { k.box('metal', i % 4 === 3 ? 0x2a2d30 : 0x3a3f43, [0, 0.2 + i * 0.145, -0.495], [0.68, 0.125, 0.012]); if (r.chance(0.42)) k.box('glow', r.pick([0x3fd07a, 0x3fd07a, 0xe0a030]), [r.range(-0.28, 0.28), 0.2 + i * 0.145, -0.503], [0.022, 0.014, 0.004]); } break;
+    case 'labBench': {
+      const w = p.size ?? 2.4; k.box('paint', 0xb9beba, [0, 0.44, 0.03], [w - 0.06, 0.84, 0.68]); k.box('matte', 0x2b3033, [0, 0.9, 0], [w, 0.045, 0.8]); for (let i = 0; i < Math.round(w / 0.6); i++) k.box('metal', 0x7d8280, [-w / 2 + 0.3 + i * 0.6, 0.72, -0.32], [0.18, 0.02, 0.02]);
+      for (let i = 0; i < Math.round(w * 2.4); i++) { const x = r.range(-w / 2 + 0.15, w / 2 - 0.15), z = r.range(-0.25, 0.3); if (r.chance(0.5)) k.cyl('paint', r.pick([0x9fb6b4, 0x6e8f86, 0xa88a4a]), [x, 0.985, z], r.range(0.025, 0.05), r.range(0.09, 0.2), 10); else k.bevel('paint', r.pick([0xc4c6c0, 0x59636a]), [x, 0.99, z], [r.range(0.12, 0.3), r.range(0.08, 0.18), r.range(0.12, 0.24)], 0.008); } break;
+    }
+    case 'gurney': k.bevel('matte', 0x9aa39c, [0, 0.72, 0], [0.66, 0.1, 1.9], 0.03); k.bevel('matte', 0xc4c6bf, [0, 0.8, -0.74], [0.46, 0.09, 0.3], 0.03); for (const s of [-1, 1]) { k.box('metal', 0x9ca09e, [s * 0.35, 0.62, 0], [0.03, 0.03, 1.9]); for (const z of [-0.75, 0.75]) { k.box('metal', 0x7f8381, [s * 0.28, 0.34, z], [0.03, 0.56, 0.03]); k.cyl('matte', 0x191a1b, [s * 0.28, 0.06, z], 0.06, 0.03, 10, [0, 0, Math.PI / 2]); } } for (const z of [-0.3, 0.35]) k.box('matte', 0x40382c, [0, 0.775, z], [0.68, 0.012, 0.06]); break;
+    case 'scanner': for (const s of [-1, 1]) { k.bevel('paint', 0xaeb3b0, [s * 0.62, 1.1, 0], [0.18, 2.2, 0.56], 0.02); k.box('glow', 0x4aa8d8, [s * 0.525, 1.2, -0.1], [0.006, 1.4, 0.02]); } k.bevel('paint', 0x9da2a0, [0, 2.2, 0], [1.42, 0.2, 0.56], 0.02); k.box('glow', 0xe0452c, [0, 2.2, -0.285], [0.24, 0.05, 0.006]); break;
+    case 'core':
+      // The denial system: a dead antenna stack under a cracked cage.
+      k.cyl('metal', 0x4a5054, [0, 0.55, 0], 2.3, 1.1, 24); k.cyl('metal', 0x2e3336, [0, 1.16, 0], 2.05, 0.1, 24); k.cyl('paint', 0x23282b, [0, 3.3, 0], 0.85, 4.4, 20);
+      for (let i = 0; i < 6; i++) { k.cyl('metal', 0x8e6a3e, [0, 1.7 + i * 0.68, 0], 1.25 - i * 0.05, 0.12, 24); k.cyl('metal', 0x596064, [0, 1.95 + i * 0.68, 0], 1.02, 0.08, 20); } for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; k.box('metal', 0x5c6468, [Math.cos(a) * 1.62, 3.3, Math.sin(a) * 1.62], [0.09, 4.4, 0.09], [0, -a, i === 2 ? 0.12 : 0]); k.box('glow', i % 3 ? 0x2f8fc0 : 0xd84a2a, [Math.cos(a) * 2.12, 1.0, Math.sin(a) * 2.12], [0.05, 0.08, 0.05], [0, -a, 0]); }
+      k.cyl('metal', 0x5c6468, [0, 5.55, 0], 1.72, 0.12, 24); for (let i = 0; i < 5; i++) k.cyl('matte', 0x141516, [Math.cos(i * 1.26) * 1.2, 7.2, Math.sin(i * 1.26) * 1.2], 0.09, 3.4, 8, [Math.sin(i) * 0.1, 0, Math.cos(i) * 0.1]); break;
+    case 'fuelPump': k.bevel('paint', 0xa9a79b, [0, 0.85, 0], [0.82, 1.68, 0.46], 0.025); k.box('paint', 0x7c2a20, [0, 1.5, -0.235], [0.78, 0.26, 0.012]); k.box('matte', 0x22282a, [0, 1.14, -0.235], [0.54, 0.28, 0.012]); k.cyl('matte', 0x151617, [0.45, 0.8, 0], 0.025, 1, 8); k.box('matte', 0x202324, [0.46, 1.18, -0.06], [0.06, 0.2, 0.1]); break;
+    case 'keypad': k.bevel('paint', 0x4c5559, [0, 0, 0], [0.2, 0.3, 0.07], 0.01); k.box('matte', 0x15191b, [0, 0.07, -0.037], [0.14, 0.07, 0.004]); for (let i = 0; i < 9; i++) k.box('matte', 0xa7a79c, [-0.045 + (i % 3) * 0.045, -0.02 - Math.floor(i / 3) * 0.04, -0.038], [0.03, 0.026, 0.006]); k.box('glow', 0xe0a030, [0.055, 0.125, -0.037], [0.018, 0.018, 0.004]); break;
+    case 'lever': k.bevel('paint', 0x8e7a2c, [0, 0, 0], [0.26, 0.4, 0.12], 0.012); k.box('metal', 0x9da09c, [0, 0.12, -0.14], [0.03, 0.03, 0.2], [0.6, 0, 0]); k.ball('paint', 0xb3261c, [0, 0.2, -0.22], 0.045); k.cyl('metal', 0x5d6162, [0, -0.7, 0.02], 0.025, 1, 8); break;
+    case 'truck': {
+      const c = r.pick([0x4c5543, 0x5a5a4e, 0x3d4a50]); k.push(0, 0, 0, Math.PI);
+      k.side('paint', c, ([[-3.95, 0.6], [-2, 0.6], [-2, 2.7], [-3.5, 2.7], [-3.9, 1.7]] as [number, number][]), 2.36, [0, 0, 0], 0.04); k.box('matte', 0x0f1518, [0, 2.1, -3.76], [2, 0.8, 0.06], [-0.36, 0, 0]); for (const s of [-1, 1]) k.box('matte', 0x0f1518, [s * 1.185, 2.05, -2.9], [0.02, 0.7, 0.9]);
+      k.box('metal', 0x2c2f30, [0, 0.95, 1.2], [2.3, 0.3, 6.2]); k.bevel('matte', shade(c, r, 0.2), [0, 2.2, 1.3], [2.42, 2, 5.9], 0.05); for (let i = 0; i < 5; i++) k.box('matte', 0x2a2e26, [0, 2.2, -1.3 + i * 1.3], [2.47, 2.04, 0.05]);
+      for (const z of [-3, 1.9, 3.1]) for (const s of [-1, 1]) { k.cyl('matte', 0x131415, [s * 1, 0.5, z], 0.5, 0.32, 16, [0, 0, Math.PI / 2]); k.cyl('metal', 0x5f6263, [s * 1.15, 0.5, z], 0.24, 0.05, 10, [0, 0, Math.PI / 2]); } k.box('metal', 0x383b3c, [0, 0.72, -4], [2.3, 0.26, 0.14]); for (const s of [-1, 1]) k.box('metal', 0xb8bab4, [s * 0.85, 1.12, -3.95], [0.3, 0.2, 0.05]); k.pop(); break;
     }
     case 'hatch': k.box('metal', 0x54585a, [0, 0.03, 0], [1.3, 0.07, 1.3]); k.box('metal', 0x3a3d3f, [0, 0.075, 0], [1.1, 0.03, 1.1]); for (let i = 0; i < 6; i++) k.box('metal', 0x6d7173, [0, 0.093, -0.45 + i * 0.18], [1, 0.012, 0.03]); break;
     case 'suitcase': k.bevel('matte', r.pick([0x5a2f28, 0x2c3b4c, 0x4a4232]), [0, 0.12, 0], [0.62, 0.22, 0.42], 0.04); k.box('metal', 0x8b8a84, [0, 0.14, -0.215], [0.12, 0.03, 0.02]); k.box('matte', shade(0x8f8a7a, r, 0.4), [0.42, 0.03, 0.2], [0.3, 0.04, 0.22], [0, r.next() * 3, 0]); break;

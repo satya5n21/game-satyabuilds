@@ -1,5 +1,6 @@
 /**
- * Bakes static light for a level: sky, lamps and several bounces, including light bounced from the sun.
+ * Bakes static light for a level in layers that can be mixed later: lamps in colour, then sky, light bounced from the
+ * first sun and from the second as three plain strengths. Weather and time of day only change the mix.
  * Direct sun is left to the renderer so moving things cast real shadows. Run with `npm run bake`.
  */
 import { createHash } from 'node:crypto';
@@ -14,20 +15,25 @@ import { Rng } from '../src/core/rng.ts';
 import { MATERIAL_ALBEDO } from '../src/data/surfaces.ts';
 import { type Face, type FaceLayout, layoutFaces } from '../src/levels/faces.ts';
 import type { LampDef, LevelDef } from '../src/levels/types.ts';
-import { LEVELS, type LevelId } from '../src/levels/index.ts';
+import { litLevels } from '../src/levels/index.ts';
 import { buildProps } from '../src/render/props.ts';
 import { BULLET, CollisionWorld } from '../src/sim/collision.ts';
 
-const VERSION = 5;
+const VERSION = 8;
 const RAYS = 72, PROP_RAYS = 28, PROBE_RAYS = 56, BOUNCES = 4;
 const RANGE = 6;
 const PROBE = { step: { x: 1, y: 1.4, z: 1 }, y0: 0.6, layers: 5 };
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'baked');
 
-interface Scene { level: LevelDef; layout: FaceLayout; world: CollisionWorld; bare: CollisionWorld; albedo: Float32Array }
+/** Strength the sun is baked with. Conditions scale from here. */
+const SUN = 2.7;
+/** Three lamp colours, sky, first sun, second sun. */
+const C = 6;
+
+interface Scene { level: LevelDef; layout: FaceLayout; world: CollisionWorld; bare: CollisionWorld; albedo: Float32Array; suns: V3[] }
 
 function scene(id: string): Scene {
-  const level = LEVELS[id as LevelId](), layout = layoutFaces(level.boxes);
+  const level = litLevels().find((l) => l.id === id)!, layout = layoutFaces(level.boxes);
   // `world` includes stand-ins for props, for contact shadows. `bare` leaves them out, for lighting the props themselves.
   const world = new CollisionWorld(), bare = new CollisionWorld();
   level.boxes.forEach((b, i) => {
@@ -35,18 +41,21 @@ function scene(id: string): Scene {
     world.add({ ...b, tag: String(i) });
     if (b.visible) bare.add({ ...b, tag: String(i) });
   });
+  for (const c of level.caps ?? []) for (const w of c.soft ? [world] : [world, bare]) w.add({ ...c, flags: BULLET, surface: 'concrete', tag: 'cap' });
   world.build(); bare.build();
-  const albedo = new Float32Array(level.boxes.length * 3);
-  level.boxes.forEach((b, i) => albedo.set(MATERIAL_ALBEDO[b.mat], i * 3));
-  return { level, layout, world, bare, albedo };
+  const albedo = new Float32Array(level.boxes.length * C);
+  level.boxes.forEach((b, i) => { const a = MATERIAL_ALBEDO[b.mat], g = a[0] * 0.3 + a[1] * 0.55 + a[2] * 0.15; albedo.set([...a, g, g, g], i * C); });
+  const back = (d: V3): V3 => ({ x: -d.x, y: -d.y, z: -d.z });
+  return { level, layout, world, bare, albedo, suns: level.sun.power > 0 ? [level.sun.dir, ...(level.sun2 ? [level.sun2] : [])].map(back) : [] };
 }
 
-function sky(level: LevelDef, d: V3): [number, number, number] {
-  const s = level.sky;
-  if (d.y < 0) return [s.ground[0] * s.power, s.ground[1] * s.power, s.ground[2] * s.power];
-  const t = Math.pow(d.y, 0.55), k = s.power;
-  const toSun = Math.max(0, -dot(d, level.sun.dir)), glow = Math.pow(toSun, 6) * 0.9 * (1 - t * 0.5);
-  return [0, 1, 2].map((i) => ((s.horizon[i] * (1 - t) + s.zenith[i] * t) + level.sun.color[i] * glow) * k) as [number, number, number];
+const grey = (c: readonly number[]): number => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+/** Adds what the open sky sends from one direction to the three outdoor layers. */
+function sky(s: Scene, d: V3, out: { [i: number]: number }, at: number, weight: number): void {
+  const k = s.level.sky, w = weight * k.power;
+  if (d.y < 0) { out[at + 3] += grey(k.ground) * w; return; }
+  const t = Math.pow(d.y, 0.55); out[at + 3] += (grey(k.horizon) * (1 - t) + grey(k.zenith) * t) * w;
+  s.suns.forEach((u, i) => { out[at + 4 + i] += Math.pow(Math.max(0, dot(d, u)), 6) * 0.9 * (1 - t * 0.5) * w; });
 }
 
 function lampAt(l: LampDef, w: CollisionWorld, p: V3, n: V3 | null, rng: Rng, samples: number): number {
@@ -86,7 +95,7 @@ function texelOf(s: Scene, tag: string, p: V3, nx: number, ny: number, nz: numbe
   let best = -1, bd = 0.5;
   for (let side = 0; side < 6; side++) {
     const i = s.layout.byBox[box * 6 + side];
-    if (i < 0) continue;
+    if (!(i >= 0)) continue;
     const d = s.layout.faces[i].n.x * nx + s.layout.faces[i].n.y * ny + s.layout.faces[i].n.z * nz;
     if (d > bd) { bd = d; best = i; }
   }
@@ -102,7 +111,6 @@ type Job = { id: string; part: number; parts: number; texels: number; probes: nu
 function runJob(j: Job): void {
   const s = scene(j.id), { level, layout } = s, rng = new Rng(1000 + j.part);
   const direct = new Float32Array(j.buffers.direct), sun = new Float32Array(j.buffers.sun), hits = new Int32Array(j.buffers.hits), valid = new Uint8Array(j.buffers.valid);
-  const toSun = { x: -level.sun.dir.x, y: -level.sun.dir.y, z: -level.sun.dir.z };
   if (j.stage === 'direct') {
     const list = new Int32Array(j.buffers.list);
     for (let q = j.part; q < j.texels; q += j.parts) {
@@ -110,8 +118,8 @@ function runJob(j: Job): void {
       const p = at(face, (((i + 0.5) / face.rw) * 2 - 1) * face.hu, (((k + 0.5) / face.rh) * 2 - 1) * face.hv, 0.02), n = face.n;
       if (s.bare.contains(p, BULLET)) { hits.fill(-2, q * RAYS, (q + 1) * RAYS); continue; }
       valid[t] = 1;
-      let r = 0, g = 0, b = 0;
-      for (const l of level.lamps) { const e = lampAt(l, s.world, p, n, rng, 5); r += e * l.color[0]; g += e * l.color[1]; b += e * l.color[2]; }
+      const o = t * C;
+      for (const l of level.lamps) { const e = lampAt(l, s.world, p, n, rng, 5); for (let c = 0; c < 3; c++) direct[o + c] += e * l.color[c]; }
       const [tx, bx] = basis(n), spin = rng.next();
       for (let m = 0; m < RAYS; m++) {
         // Cosine-weighted directions from a rotated golden-ratio spiral.
@@ -119,19 +127,17 @@ function runJob(j: Job): void {
         const c = Math.cos(a) * rad, d = Math.sin(a) * rad;
         const dir = { x: tx.x * c + bx.x * d + n.x * up, y: tx.y * c + bx.y * d + n.y * up, z: tx.z * c + bx.z * d + n.z * up };
         const h = s.world.raycast(p, dir, 90, BULLET);
-        if (!h) { const y = sky(level, dir); r += y[0] / RAYS; g += y[1] / RAYS; b += y[2] / RAYS; hits[q * RAYS + m] = -1; }
+        if (!h) { sky(s, dir, direct, o, 1 / RAYS); hits[q * RAYS + m] = -1; }
         else hits[q * RAYS + m] = texelOf(s, h.box.tag!, mad(p, dir, h.t), h.nx, h.ny, h.nz);
       }
-      direct[t * 3] = r; direct[t * 3 + 1] = g; direct[t * 3 + 2] = b;
-      const cs = dot(n, toSun);
-      if (cs > 0 && s.world.clear(p, mad(p, toSun, 90), BULLET)) for (let c = 0; c < 3; c++) sun[t * 3 + c] = (level.sun.color[c] * level.sun.power * cs) / Math.PI;
+      s.suns.forEach((u, i) => { const cs = dot(n, u); if (cs > 0 && s.world.clear(p, mad(p, u, 90), BULLET)) sun[o + 4 + i] = (SUN * cs) / Math.PI; });
     }
     return;
   }
   // Things: probes and prop vertices look up the finished light.
   const lit = new Float32Array(j.buffers.lit), owner = new Int32Array(j.buffers.owner), probes = new Float32Array(j.buffers.probes), verts = new Float32Array(j.buffers.verts), geo = new Float32Array(j.buffers.geo);
-  const gather = (w: CollisionWorld, p: V3, n: V3 | null, rays: number, out: [number, number, number]): void => {
-    out[0] = out[1] = out[2] = 0;
+  const gather = (w: CollisionWorld, p: V3, n: V3 | null, rays: number, out: number[]): void => {
+    out.fill(0);
     const [tx, bx] = basis(n ?? { x: 0, y: 1, z: 0 });
     for (let m = 0; m < rays; m++) {
       let dir: V3;
@@ -140,25 +146,25 @@ function runJob(j: Job): void {
         dir = { x: tx.x * c + bx.x * d + n.x * up, y: tx.y * c + bx.y * d + n.y * up, z: tx.z * c + bx.z * d + n.z * up };
       } else { const y = 1 - (2 * (m + 0.5)) / rays, a = m * 2.39996, q = Math.sqrt(1 - y * y); dir = { x: Math.cos(a) * q, y, z: Math.sin(a) * q }; }
       const h = w.raycast(p, dir, 90, BULLET);
-      if (!h) { const y = sky(level, dir); for (let c = 0; c < 3; c++) out[c] += y[c] / rays; continue; }
+      if (!h) { sky(s, dir, out, 0, 1 / rays); continue; }
       const t = texelOf(s, h.box.tag!, mad(p, dir, h.t), h.nx, h.ny, h.nz);
-      if (t >= 0) for (let c = 0; c < 3; c++) out[c] += ((lit[t * 3 + c] + sun[t * 3 + c]) * s.albedo[owner[t] * 3 + c]) / rays;
+      if (t >= 0) for (let c = 0; c < C; c++) out[c] += ((lit[t * C + c] + sun[t * C + c]) * s.albedo[owner[t] * C + c]) / rays;
     }
     for (const l of level.lamps) { const e = lampAt(l, w, p, n, rng, 3); for (let c = 0; c < 3; c++) out[c] += e * l.color[c]; }
   };
-  const o: [number, number, number] = [0, 0, 0], B = level.bounds, nx = Math.round(B.maxX - B.minX) + 1, nz = Math.round(B.maxZ - B.minZ) + 1;
+  const o = new Array<number>(C).fill(0), B = level.bounds, low = (level.floor ?? 0) + PROBE.y0, nx = Math.round(B.maxX - B.minX) + 1, nz = Math.round(B.maxZ - B.minZ) + 1;
   for (let q = j.part; q < j.probes; q += j.parts) {
     const x = q % nx, z = Math.floor(q / nx) % nz, y = Math.floor(q / (nx * nz));
-    const p = { x: B.minX + x * PROBE.step.x, y: PROBE.y0 + y * PROBE.step.y, z: B.minZ + z * PROBE.step.z };
-    if (s.bare.contains(p, BULLET)) { probes[q * 3] = -1; continue; }
+    const p = { x: B.minX + x * PROBE.step.x, y: low + y * PROBE.step.y, z: B.minZ + z * PROBE.step.z };
+    if (s.bare.contains(p, BULLET)) { probes[q * C] = -1; continue; }
     gather(s.bare, p, null, PROBE_RAYS, o);
-    probes.set(o, q * 3);
+    probes.set(o, q * C);
   }
   for (let q = j.part; q < j.verts; q += j.parts) {
     const n = { x: geo[q * 6 + 3], y: geo[q * 6 + 4], z: geo[q * 6 + 5] }, p = mad({ x: geo[q * 6], y: geo[q * 6 + 1], z: geo[q * 6 + 2] }, n, 0.03);
-    p.y = Math.max(p.y, 0.03);
+    if (level.floor === undefined) p.y = Math.max(p.y, 0.03);
     gather(s.bare, p, n, PROP_RAYS, o);
-    verts.set(o, q * 3);
+    verts.set(o, q * C);
   }
 }
 
@@ -175,7 +181,7 @@ const shared = (n: number): SharedArrayBuffer => new SharedArrayBuffer(n);
 const encode = (v: number): number => Math.round(Math.sqrt(clamp01(v / RANGE)) * 255);
 
 async function bake(id: string, ifStale: boolean): Promise<void> {
-  const s = scene(id as LevelId), { layout, level } = s;
+  const s = scene(id), { layout, level } = s;
   const props = [...buildProps(level.props)].map(([finish, g]) => ({ finish, pos: g.attributes.position.array as Float32Array, nor: g.attributes.normal.array as Float32Array, count: g.attributes.position.count }));
   const hash = createHash('sha1').update(JSON.stringify([VERSION, RAYS, level, props.map((q) => [q.finish, q.count, createHash('sha1').update(q.pos).digest('hex')])])).digest('hex');
   const metaPath = join(outDir, `${id}.json`);
@@ -185,8 +191,8 @@ async function bake(id: string, ifStale: boolean): Promise<void> {
   const B = level.bounds, nx = Math.round(B.maxX - B.minX) + 1, nz = Math.round(B.maxZ - B.minZ) + 1, ny = level.probeLayers ?? PROBE.layers, probes = nx * nz * ny;
   console.log(`[bake] ${id}: ${layout.faces.length} faces, ${texels} texels in ${W}x${H}, ${probes} probes, ${verts} prop vertices`);
   const buffers = {
-    direct: shared(size * 12), sun: shared(size * 12), hits: shared(texels * RAYS * 4), valid: shared(size), list: shared(texels * 12), lit: shared(size * 12),
-    owner: shared(size * 4), probes: shared(probes * 12), verts: shared(verts * 12), geo: shared(verts * 24),
+    direct: shared(size * C * 4), sun: shared(size * C * 4), hits: shared(texels * RAYS * 4), valid: shared(size), list: shared(texels * 12), lit: shared(size * C * 4),
+    owner: shared(size * 4), probes: shared(probes * C * 4), verts: shared(verts * C * 4), geo: shared(verts * 24),
   };
   const list = new Int32Array(buffers.list), owner = new Int32Array(buffers.owner), geo = new Float32Array(buffers.geo);
   let q = 0;
@@ -208,7 +214,8 @@ async function bake(id: string, ifStale: boolean): Promise<void> {
       for (let m = 0; m < RAYS; m++) {
         const h = hits[e * RAYS + m];
         if (h < 0) continue;
-        for (let c = 0; c < 3; c++) next[t * 3 + c] += ((prev[h * 3 + c] + sun[h * 3 + c]) * s.albedo[owner[h] * 3 + c]) / RAYS;
+        const a = t * C, z = h * C, k = owner[h] * C;
+        for (let c = 0; c < C; c++) next[a + c] += ((prev[z + c] + sun[z + c]) * s.albedo[k + c]) / RAYS;
       }
     }
     prev = next;
@@ -217,17 +224,17 @@ async function bake(id: string, ifStale: boolean): Promise<void> {
   smooth(layout, lit, valid);
   await parallel({ ...base, stage: 'things' });
 
-  const rgb = Buffer.alloc(size * 3);
-  for (let i = 0; i < size * 3; i++) rgb[i] = encode(lit[i]);
+  const lamps = Buffer.alloc(size * 3), outdoor = Buffer.alloc(size * 3);
+  for (let i = 0; i < size; i++) for (let c = 0; c < 3; c++) { lamps[i * 3 + c] = encode(lit[i * C + c]); outdoor[i * 3 + c] = encode(lit[i * C + 3 + c]); }
   const P = new Float32Array(buffers.probes), Vt = new Float32Array(buffers.verts);
-  const bin = Buffer.alloc(probes * 3 + verts * 3);
+  const bin = Buffer.alloc((probes + verts) * C);
   // 255 marks a probe inside a wall.
-  for (let i = 0; i < probes * 3; i++) bin[i] = P[Math.floor(i / 3) * 3] < 0 ? 255 : Math.min(254, encode(P[i]));
-  for (let i = 0; i < verts * 3; i++) bin[probes * 3 + i] = encode(Vt[i]);
+  for (let i = 0; i < probes * C; i++) bin[i] = P[Math.floor(i / C) * C] < 0 ? 255 : Math.min(254, encode(P[i]));
+  for (let i = 0; i < verts * C; i++) bin[probes * C + i] = encode(Vt[i]);
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, `${id}.png`), png(W, H, rgb));
+  writeFileSync(join(outDir, `${id}.png`), png(W, H, lamps)); writeFileSync(join(outDir, `${id}.sky.png`), png(W, H, outdoor));
   writeFileSync(join(outDir, `${id}.bin`), bin);
-  writeFileSync(metaPath, JSON.stringify({ hash, range: RANGE, width: W, height: H, probes: { n: [nx, ny, nz], min: { x: B.minX, y: PROBE.y0, z: B.minZ }, step: PROBE.step }, props: props.map((g) => ({ finish: g.finish, count: g.count })) }));
+  writeFileSync(metaPath, JSON.stringify({ hash, range: RANGE, width: W, height: H, probes: { n: [nx, ny, nz], min: { x: B.minX, y: (level.floor ?? 0) + PROBE.y0, z: B.minZ }, step: PROBE.step }, props: props.map((g) => ({ finish: g.finish, count: g.count })) }));
   console.log(`[bake] ${id} finished in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }
 
@@ -235,23 +242,23 @@ async function bake(id: string, ifStale: boolean): Promise<void> {
 function smooth(layout: FaceLayout, lit: Float32Array, valid: Uint8Array): void {
   const W = layout.width;
   for (const f of layout.faces) {
-    const { rw: w, rh: h } = f, src = new Float32Array(w * h * 3), ok = new Uint8Array(w * h);
-    for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) { const t = (f.ry + k) * W + f.rx + i, o = k * w + i; ok[o] = valid[t]; for (let c = 0; c < 3; c++) src[o * 3 + c] = lit[t * 3 + c]; }
+    const { rw: w, rh: h } = f, src = new Float32Array(w * h * C), ok = new Uint8Array(w * h);
+    for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) { const t = (f.ry + k) * W + f.rx + i, o = k * w + i; ok[o] = valid[t]; for (let c = 0; c < C; c++) src[o * C + c] = lit[t * C + c]; }
     let missing = ok.reduce((n, x) => n + (x ? 0 : 1), 0);
     for (let guard = 0; missing > 0 && missing < w * h && guard < 400; guard++) {
       const was = Uint8Array.from(ok);
       for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) {
         if (was[k * w + i]) continue;
-        let n = 0; const a = [0, 0, 0];
-        for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = i + x, Y = k + y; if (X < 0 || Y < 0 || X >= w || Y >= h || !was[Y * w + X]) continue; n++; for (let c = 0; c < 3; c++) a[c] += src[(Y * w + X) * 3 + c]; }
-        if (n) { ok[k * w + i] = 1; missing--; for (let c = 0; c < 3; c++) src[(k * w + i) * 3 + c] = a[c] / n; }
+        let n = 0; const a = new Array<number>(C).fill(0);
+        for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = i + x, Y = k + y; if (X < 0 || Y < 0 || X >= w || Y >= h || !was[Y * w + X]) continue; n++; for (let c = 0; c < C; c++) a[c] += src[(Y * w + X) * C + c]; }
+        if (n) { ok[k * w + i] = 1; missing--; for (let c = 0; c < C; c++) src[(k * w + i) * C + c] = a[c] / n; }
       }
     }
     for (let k = -1; k <= h; k++) for (let i = -1; i <= w; i++) {
       const ci = Math.min(w - 1, Math.max(0, i)), ck = Math.min(h - 1, Math.max(0, k)), t = (f.ry + k) * W + f.rx + i;
-      let n = 0; const a = [0, 0, 0];
-      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const X = ci + x, Y = ck + y; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const g = x || y ? 0.6 : 1; n += g; for (let c = 0; c < 3; c++) a[c] += src[(Y * w + X) * 3 + c] * g; }
-      for (let c = 0; c < 3; c++) lit[t * 3 + c] = a[c] / n;
+      let n = 0; const a = new Array<number>(C).fill(0);
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const X = ci + x, Y = ck + y; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const g = x || y ? 0.6 : 1; n += g; for (let c = 0; c < C; c++) a[c] += src[(Y * w + X) * C + c] * g; }
+      for (let c = 0; c < C; c++) lit[t * C + c] = a[c] / n;
     }
   }
 }
@@ -272,5 +279,5 @@ function png(w: number, h: number, rgb: Buffer): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-if (isMainThread) for (const id of Object.keys(LEVELS)) await bake(id, process.argv.includes('--if-stale'));
+if (isMainThread) for (const { id } of litLevels()) await bake(id, process.argv.includes('--if-stale'));
 else { runJob(workerData as Job); parentPort!.postMessage('done'); }

@@ -2,8 +2,8 @@ import { type V3, clamp01, copy, dirFrom, dist, dist2d, dot, mad, norm, sub, yaw
 import { Rng } from '../core/rng.ts';
 import { NOISE } from '../data/balance.ts';
 import type { WeaponDef, WeaponId } from '../data/weapons.ts';
-import type { ContainerDef, DoorDef, GroupDef, LevelDef, StationDef } from '../levels/types.ts';
-import { Enemy } from './ai/enemy.ts';
+import type { ContainerDef, DoorDef, GroupDef, LevelDef, StationDef, ZoneId } from '../levels/types.ts';
+import { Enemy, type Foe } from './ai/enemy.ts';
 import { type Knowledge, Squad } from './ai/squad.ts';
 import { type Magazine, loadedRounds, makeMag, makeWeapon } from './armoury.ts';
 import { type Projectile, stepProjectiles } from './ballistics.ts';
@@ -14,7 +14,12 @@ import { ITEMS, type ItemId } from '../data/items.ts';
 import { Carry, Grid, type Item, def as defOf, loadRounds, magItem, makeItem, weaponItem } from './inventory.ts';
 import { Mission, type MissionPlan } from './mission.ts';
 import type { Pose } from './hitbox.ts';
-import type { LightField } from './light.ts';
+import type { DocumentId } from '../data/documents.ts';
+import type { LightSampler } from './light.ts';
+import { Gate, Lift, type Machine } from './machines.ts';
+import { Response } from './response.ts';
+import { CONDITIONS, type ConditionDef, type ConditionId, SUNS } from '../data/conditions.ts';
+import { DOCUMENTS } from '../data/documents.ts';
 import { NavGrid } from './nav.ts';
 import { Player, type PlayerInput, heldInput } from './player.ts';
 
@@ -29,11 +34,12 @@ export type Interaction =
   | { kind: 'weapon'; label: string; pickup: Pickup }
   | { kind: 'station'; label: string; station: StationDef }
   | { kind: 'door'; label: string; door: Door }
-  | { kind: 'search'; label: string; stash: Stash };
+  | { kind: 'search'; label: string; stash: Stash }
+  | { kind: 'use'; label: string; machine: Machine };
 
-interface Actor { id: number; dead: boolean; pose: Pose; suppress(distance: number): void }
+interface Actor { id: number; dead: boolean; pose: Pose; suppress(distance: number, by: number): void }
 
-export interface GameOptions { seed: number; light?: LightField | null; enemies?: boolean; /** What the player brings. Without it they get the training kit. */ carry?: Carry; mission?: MissionPlan }
+export interface GameOptions { seed: number; light?: LightSampler | null; enemies?: boolean; /** Weather and time of day. The level's own when missing. */ condition?: ConditionId; /** Zones without a closed gate in front. All of them when missing. */ zones?: ZoneId[]; /** What the player brings. Without it they get the training kit. */ carry?: Carry; mission?: MissionPlan }
 
 /** What everyone wears in the training yard. */
 function trainingKit(): Carry {
@@ -44,8 +50,9 @@ function trainingKit(): Carry {
   return c;
 }
 
-const GRIDS = new WeakMap<LevelDef, NavGrid>();
+const GRIDS = new WeakMap<LevelDef, Map<string, NavGrid>>();
 const REACH = 2.3;
+export const ALL_ZONES: ZoneId[] = ['forest', 'downtown', 'industrial', 'underground'];
 
 /** The whole running game without any presentation. */
 export class GameSim {
@@ -59,6 +66,16 @@ export class GameSim {
   readonly projectiles: Projectile[] = [];
   readonly doors: Door[] = [];
   readonly panes: Pane[] = [];
+  readonly gates: Gate[] = [];
+  readonly lifts: Lift[] = [];
+  readonly machines: Machine[] = [];
+  readonly response: Response;
+  readonly condition: ConditionDef | null;
+  readonly zones: ZoneId[];
+  /** Papers read this time. */
+  readonly read = new Set<string>();
+  /** The machine being worked on. */
+  working: { machine: Machine; t: number } | null = null;
   pickups: Pickup[] = [];
   readonly stashes: Stash[] = [];
   /** The container or body being searched, and the one that lies open. */
@@ -77,7 +94,7 @@ export class GameSim {
   shotsHit = 0;
   cleared = false;
   target: Interaction | null = null;
-  light: LightField | null;
+  light: LightSampler | null;
   private nextActor = 1;
   private nextShot = 1;
   private nextId = 1;
@@ -88,6 +105,8 @@ export class GameSim {
     this.level = level;
     this.rng = new Rng(options.seed);
     this.light = options.light ?? null;
+    this.condition = options.condition ? CONDITIONS[options.condition] : null;
+    this.zones = options.zones ?? ALL_ZONES;
     for (const b of level.boxes) if (b.flags) this.world.add(b);
     level.props.filter((q) => q.kind === 'target').forEach((q, i) => {
       this.world.add({ x: q.x, y: q.y + 1.3, z: q.z, hx: 0.24, hy: 0.36, hz: 0.02, yaw: q.yaw, flags: BULLET, surface: 'steel', tag: `target:${i}` });
@@ -96,7 +115,13 @@ export class GameSim {
     // Open door leaves stand in the way beside their doorway, so paths keep clear of where they swing to.
     const leaves = level.doors.map((d) => { const yaw = d.yaw + d.swing, h = d.width / 2; return { x: d.hinge.x + Math.cos(yaw) * h, y: d.hinge.y + d.height / 2, z: d.hinge.z - Math.sin(yaw) * h, hx: h, hy: d.height / 2, hz: 0.025, yaw, flags: MOVE, surface: d.mat }; });
     // The ground never changes, so one grid serves every visit.
-    this.nav = GRIDS.get(level) ?? new NavGrid(this.world, level.bounds, level.spawn.pos, leaves); GRIDS.set(level, this.nav);
+    const open = (z: ZoneId): boolean => this.zones.includes(z), shut = (level.gates ?? []).filter((q) => !open(q.locks)), key = shut.map((q) => q.id).join();
+    for (const q of shut) leaves.push({ x: q.x, y: q.y, z: q.z, hx: q.hx, hy: q.hy, hz: q.hz, yaw: q.yaw, flags: MOVE, surface: 'steel' });
+    // Nobody but the player rides the lift, so its shaft is closed to paths.
+    for (const q of level.lifts ?? []) leaves.push({ x: q.x, y: (q.low + q.high) / 2 + 1, z: q.z, hx: q.hx + 0.2, hy: (q.high - q.low) / 2 + 1.5, hz: q.hz + 0.2, yaw: 0, flags: MOVE, surface: 'steel' });
+    const grids = GRIDS.get(level) ?? new Map<string, NavGrid>(); GRIDS.set(level, grids);
+    this.nav = grids.get(key) ?? new NavGrid(this.world, level.bounds, level.spawn.pos, leaves); if (!grids.has(key)) { grids.clear(); grids.set(key, this.nav); }
+    for (const q of level.gates ?? []) this.gates.push(new Gate(this, q, open(q.locks)));
     for (const d of level.doors) {
       const box = this.world.add({ x: 0, y: d.hinge.y + d.height / 2, z: 0, hx: d.width / 2, hy: d.height / 2, hz: 0.025, flags: MOVE | SIGHT | BULLET, surface: d.mat, tag: `door:${d.id}` }, true);
       const door: Door = { def: d, box, open: d.open, swing: d.open ? 1 : 0 };
@@ -110,12 +135,59 @@ export class GameSim {
     const from = level.entries?.find((e) => e.id === options.mission?.entry) ?? level.spawn;
     this.player = new Player(this, from.pos, from.yaw, options.carry ?? trainingKit());
     for (const w of level.weapons) this.pickups.push({ id: this.nextId++, item: makeItem(w.weapon), pos: copy(w.pos), yaw: w.yaw, spareMags: w.spareMags, taken: false });
+    for (const q of level.lifts ?? []) this.addLift(new Lift(this, q, open('industrial') && open('underground')));
+    this.response = new Response(this);
+    for (const d of level.docs ?? []) this.addDocument(d.doc, d.pos, d.yaw);
     const h = this.player.hands;
     h.slung = !!level.safe;
     h.begin([0, 1, 2].find((i) => h.slot(i)) ?? 2);
     for (const c of level.containers ?? []) this.stashes.push(this.fill(c));
     if (options.mission) this.mission = new Mission(this, options.mission);
     if (options.enemies !== false) this.populate();
+  }
+
+  // ---- Machines -------------------------------------------------------------------------------------------------
+
+  private addLift(l: Lift): void {
+    this.lifts.push(l);
+    l.def.buttons.forEach((b, i) => {
+      const other = (): 'low' | 'high' => (l.goal === l.def.high ? 'low' : 'high'), to = (): 'low' | 'high' => (b.on === 'ride' ? other() : b.on);
+      const m: Machine = {
+        id: `${l.def.id}:${i}`, look: b.on === 'ride' ? 'none' : 'keypad', pos: copy(b.pos), yaw: Math.PI, time: 0, lamp: l.powered ? 'green' : 'off',
+        label: () => (!l.powered ? 'Lift. No power' : l.moving || (b.on !== 'ride' && l.goal === l.def[b.on]) ? null : b.on === 'ride' ? (to() === 'low' ? 'Go down' : 'Go up') : 'Call the lift'),
+        use: () => { if (l.powered) { this.player.mech('selector', 2); l.send(to()); } else this.player.notice('The lift has no power'); },
+      };
+      if (b.on === 'ride') Object.defineProperty(m, 'pos', { get: () => ({ x: b.pos.x, y: l.y + b.pos.y, z: b.pos.z }) });
+      this.machines.push(m);
+    });
+  }
+  private addDocument(id: DocumentId, pos: V3, yaw: number): void {
+    this.machines.push({ id: `doc:${id}`, look: 'document', pos: copy(pos), yaw, time: 0, lamp: 'off', label: () => `Read ${DOCUMENTS[id].title}`, use: () => { this.read.add(id); this.player.mech('search', 2); this.emit({ type: 'document', id }); } });
+  }
+  /** Where something on a wall or post should face: the side with the most room. */
+  facing(p: V3): number {
+    let best = 0, far = -1;
+    for (let i = 0; i < 8; i++) { const yaw = (i * Math.PI) / 4, d = this.world.raycast(p, dirFrom(yaw, 0), 3, MOVE)?.t ?? 3; if (d > far + 0.05) { far = d; best = yaw; } }
+    return best;
+  }
+  private stepWork(dt: number): void {
+    const w = this.working, p = this.player;
+    if (!w) return;
+    if (p.dead || dist(w.machine.pos, p.eye()) > REACH + 0.6 || p.hands.sinceShot < 0.1 || p.sprinting || !w.machine.label()) { this.working = null; return; }
+    w.t += dt;
+    if (w.t >= w.machine.time) { this.working = null; w.machine.use(); }
+  }
+
+  newActor(): number { return this.nextActor++; }
+  foeOf(id: number): Foe { return this.enemies.find((e) => e.id === id) ?? this.player; }
+  sameSide(a: number, b: number): boolean { const x = this.enemies.find((e) => e.id === a), y = this.enemies.find((e) => e.id === b); return !x || !y || x.faction === y.faction; }
+  private factions = 0;
+  /** The closest living member of another faction, but only where the player could notice the fight. */
+  rivalNear(e: Enemy): Enemy | null {
+    if (this.factions < 2 || dist(e.pos, this.player.pos) > 85) return null;
+    let best: Enemy | null = null, bd = e.tier.sight.range;
+    for (const x of this.enemies) { if (x.dead || x.faction === e.faction || Math.abs(x.pos.y - e.pos.y) > 5) continue; const d = dist2d(x.pos, e.pos); if (d < bd) { bd = d; best = x; } }
+    return best;
   }
 
   // ---- Population -----------------------------------------------------------------------------------------------
@@ -156,7 +228,7 @@ export class GameSim {
     this.squads = [];
     this.cleared = false;
     for (const g of groups) {
-      const squad = new Squad(g.squad);
+      const squad = new Squad(g.squad, g.faction, g.zone);
       this.squads.push(squad);
       const routes = this.rng.shuffle([...g.routes]);
       g.members.forEach((m, i) => {
@@ -168,7 +240,10 @@ export class GameSim {
         const next = ordered[1] ?? ordered[0];
         this.enemies.push(new Enemy(this, this.nextActor++, squad, { tier: m.tier, weapon: m.weapon, name: m.name, pos, yaw: yawOf(sub(next, pos)), route: ordered }));
       });
+      // One in most squads has a radio.
+      if (squad.zone && (squad.faction !== 'hollow' || this.rng.chance(0.5))) squad.caller = squad.members.find((m) => !m.tier.plate) ?? null;
     }
+    this.factions = new Set(this.enemies.map((e) => e.faction)).size; this.mission?.handKeys();
   }
 
   aliveEnemies(): number { return this.enemies.reduce((n, e) => n + (e.dead ? 0 : 1), 0); }
@@ -189,14 +264,17 @@ export class GameSim {
     this.time += dt;
     this.pathBudget = Math.min(3, this.pathBudget + dt * 40);
     this.actorList = [this.player, ...this.enemies];
+    for (const l of this.lifts) l.step(dt);
     this.player.update(dt, input);
     for (const e of this.enemies) e.update(dt);
     stepProjectiles(this, dt);
+    this.response.step(dt);
     for (const d of this.doors) this.stepDoor(d, dt);
     this.target = this.player.dead || this.player.vault ? null : this.findInteraction();
-    if (input.interact && this.searching) this.searching = null;
+    if (input.interact && (this.searching || this.working)) this.searching = this.working = null;
     else if (input.interact && this.target) this.interact(this.target);
     this.stepSearch(dt);
+    this.stepWork(dt);
     this.stepPacking(dt);
     this.mission?.step(dt);
     if (!this.mission && !this.cleared && this.enemies.length && this.aliveEnemies() === 0) { this.cleared = true; this.emit({ type: 'cleared' }); }
@@ -243,8 +321,9 @@ export class GameSim {
       this.lastLines.set(key, this.time);
       this.emit({ type: 'callout', actor: who.id, line, pos: who.eye(), noise: NOISE.callout });
     }
+    if (line === 'chatter') return;
     for (const e of this.enemies) {
-      if (e === who || e.dead) continue;
+      if (e === who || e.dead || e.faction !== who.faction) continue;
       const d = dist(e.pos, who.pos);
       if (d > NOISE.callout + 4) continue;
       if (d + this.world.countBetween(who.eye(), e.eye(), SIGHT, 5) * 3.5 < NOISE.callout) e.listen(line, info, who);
@@ -256,8 +335,8 @@ export class GameSim {
     const q = { x: p.x, y: p.y + 1, z: p.z };
     let l = 0.35;
     if (this.light) { const [r, g, b] = this.light.sample(q); l = clamp01((r * 0.3 + g * 0.6 + b * 0.1) * 1.5); }
-    const s = this.level.sun;
-    if (this.world.raycast(q, mulNeg(s.dir), 80, SIGHT) === null) l += 0.5;
+    const c = this.condition, power = c ? (c.sun ? c.direct.power : 0) : this.level.sun.power, dir = c?.sun ? SUNS[c.sun] : this.level.sun.dir;
+    if (power > 0 && p.y > -2 && this.world.raycast(q, mulNeg(dir), 80, SIGHT) === null) l += 0.5 * Math.min(1, power / 2.7);
     return clamp01(l);
   }
 
@@ -299,15 +378,15 @@ export class GameSim {
       return;
     }
     const e = this.enemies.find((x) => x.id === victim);
-    // Friendly fire between enemies is ignored; they already avoid shooting through each other.
-    if (!e || e.dead || p.owner > 0) return;
-    const r = e.hurt(damage, zone, dir);
-    if (p.shotId !== this.lastHitShot) { this.shotsHit++; this.lastHitShot = p.shotId; }
+    // Friendly fire inside a faction is ignored; they already avoid shooting through each other.
+    if (!e || e.dead || (p.owner > 0 && this.sameSide(victim, p.owner))) return;
+    const r = e.hurt(damage, zone, dir, this.foeOf(p.owner)), mine = p.owner === 0;
+    if (mine && p.shotId !== this.lastHitShot) { this.shotsHit++; this.lastHitShot = p.shotId; }
     if (e.dead) {
       this.dropWeapon(e);
       this.stashes.push(this.body(e));
-      this.kills++;
-      if (this.mission) { if (zone === 'head') this.mission.heads++; if (e.title) { this.mission.targetDown = true; this.player.notice(`${e.title} is dead`); } }
+      if (mine) this.kills++;
+      if (this.mission) { if (mine && zone === 'head') this.mission.heads++; if (e.title) { this.mission.targetDown = true; this.player.notice(`${e.title} is dead`); } }
     }
     this.emit({ type: 'hit', victim, attacker: p.owner, zone, pos, dir, damage: r.dealt, armoured: r.armoured, killed: e.dead, weapon: p.def.id });
   }
@@ -319,19 +398,20 @@ export class GameSim {
     const g = this.world.ground(at.x, at.z, 0.1, e.pos.y + 0.4);
     at.y = (g ? g.y : e.pos.y) + 0.04;
     const chambered = e.rounds > 0;
-    this.pickups.push({ id: this.nextId++, item: weaponItem(makeWeapon(e.def.id, Math.max(0, e.rounds - (chambered ? 1 : 0)), chambered, this.rng.range(0.55, 0.9))), pos: at, yaw: this.rng.range(-3, 3), spareMags: 0, taken: false });
+    this.pickups.push({ id: this.nextId++, item: weaponItem(makeWeapon(e.def.id, Math.min(e.def.capacity, Math.max(0, e.rounds - (chambered ? 1 : 0))), chambered, this.rng.range(0.55, 0.9))), pos: at, yaw: this.rng.range(-3, 3), spareMags: 0, taken: false });
   }
 
   /** What an enemy still has on them: spare ammunition, armour as it is now, and their pockets. */
   private body(e: Enemy): Stash {
     const grid = new Grid(6, 5), P = POCKET_LOOT[e.tier.id];
     if (e.title) grid.add(makeItem('dogTag'));
-    if (e.vest > 0) { const v = makeItem('patrolVest'); v.wear = Math.round(e.vest); grid.add(v); }
-    if (e.helmet > 0) { const v = makeItem('ridgeHelmet'); v.wear = Math.round(e.helmet); grid.add(v); }
+    if (e.key) grid.add(makeItem(e.key));
+    if (e.vest > 0) { const v = makeItem('patrolVest'); v.wear = Math.min(v.wear!, Math.round(e.vest)); grid.add(v); }
+    if (e.helmet > 0) { const v = makeItem('ridgeHelmet'); v.wear = Math.min(v.wear!, Math.round(e.helmet)); grid.add(v); }
     if (e.def.reload.type === 'tube') { if (e.mags > 0) grid.add(makeItem('12ga', e.mags * 3)); }
     else for (let i = 0; i < e.mags; i++) grid.add(magItem(makeMag(e.def.id)));
     if (this.rng.chance(P.chance)) { const r = rollEntry(P.entries, this.rng); grid.add(makeItem(r.id, r.n)); }
-    return { id: `body:${e.id}`, name: e.title ?? `Ashline ${e.tier.name.toLowerCase()}`, pos: { x: e.pos.x, y: e.pos.y + 0.25, z: e.pos.z }, grid, time: 0.9, searched: false, def: null };
+    return { id: `body:${e.id}`, name: e.title ?? `${e.faction.name} ${e.faction.ranks[e.tier.id]}`, pos: { x: e.pos.x, y: e.pos.y + 0.25, z: e.pos.z }, grid, time: 0.9, searched: false, def: null };
   }
 
   /** Lays an item down at an exact place. */
@@ -477,9 +557,13 @@ export class GameSim {
       const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise', missions: 'Look at the contracts', stash: 'Open the stash', supplier: 'Trade with the supplier', deploy: 'Leave for the district', range: 'Go to the training yard', leave: 'Leave the yard' }[s.kind];
       consider(s.pos, 0.45, () => ({ kind: 'station', label, station: s }), false);
     }
+    for (const m of this.machines) {
+      if (Math.abs(m.pos.x - eye.x) > 3 || Math.abs(m.pos.z - eye.z) > 3 || Math.abs(m.pos.y - eye.y) > 3) continue;
+      consider(m.pos, 0.42, () => { const label = m.label(); return label ? { kind: 'use', label, machine: m } : null; }, m.look === 'document');
+    }
     for (const s of this.stashes) {
       if (Math.abs(s.pos.x - eye.x) > 4 || Math.abs(s.pos.z - eye.z) > 4) continue;
-      const name = s.name.startsWith('Ashline') || !s.def ? `${s.name}'s body` : s.name.toLowerCase();
+      const name = !s.def ? `${s.name}'s body` : s.name.toLowerCase();
       consider(s.pos, s.def ? 0.42 : 0.6, () => ({ kind: 'search', label: !s.searched ? `Search ${name}` : s.grid.items.length ? `Open ${name}` : `Open ${name} (empty)`, stash: s }));
     }
     const hit = this.world.raycast(eye, dir, REACH, SIGHT | BULLET);
@@ -499,6 +583,7 @@ export class GameSim {
         else { this.searching = { stash: i.stash, t: 0 }; this.player.mech('search', 4); }
         return;
       case 'station': this.useStation(i.station); return;
+      case 'use': if (i.machine.time > 0) { this.working = { machine: i.machine, t: 0 }; this.player.mech('search', 4); } else i.machine.use(); return;
     }
   }
 

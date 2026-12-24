@@ -113,11 +113,24 @@ export function buildSurfaces(size: number, aniso: number): Record<MaterialId, S
   const roof = M(3, 0, 1.8, (i) => { const t = 0.27 + mid[i] * 0.12 + (grit[i] - 0.5) * 0.1; return [t, t, t * 0.98, 0.95, grit[i] * 0.7]; });
   const dirt = M(3, 0, 3, (i) => { const t = 0.5 + mid[i] * 0.4 + (grit[i] - 0.5) * 0.25; return [0.42 * t, 0.36 * t, 0.28 * t, 0.97, mid[i] * 1.4 + grit[i] * 0.7]; });
   const hazard = M(1, 0.2, 1, (i, u, v) => { const s = (u * 2 + v * 2) % 1 < 0.5, w = step(0.62, 0.72, mid[i]); return s ? [mix(0.62, 0.3, w), mix(0.45, 0.24, w), 0.1, 0.7, fine[i] * 0.3] : [0.09, 0.09, 0.09, 0.8, fine[i] * 0.3]; });
+  const grass = M(4, 0, 3.4, (i, u, v) => {
+    // Pine needles and moss over dark soil.
+    const needle = streak[((Math.floor(v * S) * 5) % S) * S + ((Math.floor(u * S) * 3 + Math.floor(mid[i] * 40)) % S)], moss = step(0.46, 0.62, low[i] * 0.6 + mid[i] * 0.4), t = 0.45 + mid[i] * 0.45 + (grit[i] - 0.5) * 0.5 + (needle - 0.5) * 0.35;
+    return [mix(0.36, 0.235, moss) * t, mix(0.265, 0.285, moss) * t, mix(0.17, 0.12, moss) * t, 0.97, mid[i] * 1.2 + grit[i] * 0.8 + needle * 0.5];
+  });
+  const gravel = M(2.4, 0, 3.2, (i) => { const s = step(0.4, 0.75, grit[i] * 0.55 + fine[i] * 0.45), t = 0.3 + s * 0.24 + low[i] * 0.12; return [t * 1.03, t, t * 0.94, 0.95, s * 1.5 + fine[i] * 0.4]; });
+  const panel = M(2.4, 0, 1.4, (i, u, v) => {
+    // Clean enamelled wall panels with a coloured band at hand height.
+    const seam = Math.min(u, 1 - u) < 0.004 || Math.min(v, 1 - v) < 0.004 ? 1 : 0, worn = step(0.6, 0.85, low[i] * 0.6 + streak[i] * 0.45), t = 0.74 + low[i] * 0.05 - worn * 0.14 - seam * 0.4;
+    return [t * 0.97, t, t * 1.01, 0.42 + worn * 0.3, -seam * 1.4 + fine[i] * 0.05];
+  });
+  const rock = M(4, 0, 4, (i) => { const c = crack(i, 0.01), t = 0.36 + mid[i] * 0.3 + (fine[i] - 0.5) * 0.25 - c * 0.12, moss = step(0.6, 0.72, low[i]); return [mix(t, 0.24, moss * 0.6), mix(t * 0.98, 0.27, moss * 0.6), mix(t * 0.93, 0.15, moss * 0.6), 0.95, mid[i] * 2 + fine[i] * 0.7 - c]; });
+  const logs = M(2, 0, 3.4, (i, _u, v) => { const r = (v * 8) % 1, round = Math.sin(r * Math.PI), id = ((Math.floor(v * 8) * 2654435761) >>> 0) / 4294967296, t = (0.45 + id * 0.25 + fine[i] * 0.3) * (0.35 + round * 0.75); return [0.5 * t, 0.36 * t, 0.24 * t, 0.9, round * 2.2 + fine[i] * 0.4]; });
   const steel = metalPlate(0.5, 0.35, 0.42), steelDark = metalPlate(0.24, 0.3, 0.5);
 
   return {
     asphalt, concrete: concrete(0.62, 0.02, 0.2), concreteDark: concrete(0.44, 0, 0), brick, plaster: plaster(0.68, 0.65, 0.57), plasterGreen: plaster(0.47, 0.56, 0.5),
     corrugated: corrugated(0.5, 0.52, 0.52, 10, 0.55, 0.45), containerRed: corrugated(0.42, 0.17, 0.13, 7, 0.45, 0.25), containerBlue: corrugated(0.17, 0.29, 0.39, 7, 0.35, 0.25),
-    containerOchre: corrugated(0.5, 0.4, 0.23, 7, 0.4, 0.25), steel, steelDark, wood, tile, roof, dirt, hazard, sandbag: dirt, glass: steel,
+    containerOchre: corrugated(0.5, 0.4, 0.23, 7, 0.4, 0.25), steel, steelDark, wood, tile, roof, dirt, hazard, sandbag: dirt, glass: steel, grass, gravel, panel, rock, logs,
   };
 }

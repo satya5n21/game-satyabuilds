@@ -13,7 +13,7 @@ test('every sound is finite, audible and never clips', () => {
     let peak = 0;
     for (const v of s) { assert.ok(Number.isFinite(v), key); peak = Math.max(peak, Math.abs(v)); }
     assert.ok(peak > 0.08 && peak <= 1, `${key} peaks at ${peak.toFixed(2)}`);
-    assert.ok(Math.abs(s[s.length - 1]) < 0.03 || key === 'wind' || key === 'hum', `${key} ends with a click`);
+    assert.ok(Math.abs(s[s.length - 1]) < 0.03 || ['wind', 'hum', 'rain', 'plant'].includes(key), `${key} ends with a click`);
   }
 });
 

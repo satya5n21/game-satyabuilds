@@ -18,7 +18,7 @@ const run = (g: GameSim, seconds: number, input = idleInput()): void => { for (l
 function deploy(p: Profile, type?: string, enemies = false): GameSim {
   const c = p.contracts.find((x) => !type || x.type === type)!;
   p.accepted = c.id;
-  const plan = p.deploy('west')!;
+  const plan = p.deploy('north')!;
   return new GameSim(level, { seed: 5, enemies, mission: plan, carry: unpackCarry(JSON.parse(JSON.stringify(packCarry(p.carry)))) });
 }
 /** Takes the objective items the way a player does: stand next to them and interact. */
@@ -40,7 +40,7 @@ test('contract offers are always complete, valid and include an easy one', () =>
   for (let seed = 1; seed <= 400; seed++) for (const lv of [1, 3, 8]) {
     const c = generateContracts(seed, lv, places);
     assert.equal(new Set(c.map((x) => x.id)).size, c.length);
-    assert.ok(c.length >= 5 && c.some((x) => x.difficulty === 1) && new Set(c.map((x) => x.type)).size === 3, `seed ${seed}`);
+    assert.ok(c.length >= 5 && c.some((x) => x.difficulty === 1) && new Set(c.map((x) => x.type)).size === 5, `seed ${seed}`);
     for (const x of c) assert.ok(validContract(JSON.parse(JSON.stringify(x)), places), `seed ${seed} ${x.id}`);
   }
 });
@@ -50,7 +50,7 @@ test('every deployment offers enough ways out, none next to the entry, and enemi
     const c = generateContracts(seed, 1 + (seed % 8), places)[seed % 5], g = new GameSim(level, { seed, mission: { contract: c, entry: e.id } });
     assert.ok(g.mission!.exits.length >= 2);
     for (const x of g.mission!.exits) assert.ok(Math.hypot(x.pos.x - e.pos.x, x.pos.z - e.pos.z) > 25, `${e.id} to ${x.id}`);
-    assert.ok(g.enemies.length >= 4 && g.enemies.length <= 14, `${g.enemies.length} enemies`);
+    assert.ok(g.enemies.length >= 4 && g.enemies.length <= 16, `${g.enemies.length} enemies`);
     for (const n of g.enemies) assert.ok(Math.hypot(n.pos.x - e.pos.x, n.pos.z - e.pos.z) > 18, `${n.squad.id} starts too close to ${e.id}`);
     if (c.type === 'eliminate') assert.equal(g.enemies.filter((n) => n.title).length, 1);
   }

@@ -1,6 +1,6 @@
 import type { WeaponId } from './weapons.ts';
 
-export type TierId = 'guard' | 'soldier';
+export type TierId = 'guard' | 'soldier' | 'heavy';
 
 export interface TierDef {
   id: TierId;
@@ -27,6 +27,10 @@ export interface TierDef {
   aggression: number;
   retreatBelow: number;
   usesPeek: boolean;
+  /** Rounds before reloading, when more than the weapon normally holds. */
+  belt?: number;
+  /** Thick plates in front, nothing behind: damage multipliers for the plate while it lasts, the bare back and the limbs. */
+  plate?: { front: number; back: number; limb: number; wear: number };
 }
 
 export const TIERS: Record<TierId, TierDef> = {
@@ -43,5 +47,13 @@ export const TIERS: Record<TierId, TierDef> = {
     sight: { range: 58, halfAngle: 62, gain: 1.3 }, hearing: 1,
     aim: { start: 5.2, settled: 1.25, settle: 2 }, burst: [3, 6], pause: [0.45, 1],
     spareMags: 4, flank: 0.6, aggression: 0.6, retreatBelow: 32, usesPeek: true,
+  },
+  // Slow to turn and deaf behind the plates. He walks in, keeps firing and has to stop for a long reload.
+  heavy: {
+    id: 'heavy', name: 'Heavy', health: 140, weapons: [['ar6', 1]],
+    vest: 170, helmetChance: 1, walk: 1.15, run: 2.1, turn: 1.9, reaction: 0.8,
+    sight: { range: 50, halfAngle: 48, gain: 1.05 }, hearing: 0.7,
+    aim: { start: 6.4, settled: 2.1, settle: 2.8 }, burst: [9, 15], pause: [0.7, 1.4],
+    spareMags: 4, flank: 0, aggression: 1, retreatBelow: 0, usesPeek: false, belt: 60, plate: { front: 0.28, back: 1.9, limb: 1.2, wear: 0.36 },
   },
 };

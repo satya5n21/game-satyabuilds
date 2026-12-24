@@ -1,7 +1,11 @@
-import { CLIENTS, type ClientId, DIFFICULTY_LABEL, EXTRACT, LEVELS, TYPE_LABEL } from '../data/contracts.ts';
+import { CLIENTS, type ClientId, DIFFICULTY_LABEL, EXTRACT, LEVELS, TYPE_LABEL, ZONES } from '../data/contracts.ts';
 import { PLAYER } from '../data/balance.ts';
 import { ITEMS, type ItemId, KIND_LABEL, SLOTS, type SlotId, TRADE } from '../data/items.ts';
-import type { LevelDef } from '../levels/types.ts';
+import { CONDITIONS } from '../data/conditions.ts';
+import { DOCUMENTS, DOCUMENT_IDS, type DocumentId } from '../data/documents.ts';
+import { FACTIONS } from '../data/factions.ts';
+import { ZONE_NAME } from '../levels/district.ts';
+import type { EntryDef, LevelDef, ZoneId } from '../levels/types.ts';
 import { estimate, loadedRounds } from '../sim/armoury.ts';
 import { type Contract, describeGoal } from '../sim/contracts.ts';
 import type { GameSim } from '../sim/game.ts';
@@ -9,9 +13,9 @@ import { type Carry, Grid, type Holder, type Item, def, move, send, sizeOf, spli
 import type { Profile, Report } from '../sim/profile.ts';
 import type { Settings } from './settings.ts';
 
-export type ScreenKind = 'inventory' | 'stash' | 'supplier' | 'missions' | 'deploy' | 'results';
+export type ScreenKind = 'inventory' | 'stash' | 'supplier' | 'missions' | 'deploy' | 'results' | 'archive' | 'document';
 export interface ScreenHost {
-  sim(): GameSim; profile(): Profile | null; district(): LevelDef;
+  sim(): GameSim; profile(): Profile | null; district(): LevelDef; zones(): ZoneId[]; docs(): DocumentId[]; go(kind: ScreenKind): void;
   icons: Record<ItemId, string>;
   /** Something that is saved has changed. */
   changed(): void;
@@ -32,7 +36,7 @@ export class Screens {
   kind: ScreenKind | null = null;
   readonly root: HTMLElement;
   private host: ScreenHost; private s: Settings; private sel: { it: Item; from: Holder } | null = null; private drag: Drag | null = null;
-  private holders = new Map<string, Holder>(); private seen = ''; private t = 0; private message = ''; private bad = false; private pick: string | null = null; private entry = ''; private report: Report | null = null; private map = '';
+  private holders = new Map<string, Holder>(); private seen = ''; private t = 0; private message = ''; private bad = false; private pick: string | null = null; private entry = ''; private report: Report | null = null; private maps: Record<string, string> = {}; paper: DocumentId | null = null;
   private scroll = 0; private lastDown = { uid: -1, t: 0 };
 
   constructor(parent: HTMLElement, settings: Settings, host: ScreenHost) {
@@ -57,7 +61,7 @@ export class Screens {
 
   /** Redraws when the game changed something underneath: a magazine filled up, a body went out of reach. */
   update(dt: number): void {
-    if (!this.kind || this.kind === 'missions' || this.kind === 'deploy' || this.kind === 'results') return;
+    if (!this.kind || this.kind === 'missions' || this.kind === 'deploy' || this.kind === 'results' || this.kind === 'archive' || this.kind === 'document') return;
     this.t -= dt; if (this.t > 0 || this.drag) return; this.t = 0.15;
     if (this.signature() !== this.seen) this.render();
   }
@@ -74,7 +78,7 @@ export class Screens {
   private render(): void {
     this.scroll = this.root.querySelector('.stash .scroll')?.scrollTop ?? this.scroll;
     this.root.replaceChildren(); this.holders.clear(); this.seen = this.kind ? this.signature() : '';
-    if (this.kind === 'missions') this.missions(); else if (this.kind === 'deploy') this.deploy(); else if (this.kind === 'results') this.results(); else if (this.kind) this.items();
+    if (this.kind === 'missions') this.missions(); else if (this.kind === 'deploy') this.deploy(); else if (this.kind === 'results') this.results(); else if (this.kind === 'archive') this.archive(); else if (this.kind === 'document') this.reading(); else if (this.kind) this.items();
     const s = this.root.querySelector('.stash .scroll'); if (s) s.scrollTop = this.scroll;
   }
 
@@ -235,19 +239,21 @@ export class Screens {
   // ---- Contracts ------------------------------------------------------------------------------------------------
 
   private place(c: Contract): string { return this.host.district().places!.find((p) => p.id === c.place)?.name ?? ''; }
-  private goalText(c: Contract): string { return c.type === 'eliminate' ? `Eliminate ${c.target}` : `Find ${c.spots.length > 1 ? `${c.spots.length} ` : 'the '}${ITEMS[c.item!].name.toLowerCase()}${c.spots.length > 1 ? 's' : ''} and extract`; }
+  private goalText(c: Contract): string { return c.type === 'search' ? `Go through ${c.spots.length} sets of records and extract` : c.type === 'signal' ? 'Find the transmitter with the receiver, record it and extract' : c.type === 'eliminate' ? `Eliminate ${c.target}` : `Find ${c.spots.length > 1 ? `${c.spots.length} ` : 'the '}${ITEMS[c.item!].name.toLowerCase()}${c.spots.length > 1 ? 's' : ''} and extract`; }
 
   private missions(): void {
-    const p = this.host.profile()!, h = this.header('Contracts'); void h;
+    const p = this.host.profile()!, h = this.header('Contracts'), docs = this.host.docs().length, go = this.button(h, `Archive (${docs} of ${DOCUMENT_IDS.length})`, () => this.host.go('archive')); h.insertBefore(go, h.lastElementChild);
     const m = make('main', 'board', this.root), list = make('nav', 'offers', m), c = p.contracts.find((x) => x.id === this.pick) ?? p.contract ?? p.contracts[0];
-    for (const x of p.contracts) { const b = this.button(list, '', () => { this.pick = x.id; this.render(); }, x === c ? 'on' : ''); make('strong', '', b, x.title); make('span', 'dim', b, `${this.place(x)}   ${DIFFICULTY_LABEL[x.difficulty]} risk`); if (x.id === p.accepted) make('span', 'mark', b, 'Accepted'); }
+    for (const x of p.contracts) { const b = this.button(list, '', () => { this.pick = x.id; this.render(); }, x === c ? 'on' : ''); make('strong', '', b, x.title); make('span', 'dim', b, `${ZONE_NAME[x.zone]}   ${DIFFICULTY_LABEL[x.difficulty]} risk`); if (x.id === p.accepted) make('span', 'mark', b, 'Accepted'); }
     const d = make('article', '', m); make('h3', '', d, c.title); make('p', 'dim', d, `${CLIENTS[c.client].name}   ${TYPE_LABEL[c.type]}`); make('p', 'brief', d, c.brief);
     const t = make('dl', '', d), row = (a: string, b: string): void => { make('dt', '', t, a); make('dd', '', t, b); };
-    row('Objective', this.goalText(c)); row('Where', `${this.place(c)}, Downtown`); row('Risk', DIFFICULTY_LABEL[c.difficulty]); row('Pay', marks(c.money)); row('Experience', String(c.xp));
+    row('Objective', this.goalText(c)); row('Where', `${this.place(c)}, ${ZONE_NAME[c.zone]}`); row('Held by', FACTIONS[ZONES[c.zone].faction].name); row('Risk', DIFFICULTY_LABEL[c.difficulty]); row('Pay', marks(c.money)); row('Experience', String(c.xp));
     for (const o of c.optional) row('Extra', `${describeGoal(o)}: ${marks(o.money)}`);
     const a = make('div', 'actions', d);
     if (c.id === p.accepted) { make('span', '', a, 'Accepted. Leave through the blast door when you are ready.'); this.button(a, 'Hand it back', () => { p.accepted = null; this.host.changed(); this.render(); }); }
     else this.button(a, p.accepted ? 'Take this one instead' : 'Accept', () => { p.accepted = c.id; this.host.changed(); this.render(); }, 'primary');
+    const shut = (Object.keys(ZONE_NAME) as ZoneId[]).filter((z) => !this.host.zones().includes(z));
+    if (shut.length) make('p', 'dim', d, `Closed for now: ${shut.map((z) => ZONE_NAME[z]).join(' and ')}. Until progress can open them, Settings has a test option that does, on the page called Test.`);
     const side = make('aside', '', m), next = LEVELS[p.level], base = LEVELS[p.level - 1]; make('h3', '', side, `Level ${p.level}`);
     const bar = make('div', 'bar', side); make('div', 'fill', bar).style.transform = `scaleX(${next ? (p.xp - base) / (next - base) : 1})`; make('p', 'dim', side, next ? `${next - p.xp} experience to level ${p.level + 1}. Riskier contracts open at levels 2 and 5.` : 'Highest level reached.');
     make('h3', '', side, 'Clients'); for (const id of Object.keys(CLIENTS) as ClientId[]) { const q = make('div', 'client', side); make('span', '', q, CLIENTS[id].name); make('span', '', q, `${p.rep[id]}`); make('p', 'dim', q, CLIENTS[id].about); }
@@ -256,27 +262,38 @@ export class Screens {
 
   // ---- Deployment -----------------------------------------------------------------------------------------------
 
-  private plan(): string {
-    if (this.map) return this.map;
-    const L = this.host.district(), B = L.bounds; let d = '';
-    for (const b of L.boxes) {
-      const base = b.y - b.hy; if (!b.visible || base > 0.6 || b.hy < 1 || b.mat === 'asphalt') continue; const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), pt = (x: number, z: number): string => `${(b.x + cs * x + sn * z).toFixed(1)} ${(b.z - sn * x + cs * z).toFixed(1)}`;
-      d += `M${pt(-b.hx, -b.hz)}L${pt(b.hx, -b.hz)}L${pt(b.hx, b.hz)}L${pt(-b.hx, b.hz)}Z`;
+  /** Walls from above, for the surface or for the facility below it. */
+  private plan(deep: boolean): string {
+    const key = String(deep); if (this.maps[key]) return this.maps[key];
+    let d = '';
+    for (const l of this.host.district().parts!) {
+      if ((l.floor !== undefined) !== deep) continue;
+      for (const b of l.boxes) {
+        const base = b.y - b.hy - (l.floor ?? 0); if (!b.visible || base > 0.6 || base < -1.2 || b.hy < 0.9 || b.mat === 'asphalt' || b.mat === 'grass') continue; const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), pt = (x: number, z: number): string => `${(b.x + cs * x + sn * z).toFixed(1)} ${(b.z - sn * x + cs * z).toFixed(1)}`;
+        d += `M${pt(-b.hx, -b.hz)}L${pt(b.hx, -b.hz)}L${pt(b.hx, b.hz)}L${pt(-b.hx, b.hz)}Z`;
+      }
     }
-    return (this.map = `<svg viewBox="${B.minX - 3} ${B.minZ - 3} ${B.maxX - B.minX + 6} ${B.maxZ - B.minZ + 6}" role="img" aria-label="Plan of Downtown"><path class="walls" d="${d}"/>`);
+    return (this.maps[key] = `<path class="walls" d="${d}"/>`);
   }
 
   private deploy(): void {
-    const p = this.host.profile()!, L = this.host.district(), c = p.contract; this.header('Leave for Downtown');
+    const p = this.host.profile()!, L = this.host.district(), c = p.contract; this.header(c ? `Leave for the ${ZONE_NAME[c.zone]}`.replace('the Downtown', 'Downtown') : 'Leave the shelter');
     const m = make('main', 'leave', this.root);
     if (!c) { make('p', '', m, 'You need a contract first. They hang on the board in this room.'); return; }
-    if (!L.entries!.some((e) => e.id === this.entry)) this.entry = L.entries![0].id;
-    const at = L.places!.find((q) => q.id === c.place)!, map = make('div', 'map', m), dot = (x: number, z: number, cls: string, r: number, text: string, up = -3): string => `<circle class="${cls}" cx="${x}" cy="${z}" r="${r}"/><text class="${cls}" x="${Math.max(L.bounds.minX + 14, Math.min(L.bounds.maxX - 14, x))}" y="${z + up}">${text}</text>`;
-    map.innerHTML = `${this.plan()}${dot(at.centre.x, at.centre.z, 'goal', 8, at.name, -9.5)}${L.entries!.map((e) => dot(e.pos.x, e.pos.z, e.id === this.entry ? 'entry on' : 'entry', 1.8, e.name)).join('')}</svg>`;
-    const d = make('div', 'choice-side', m); make('h3', '', d, c.title); make('p', '', d, c.type === 'eliminate' ? `Eliminate ${c.target} at ${at.at}, then extract.` : `${this.goalText(c).replace(' and extract', '')} at ${at.at}, then extract.`);
+    // Ways in: the contract's own zone, and the open ones beside it.
+    const near = [c.zone, ...ZONES[c.zone].next].filter((z) => this.host.zones().includes(z)), ins: EntryDef[] = near.flatMap((z) => L.entries!.filter((e) => e.zone === z));
+    if (!ins.some((e) => e.id === this.entry)) this.entry = ins[0].id;
+    const at = L.places!.find((q) => q.id === c.place)!, map = make('div', 'map', m), way = ins.find((e) => e.id === this.entry)!, part = L.parts!.find((l) => l.zone === c.zone)!, deep = part.floor !== undefined;
+    // The map shows the contract's zone, and reaches out to the chosen way in.
+    const B = part.bounds, x0 = Math.min(B.minX, way.pos.x - 8) - 3, x1 = Math.max(B.maxX, way.pos.x + 8) + 3, z0 = Math.min(B.minZ, way.pos.z - 6) - 3, z1 = Math.max(B.maxZ, way.pos.z + 6) + 3, u = Math.max(x1 - x0, (z1 - z0) * 1.15) / 118;
+    const inside = (e: EntryDef): boolean => e.pos.x > x0 && e.pos.x < x1 && e.pos.z > z0 && e.pos.z < z1;
+    const dot = (x: number, z: number, cls: string, r: number, text: string, up = -3): string => `<circle class="${cls}" cx="${x}" cy="${z}" r="${r * u}"/><text class="${cls}" x="${Math.max(x0 + 15 * u, Math.min(x1 - 15 * u, x))}" y="${Math.max(z0 + 4 * u, z + up * u)}" style="font-size:${(3.4 * u).toFixed(2)}px;stroke-width:${u.toFixed(2)}px">${text}</text>`;
+    map.innerHTML = `<svg viewBox="${x0} ${z0} ${x1 - x0} ${z1 - z0}" role="img" aria-label="Plan of the ${ZONE_NAME[c.zone]}">${this.plan(deep)}${dot(at.centre.x, at.centre.z, 'goal', 7, at.name, -8.5)}${ins.filter(inside).map((e) => dot(e.pos.x, e.pos.z, e.id === this.entry ? 'entry on' : 'entry', 1.8, e.name)).join('')}</svg>`;
+    const d = make('div', 'choice-side', m); make('h3', '', d, c.title); make('p', '', d, c.type === 'eliminate' ? `Eliminate ${c.target} at ${at.at}, then extract.` : c.type === 'search' ? `Go through ${c.spots.length} sets of records at ${at.at}, then extract.` : c.type === 'signal' ? `Find the transmitter near ${at.at}. Your receiver beeps faster the closer you are. Record it, then extract.` : `${this.goalText(c).replace(' and extract', '')} at ${at.at}, then extract.`);
+    const w0 = CONDITIONS[p.forecast]; make('h3', '', d, w0.name); make('p', '', d, w0.text);
     make('h3', '', d, 'Way in'); const n = make('nav', 'offers', d);
-    for (const e of L.entries!) { const b = this.button(n, '', () => { this.entry = e.id; this.render(); }, e.id === this.entry ? 'on' : ''); make('strong', '', b, e.name); make('span', 'dim', b, e.text); b.setAttribute('aria-pressed', String(e.id === this.entry)); }
-    make('p', 'dim', d, `${EXTRACT.active} ways out are open each time. You learn which on arrival. Stay at one for ${EXTRACT.seconds} seconds to leave.`);
+    for (const e of ins) { const b = this.button(n, '', () => { this.entry = e.id; this.render(); }, e.id === this.entry ? 'on' : ''); make('strong', '', b, e.zone === c.zone ? e.name : `${e.name}, ${ZONE_NAME[e.zone!]}`); make('span', 'dim', b, e.text); b.setAttribute('aria-pressed', String(e.id === this.entry)); }
+    make('p', 'dim', d, `Ways out differ each time. At least one is open from the start; others need power, a key or money first. You learn which on arrival. Stay at one for ${EXTRACT.seconds} seconds to leave.`);
     const k = p.carry, warn: string[] = [], guns = (['primary1', 'primary2', 'sidearm'] as const).flatMap((s) => k.slots[s] ?? []), rounds = guns.reduce((q, i) => q + loadedRounds(i.weapon!), 0);
     if (!guns.length) warn.push('You carry no weapon.'); else if (!rounds && !k.mags().some((i) => i.mag!.rounds)) warn.push('None of your weapons is loaded.'); if (!k.count('bandage')) warn.push('You carry no bandage. Bleeding does not stop by itself.'); if (!k.slots.armour) warn.push('You wear no vest.');
     const w = make('div', 'warn', d); for (const x of warn) make('p', '', w, x); make('p', 'dim', w, `You carry ${kilos(k.weight())} worth ${marks(k.value())}. If you die or abandon the deployment, all of it is lost.`);
@@ -286,7 +303,7 @@ export class Screens {
   // ---- Results --------------------------------------------------------------------------------------------------
 
   private results(): void {
-    const r = this.report!, title = { complete: 'Contract complete', incomplete: 'Extracted, contract unfinished', died: 'Killed in Downtown', abandoned: 'Deployment abandoned' }[r.outcome]; this.header(title, '');
+    const r = this.report!, title = { complete: 'Contract complete', incomplete: 'Extracted, contract unfinished', died: `Killed in ${ZONE_NAME[r.contract.zone] === 'Downtown' ? '' : 'the '}${ZONE_NAME[r.contract.zone]}`, abandoned: 'Deployment abandoned' }[r.outcome]; this.header(title, '');
     const m = make('main', 'results', this.root), a = make('section', '', m); make('h3', '', a, r.contract.title);
     for (const g of r.goals) { const l = make('p', g.done ? 'goal done' : 'goal', a); make('span', '', l, g.done ? 'Done' : 'Not done'); make('span', '', l, `${g.text}${g.optional ? ' (extra)' : ''}`); }
     if (r.outcome !== 'complete') make('p', 'dim', a, 'The contract stays on the board. You can try it again.');
@@ -296,5 +313,27 @@ export class Screens {
     for (const i of r.items) { const e = make('li', '', l); make('span', '', e, i.n > 1 ? `${i.name}, ${i.n}` : i.name); make('span', 'dim', e, i.value ? marks(i.value) : ''); } if (!r.items.length) make('li', 'dim', l, 'Nothing');
     if (!r.kept) make('p', 'dim', b, 'The stash, your money and your reputation are untouched. A free kit is waiting in the stash.');
     const f = make('footer', '', this.root); this.button(f, 'Back to the hideout', () => this.host.close(), 'primary');
+  }
+
+  // ---- Documents ------------------------------------------------------------------------------------------------
+
+  private page(parent: HTMLElement, id: DocumentId): void {
+    const D = DOCUMENTS[id], a = make('article', 'paper', parent); make('h3', '', a, D.title); make('p', 'from', a, `${D.from}. ${D.date}`); for (const t of D.text) make('p', '', a, t);
+  }
+  private reading(): void {
+    this.header('Document', 'Put it away'); const m = make('main', 'reading', this.root); this.page(m, this.paper!);
+    make('footer', 'dim', this.root, 'Kept in the archive at the contract board, whatever happens to you. The game keeps running while you read.');
+  }
+  private archive(): void {
+    const h = this.header('Archive'), have = this.host.docs(); h.insertBefore(this.button(h, 'Contracts', () => this.host.go('missions')), h.lastElementChild);
+    const m = make('main', 'archive', this.root), n = make('nav', 'offers', m), open = this.paper && have.includes(this.paper) ? this.paper : null;
+    this.button(n, 'Who holds what', () => { this.paper = null; this.render(); }, open ? '' : 'on');
+    for (const z of Object.keys(ZONE_NAME) as ZoneId[]) {
+      const all = DOCUMENT_IDS.filter((d) => DOCUMENTS[d].zone === z), got = all.filter((d) => have.includes(d)); make('h3', '', n, `${ZONE_NAME[z]}  ${got.length} of ${all.length}`);
+      for (const d of got) { const b = this.button(n, '', () => { this.paper = d; this.render(); }, d === open ? 'on' : ''); make('strong', '', b, DOCUMENTS[d].title); make('span', 'dim', b, DOCUMENTS[d].from); }
+    }
+    if (open) { this.page(m, open); return; }
+    const c = make('div', 'crews', m); if (!have.length) make('p', 'dim', c, 'Papers you find in the district are kept here, even when you do not make it back.');
+    for (const z of Object.keys(ZONE_NAME) as ZoneId[]) { const f = FACTIONS[ZONES[z].faction], q = make('div', '', c); make('h3', '', q, ZONE_NAME[z]); make('p', 'dim', q, `${ZONES[z].danger} danger. Held by ${f.name}.`); if (z !== 'underground') make('p', '', q, f.about); }
   }
 }

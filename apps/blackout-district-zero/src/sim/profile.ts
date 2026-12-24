@@ -1,12 +1,16 @@
 import { type ClientId, XP, levelOf } from '../data/contracts.ts';
 import { ITEMS, type ItemId, STASH, TRADE } from '../data/items.ts';
-import type { PlaceDef } from '../levels/types.ts';
+import { CONDITIONS, CONDITION_IDS, type ConditionId } from '../data/conditions.ts';
+import { DOCUMENT_IDS, type DocumentId } from '../data/documents.ts';
+import { Rng } from '../core/rng.ts';
+import type { PlaceDef, ZoneId } from '../levels/types.ts';
 import { type Contract, type OptionalGoal, generateContracts, validContract } from './contracts.ts';
 import type { GameSim } from './game.ts';
 import { Carry, Grid, type Holder, type Item, type SavedCarry, type SavedItem, def, issuedKit, makeItem, packCarry, packItem, unpackCarry, unpackInto, valueOf } from './inventory.ts';
 import type { MissionPlan } from './mission.ts';
 
-export const SAVE_VERSION = 1;
+/** 2 added documents, unlocked zones and the forecast. Older saves load with those empty. */
+export const SAVE_VERSION = 2;
 
 export interface SavedProfile {
   version: number;
@@ -16,6 +20,7 @@ export interface SavedProfile {
   tally: Tally;
   /** Filled while a deployment runs. If it is still there on the next start, the game was closed without warning. */
   running: { entry: string } | null;
+  docs: DocumentId[]; unlocked: ZoneId[]; forecast: ConditionId;
 }
 export interface Tally { deployments: number; extracted: number; completed: number; kills: number; earned: number }
 
@@ -43,6 +48,12 @@ export class Profile {
   seed: number;
   tally: Tally = { deployments: 0, extracted: 0, completed: 0, kills: 0, earned: 0 };
   running: { entry: string } | null = null;
+  /** Documents read, oldest first. They stay even when the player dies. */
+  docs: DocumentId[] = [];
+  /** Zones opened besides the first two. */
+  unlocked: ZoneId[] = [];
+  /** Weather and light of the next deployment. */
+  forecast: ConditionId = 'dusk';
 
   constructor(seed: number) { this.seed = seed >>> 0; }
 
@@ -65,7 +76,13 @@ export class Profile {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
     this.contracts = generateContracts(this.seed, this.level, places, keep);
     this.accepted = keep?.id ?? null;
+    const rng = new Rng(this.seed ^ 0x5bd1e995), pool = CONDITION_IDS.filter((c) => c !== this.forecast); let left = rng.next() * pool.reduce((n, c) => n + CONDITIONS[c].weight, 0);
+    this.forecast = pool.find((c) => (left -= CONDITIONS[c].weight) <= 0) ?? 'dusk';
   }
+  /** Zones that can be entered. `all` is the test setting that opens every gate. */
+  zones(all = false): ZoneId[] { return all ? ['forest', 'downtown', 'industrial', 'underground'] : ['forest', 'downtown', ...this.unlocked]; }
+  /** Keeps a document. Returns false when it was known already. */
+  learn(id: DocumentId): boolean { if (this.docs.includes(id)) return false; this.docs.push(id); return true; }
 
   // ---- Trade ----------------------------------------------------------------------------------------------------
 
@@ -106,11 +123,11 @@ export class Profile {
   // ---- Deployments ----------------------------------------------------------------------------------------------
 
   /** Marks the deployment as running. The carried items stay as saved until it ends. */
-  deploy(entry: string): MissionPlan | null {
+  deploy(entry: string, zones: ZoneId[] = this.zones()): MissionPlan | null {
     const c = this.contract;
     if (!c) return null;
     this.running = { entry }; this.tally.deployments++;
-    return { contract: c, entry };
+    return { contract: c, entry, condition: this.forecast, zones };
   }
 
   /** Books the result of a deployment. `g.player.carry` is what the player had at the end. */
@@ -141,7 +158,7 @@ export class Profile {
   // ---- Saving ---------------------------------------------------------------------------------------------------
 
   pack(): SavedProfile {
-    return { version: SAVE_VERSION, xp: this.xp, money: this.money, rep: this.rep, stash: this.stash.items.map(packItem), carry: packCarry(this.carry), contracts: this.contracts, accepted: this.accepted, seed: this.seed, tally: this.tally, running: this.running };
+    return { version: SAVE_VERSION, xp: this.xp, money: this.money, rep: this.rep, stash: this.stash.items.map(packItem), carry: packCarry(this.carry), contracts: this.contracts, accepted: this.accepted, seed: this.seed, tally: this.tally, running: this.running, docs: this.docs, unlocked: this.unlocked, forecast: this.forecast };
   }
   /** Rebuilds a profile. Throws when the data is not a profile at all; repairs what it can otherwise. */
   static unpack(v: unknown, places: PlaceDef[]): Profile {
@@ -153,6 +170,8 @@ export class Profile {
     for (const k of Object.keys(p.rep) as ClientId[]) p.rep[k] = n(s.rep?.[k]);
     unpackInto(p.stash, s.stash); p.carry = unpackCarry(s.carry);
     for (const k of Object.keys(p.tally) as (keyof Tally)[]) p.tally[k] = n(s.tally?.[k]);
+    p.docs = DOCUMENT_IDS.filter((d) => Array.isArray(s.docs) && s.docs.includes(d)).sort((a, b) => s.docs!.indexOf(a) - s.docs!.indexOf(b)); p.unlocked = (['industrial', 'underground'] as ZoneId[]).filter((z) => Array.isArray(s.unlocked) && s.unlocked.includes(z));
+    if (CONDITION_IDS.includes(s.forecast!)) p.forecast = s.forecast!;
     p.contracts = Array.isArray(s.contracts) ? s.contracts.filter((c) => validContract(c, places)) : [];
     if (p.contracts.length < 3) p.refresh(places); else p.accepted = p.contracts.some((c) => c.id === s.accepted) ? s.accepted! : null;
     p.running = s.running ? { entry: String(s.running.entry) } : null;

@@ -1,5 +1,7 @@
 import type { V3 } from '../../core/math.ts';
-import type { Enemy } from './enemy.ts';
+import type { FactionId } from '../../data/factions.ts';
+import type { ZoneId } from '../../levels/types.ts';
+import type { Enemy, Foe } from './enemy.ts';
 
 /** Shared knowledge of one group. Members only learn things through sight, sound or a callout they can hear. */
 export class Squad {
@@ -14,7 +16,11 @@ export class Squad {
   /** When this squad last fired at the player. The first burst after a calm spell is a warning. */
   lastFired = -99;
   warnings = 0;
-  constructor(id: string) { this.id = id; }
+  readonly faction: FactionId;
+  readonly zone: ZoneId | undefined;
+  /** Whoever carries the radio, how often they tried, and when they may try again. */
+  caller: Enemy | null = null; calls = 0; nextCall = 0;
+  constructor(id: string, faction: FactionId = 'ashline', zone?: ZoneId) { this.id = id; this.faction = faction; this.zone = zone; }
 
   alive(): Enemy[] { return this.members.filter((m) => !m.dead); }
 
@@ -29,11 +35,13 @@ export class Squad {
   }
 }
 
-/** What one enemy believes about the player. */
+/** What one enemy believes about a target. */
 export interface Knowledge {
   pos: V3;
   time: number;
   /** Radius in metres within which the player probably is. */
   error: number;
   seen: boolean;
+  /** Who it is about. The player when nobody is named. */
+  who?: Foe;
 }

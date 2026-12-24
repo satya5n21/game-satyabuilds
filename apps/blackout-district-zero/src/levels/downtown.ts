@@ -1,44 +1,31 @@
-import { type V3, norm } from '../core/math.ts';
+import { norm } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import type { MaterialId } from '../data/surfaces.ts';
 import { FACE, LevelBuilder, type Opening } from './builder.ts';
+import { SUNS } from '../data/conditions.ts';
+import { E, N, S, W, door, gap, p, sealed as block, win } from './parts.ts';
 import type { GroupDef, LevelDef, PlaceDef } from './types.ts';
 
-const p = (x: number, z: number, y = 0): V3 => ({ x, y, z });
-const win = (at: number, y0 = 1, y1 = 2.5, w = 1.5, glass = true): Opening => ({ at, w, y0, y1, glass, frame: 'steelDark' });
-const gap = (at: number, w = 1.2, y1 = 2.3): Opening => ({ at, w, y0: 0, y1, frame: 'wood' });
-const door = (at: number, mat: 'wood' | 'steel' = 'wood', swing = 1.65, open = false): Opening => ({ at, w: 1.2, y0: 0, y1: 2.3, frame: mat === 'wood' ? 'wood' : 'steelDark', door: { mat, swing, open } });
-/** Named for the wall a thing stands against: `N` stands on the north side and faces south. */
-const N = Math.PI, S = 0, E = Math.PI / 2, W = -Math.PI / 2;
 /** Sidewalk height, which is also the ground floor of most buildings. */
 const G = 0.12;
 
 /** Downtown: Ashline's part of District Zero. North is -Z. Harrow Street runs east to west, Canal Street north to south. */
 export function buildDowntown(): LevelDef {
-  const b = new LevelBuilder(), r = new Rng(77);
+  const b = new LevelBuilder(), r = new Rng(77), U = -7.2;
 
   // ---- Ground, pavements and the edge of the map ----
-  b.box(0, -1, 0, 118, 1, 102, 'asphalt', { texels: 2, skip: FACE.px | FACE.nx | FACE.pz | FACE.nz | FACE.ny });
+  // The ground has a hole where the metro stairs go down.
+  for (const [x0, x1, z0, z1] of [[-56, 43.8, -48.4, 48.4], [43.8, 52.2, -48.4, 13], [43.8, 52.2, 21.5, 48.4], [52.2, 56, -48.4, 48.4]]) b.span(x0, x1, z0, z1, -1, 1, 'asphalt', { texels: 2, skip: FACE.px | FACE.nx | FACE.pz | FACE.nz | FACE.ny });
   b.span(-56, -4, -26.4, -4, 0, G, 'concreteDark', { texels: 2 }); b.span(4, 56, -10.4, -4, 0, G, 'concreteDark', { texels: 2 });
-  b.span(-56, -4, 4, 20.2, 0, G, 'concreteDark', { texels: 2 }); b.span(4, 56, 4, 33, 0, G, 'concreteDark', { texels: 2 });
+  b.span(-56, -4, 4, 20.2, 0, G, 'concreteDark', { texels: 2 }); for (const [x0, x1, z0, z1] of [[4, 43.8, 4, 33], [43.8, 52.2, 4, 13], [43.8, 52.2, 21.5, 33], [52.2, 56, 4, 33]]) b.span(x0, x1, z0, z1, 0, G, 'concreteDark', { texels: 2 });
   b.span(4, 6.4, -48, -10.4, 0, G, 'concreteDark', { texels: 2 }); b.span(-6.4, -4, -48, -26.4, 0, G, 'concreteDark', { texels: 2 }); b.span(-6.4, -4, 20.2, 48, 0, G, 'concreteDark', { texels: 2 });
-  const edge = (x1: number, z1: number, x2: number, z2: number): void => b.wall(x1, z1, x2, z2, 0, 4.4, 0.4, 'concrete', [], { texels: 2 });
-  edge(-56, 48, 56, 48); edge(56, -48, -56, -48); edge(-56, -47.8, -56, 47.8); edge(56, 47.8, 56, -47.8);
+  // Harrow Street leaves through a gap in the west and a gate in the east.
+  const edge = (x1: number, z1: number, x2: number, z2: number, gate = false): void => b.wall(x1, z1, x2, z2, 0, 4.4, 0.4, 'concrete', gate ? [{ at: 47.8, w: 9, y0: 0, y1: 4.4 }] : [], { texels: 2 });
+  edge(-56, 48, 56, 48); edge(56, -48, -56, -48); edge(-56, -47.8, -56, 47.8, true); edge(56, 47.8, 56, -47.8, true);
+  for (const z of [-4.75, 4.75]) for (const x of [-56, 56]) b.box(x, 0, z, 0.7, 4.8, 0.5, 'concreteDark', { texels: 2 });
+  b.prop('sign', -55.7, -7.6, E, { y: 2.6, text: 'LOW WOOD  FERRY ROAD' }); b.prop('sign', 55.7, -7.2, W, { y: 2.6, text: 'INDUSTRIAL WORKS' }); b.box(56, 4.4, 0, 0.5, 0.5, 9.6, 'steelDark');
 
-  /** A building nobody can enter: a solid block with boarded windows and shuttered doors. */
-  const sealed = (x0: number, x1: number, z0: number, z1: number, y: number, h: number, mat: MaterialId, sides = 'nsew'): void => {
-    b.span(x0, x1, z0, z1, y, h, mat, { texels: 2 });
-    b.span(x0 - 0.15, x1 + 0.15, z0 - 0.15, z1 + 0.15, y + h, 0.25, 'roof', { texels: 1 });
-    for (const s of sides) {
-      const along = s === 'n' || s === 's', a0 = along ? x0 : z0, a1 = along ? x1 : z1, n = Math.floor((a1 - a0) / 3.2), step = (a1 - a0) / n, at = s === 'n' ? z0 : s === 's' ? z1 : s === 'w' ? x0 : x1;
-      for (let f = 0; f * 3.2 + 2.6 < h; f++) for (let i = 0; i < n; i++) {
-        const c = a0 + (i + 0.5) * step, boards = r.chance(0.35), wy = y + f * 3.2 + 1;
-        const put = (w: number, hh: number, yy: number, t: number, m: MaterialId): void => (along ? b.box(c, yy, at, w, hh, t, m, { flags: 0, texels: 2 }) : b.box(at, yy, c, t, hh, w, m, { flags: 0, texels: 2 }));
-        put(1.5, 1.5, wy, 0.1, 'steelDark');
-        if (boards) { put(1.7, 0.24, wy + 0.2, 0.16, 'wood'); put(1.7, 0.24, wy + 0.65, 0.16, 'wood'); put(1.7, 0.24, wy + 1.1, 0.16, 'wood'); } else put(1.7, 0.1, wy - 0.08, 0.26, 'concrete');
-      }
-    }
-  };
+  const sealed = (x0: number, x1: number, z0: number, z1: number, y: number, h: number, mat: MaterialId, sides = 'nsew'): void => block(b, r, x0, x1, z0, z1, y, h, mat, sides);
 
   // ---- Kestrel Court: three floors of flats and a roof ----
   const K = { x0: -44, x1: -16, z0: -26, z1: -6.2 }, H = 3.2, kf = [G, G + H, G + H * 2], roof = G + H * 3;
@@ -164,7 +151,13 @@ export function buildDowntown(): LevelDef {
 
   // ---- Metro entrance, closed by a steel shutter, and the canal bank ----
   sealed(43, 55.8, 22, 33, G, 9.5, 'brick', 'nw');
-  b.span(44, 52, 11, 18, G, 3, 'concrete'); b.span(43.6, 52.4, 10.6, 18.4, G + 3, 0.3, 'roof'); b.box(48, G, 10.98, 4.4, 2.5, 0.08, 'corrugated', { flags: 0 }); for (const x of [45.4, 50.6]) b.box(x, G, 10.9, 0.3, 2.7, 0.3, 'hazard', { flags: 0 }); b.prop('sign', 48, 10.85, N, { y: 2.98, text: 'METRO  MERCER STREET  CLOSED' }); b.prop('barrier', 46.4, 9.4, E, { y: G }); b.prop('barrier', 49.6, 9.3, 1.5, { y: G }); b.prop('papers', 48, 8, 0, { y: G + 0.01 });
+  b.wall(43.8, 10.8, 52.2, 10.8, G, 3, 0.3, 'concrete', [{ at: 4.2, w: 3.4, y0: 0, y1: 2.6 }]); b.wall(43.95, 10.95, 43.95, 21.35, G, 3, 0.3, 'tile'); b.wall(52.05, 10.95, 52.05, 21.35, G, 3, 0.3, 'tile'); b.wall(43.8, 21.5, 52.2, 21.5, G, 3, 0.3, 'tile'); b.span(43.5, 52.5, 10.5, 21.8, G + 3, 0.3, 'roof');
+  // Two flights of stairs with a landing between them, down to the concourse.
+  b.wall(43.95, 12.85, 43.95, 21.35, U, -U, 0.3, 'tile'); b.wall(52.05, 12.85, 52.05, 21.35, U, -U, 0.3, 'tile'); b.wall(43.8, 21.5, 52.2, 21.5, U, -U, 0.3, 'tile'); b.wall(44.1, 12.85, 48.15, 12.85, U, -U, 0.3, 'tile'); b.wall(48.15, 12.85, 51.9, 12.85, U + 3.2, -U - 3.2, 0.3, 'tile');
+  b.span(47.85, 48.15, 13, 19, U, -U + G + 1, 'tile'); b.wall(48.15, 13.04, 51.9, 13.04, G, 1.05, 0.08, 'steelDark');
+  b.stairs(45.97, 19, U / 2, G, 3.74, 0.3, S, 'concrete'); b.span(44.1, 51.9, 19, 21.35, U / 2 - 0.3, 0.3, 'concrete'); b.stairs(50.02, 13, U, U / 2, 3.74, 0.3, N, 'concrete'); b.cap(48.15, 51.9, 12.3, 12.6, U, 3.3); b.span(48.15, 51.9, 12.7, 13, U - 0.3, 0.3, 'concrete');
+  b.lamp(p(48, 20.6, -1.2), [0.95, 0.92, 0.75], 6, { radius: 0.4 }); b.prop('strip', 48, 21.2, E, { y: -1.05, size: 1 }); b.prop('papers', 46, 11.9, 0, { y: G + 0.01 }); b.prop('suitcase', 50.6, 12.2, 0.8, { y: G });
+  for (const x of [45.9, 50.1]) b.box(x, G, 10.62, 0.3, 2.7, 0.3, 'hazard', { flags: 0 }); b.prop('sign', 48, 10.62, N, { y: 2.98, text: 'METRO  MERCER STREET' }); b.prop('barrier', 46.4, 9.4, E, { y: G }); b.prop('barrier', 49.6, 9.3, 1.5, { y: G }); b.prop('papers', 48, 8, 0, { y: G + 0.01 });
   b.wall(6.4, 46.2, 55.8, 46.2, 0, 1, 0.24, 'concrete', [], { texels: 2 }); for (let x = 12; x < 54; x += 8) b.prop('lamp', x, 45.4, S, { size: x % 16 === 12 ? 1 : 0 }); for (const x of [12, 28, 44]) b.lamp(p(x, 44.3, 4.7), [1, 0.6, 0.24], 17, { dir: p(0, 0, -1), cone: 1.25, radius: 0.2 });
   b.container(18, 38, 0.05, 6, 'containerBlue'); b.container(37, 40.6, 1.5, 6, 'containerRed'); b.loot('crate', 22.6, 37.4, 0.2, { size: 1.1 }); b.prop('crate', 23.8, 37.9, 0.4, { size: 0.9 }); b.lootCar(12, 41.4, 1.7); b.prop('bench', 26, 44.6, S); b.prop('sandbags', 30, 36.4, 0.1, { size: 2.6 }); b.prop('barrier', 42, 37, 0.3); b.loot('toolChest', 41.6, 32.4, S); b.prop('tree', 48, 43, 0); b.prop('tree', 21, 43.6, 1.3); b.prop('dumpster', 40.8, 26, W, { y: G }); b.loot('suitcase', 27.4, 44.4, 1.8); b.prop('weeds', 52, 40, 0); b.prop('weeds', 15, 45, 0);
 
@@ -188,46 +181,50 @@ export function buildDowntown(): LevelDef {
   for (const [x, z] of [[-55, -45], [-8, -46], [10, 35], [54, 36], [-55, 24], [45, -20]] as const) b.prop('weeds', x, z, x, { y: x === 45 ? G : 0 });
   b.prop('planter', -36, -5.2, 0, { y: G, size: 2.6 }); b.prop('planter', -24, -5.2, 0, { y: G, size: 2.6 }); b.prop('bench', -20, -5.5, S, { y: G });
 
+  // Alarm panels, and what people left behind to read.
+  b.alarm(30.5, 9.79, S, G); b.alarm(-27.7, -5.99, N, G); b.alarm(22.5, -10.68, N, 0.06); b.prop('crate', 47.6, -46, 0.1, { size: 0.8 });
+  b.doc('town-notice', -9.5, G + 0.785, 9.1, 0.3); b.doc('town-exchange', 17.1, r1 + 0.755, 25.1, 1.2); b.doc('town-stringer', -40.5, kf[2] + 0.785, -9.3, 0.5); b.doc('town-orders', 25.2, pf[2] + 0.785, -25.9, 0.2); b.doc('town-gas', 21.3, G + 0.785, 26.7, 1.4);
+
   const f1 = kf[1], f2 = kf[2];
   const groups: GroupDef[] = [
-    { squad: 'harrow west', members: [{ tier: 'guard' }, { tier: 'guard' }], routes: [[p(-36, -1), p(-24, -0.6), p(-14, 1.6), p(-30, 2)], [p(-42, 0.6), p(-37, 5, G), p(-24, 5, G), p(-34, -3)]] },
-    { squad: 'harrow east', members: [{ tier: 'soldier' }, { tier: 'guard' }], routes: [[p(31, -1.6), p(23, 0.6), p(38, 1), p(44, -0.4)], [p(19, 6, G), p(29, 6.2, G), p(41, 5, G), p(30, 2)]] },
-    { squad: 'flats', members: [{ tier: 'soldier' }, { tier: 'guard' }], routes: [[p(-40, -16, f1), p(-20, -16, f1), p(-34.8, -10.6, f1)], [p(-20, -16, G), p(-30, -10, G), p(-40, -16, G)]] },
-    { squad: 'flats roof', members: [{ tier: 'soldier', weapon: 'ar6' }, { tier: 'soldier', weapon: 'ar6' }], routes: [[p(-32.6, -7.8, roof), p(-21.4, -8, roof), p(-25.6, -16, roof)], [p(-20, -16, f2), p(-36, -16, f2), p(-34.6, -10.4, f2)]] },
-    { squad: 'garage', members: [{ tier: 'soldier' }, { tier: 'guard' }, { tier: 'guard' }], routes: [[p(20, -20, pf[1]), p(30, -24, pf[1]), p(24, -30, pf[1])], [p(22, -18, pf[0]), p(30, -18, pf[0]), p(24, -30, pf[0]), p(16, -24, pf[0])], [p(30, -39.6), p(14, -40), p(8.6, -30), p(9, -20)]] },
-    { squad: 'garage roof', members: [{ tier: 'soldier', weapon: 'ar6' }, { tier: 'soldier' }], routes: [[p(24, -12.8, pf[2]), p(15.6, -13, pf[2]), p(16, -28, pf[2])], [p(30, -28, pf[2]), p(36, -26, pf[2]), p(28, -14, pf[2])]] },
-    { squad: 'shops', members: [{ tier: 'guard' }, { tier: 'guard' }], routes: [[p(-29.4, 12, G), p(-36, 8.2, G), p(-29, 16.8, G)], [p(-42, 23), p(-26, 23), p(-14, 23)]] },
-    { squad: 'records', members: [{ tier: 'soldier' }, { tier: 'guard' }, { tier: 'soldier' }], routes: [[p(18, 18, G), p(34, 18, G), p(25, 12, G)], [p(17, 18, r1), p(34, 18, r1), p(26, 15.4, r1)], [p(40, 14, G), p(40, 24, G), p(30, 34.4), p(16, 34.6)]] },
-    { squad: 'courtyard', members: [{ tier: 'guard' }, { tier: 'guard' }], routes: [[p(-40, -32), p(-28, -32), p(-16, -34), p(-28, -37)], [p(-46, -38), p(-46, -28), p(-34, -29)]] },
-    { squad: 'canal', members: [{ tier: 'soldier' }, { tier: 'guard' }], routes: [[p(16, 43), p(32, 43), p(33, 36), p(22, 35)], [p(-17, 32.6), p(-14, 40), p(-9.6, 28), p(0, 30)]] },
+    { faction: 'ashline', squad: 'harrow west', members: [{ tier: 'guard' }, { tier: 'guard' }], routes: [[p(-36, -1), p(-24, -0.6), p(-14, 1.6), p(-30, 2)], [p(-42, 0.6), p(-37, 5, G), p(-24, 5, G), p(-34, -3)]] },
+    { faction: 'ashline', squad: 'harrow east', members: [{ tier: 'soldier' }, { tier: 'guard' }], routes: [[p(31, -1.6), p(23, 0.6), p(38, 1), p(44, -0.4)], [p(19, 6, G), p(29, 6.2, G), p(41, 5, G), p(30, 2)]] },
+    { faction: 'ashline', squad: 'flats', members: [{ tier: 'soldier' }, { tier: 'guard' }], routes: [[p(-40, -16, f1), p(-20, -16, f1), p(-34.8, -10.6, f1)], [p(-20, -16, G), p(-30, -10, G), p(-40, -16, G)]] },
+    { faction: 'ashline', squad: 'flats roof', members: [{ tier: 'soldier', weapon: 'ar6' }, { tier: 'soldier', weapon: 'ar6' }], routes: [[p(-32.6, -7.8, roof), p(-21.4, -8, roof), p(-25.6, -16, roof)], [p(-20, -16, f2), p(-36, -16, f2), p(-34.6, -10.4, f2)]] },
+    { faction: 'ashline', squad: 'garage', members: [{ tier: 'soldier' }, { tier: 'guard' }, { tier: 'guard' }], routes: [[p(20, -20, pf[1]), p(30, -24, pf[1]), p(24, -30, pf[1])], [p(22, -18, pf[0]), p(30, -18, pf[0]), p(24, -30, pf[0]), p(16, -24, pf[0])], [p(30, -39.6), p(14, -40), p(8.6, -30), p(9, -20)]] },
+    { faction: 'ashline', squad: 'garage roof', members: [{ tier: 'soldier', weapon: 'ar6' }, { tier: 'soldier' }], routes: [[p(24, -12.8, pf[2]), p(15.6, -13, pf[2]), p(16, -28, pf[2])], [p(30, -28, pf[2]), p(36, -26, pf[2]), p(28, -14, pf[2])]] },
+    { faction: 'ashline', squad: 'shops', members: [{ tier: 'guard' }, { tier: 'guard' }], routes: [[p(-29.4, 12, G), p(-36, 8.2, G), p(-29, 16.8, G)], [p(-42, 23), p(-26, 23), p(-14, 23)]] },
+    { faction: 'ashline', squad: 'records', members: [{ tier: 'soldier' }, { tier: 'guard' }, { tier: 'soldier' }], routes: [[p(18, 18, G), p(34, 18, G), p(25, 12, G)], [p(17, 18, r1), p(34, 18, r1), p(26, 15.4, r1)], [p(40, 14, G), p(40, 24, G), p(30, 34.4), p(16, 34.6)]] },
+    { faction: 'ashline', squad: 'courtyard', members: [{ tier: 'guard' }, { tier: 'guard' }], routes: [[p(-40, -32), p(-28, -32), p(-16, -34), p(-28, -37)], [p(-46, -38), p(-46, -28), p(-34, -29)]] },
+    { faction: 'ashline', squad: 'canal', members: [{ tier: 'soldier' }, { tier: 'guard' }], routes: [[p(16, 43), p(32, 43), p(33, 36), p(22, 35)], [p(-17, 32.6), p(-14, 40), p(-9.6, 28), p(0, 30)]] },
   ];
   const places: PlaceDef[] = [
-    { id: 'kestrel', name: 'Kestrel Court', at: 'Kestrel Court', centre: p(-30, -16, f1), items: [p(-35, -22.6, f1 + 0.79), p(-41, -9.4, f1 + 0.79), p(-18.6, -9, f2 + 0.79), p(-19.4, -22.6, f2 + 0.79), p(-41, -9.4, f2 + 0.79)], officer: [[p(-36, -16, f1), p(-24, -16, f1), p(-25, -12, f1)], [p(-22, -16, f1), p(-40, -16, f1)]] },
-    { id: 'garage', name: 'Mercer Street garage', at: 'the Mercer Street garage', centre: p(26, -22, pf[1]), items: [p(24.6, -26, pf[2] + 0.79), p(21, -17, pf[1] + 0.79), p(24.4, -34.6, pf[0] + 0.05)], officer: [[p(24, -24, pf[2]), p(30, -16, pf[2]), p(18, -20, pf[2])], [p(22, -28, pf[2]), p(32, -26, pf[2])]] },
-    { id: 'shops', name: 'Harrow Street shops', at: 'the shops on Harrow Street', centre: p(-30, 12, G), items: [p(-48.8, 18.8, G + 0.79), p(-29.6, 18.9, G + 0.79), p(-45.2, 13, G + 1.03), p(-12.2, 13.6, G + 1.03)], officer: [[p(-29.4, 12.6, G), p(-29, 17, G), p(-28, 8, G)], [p(-24.6, 13.6, G), p(-28.6, 8, G)]] },
-    { id: 'records', name: 'District Records Office', at: 'the District Records Office', centre: p(25, 20, G), items: [p(21.2, 26, G + 0.79), p(25.8, 14.4, G + 1.03), p(34, 12.6, r1 + 0.79), p(25, 13, r1 + 0.79), p(21.4, 26.4, r1 + 0.79)], officer: [[p(34, 14.4, r1), p(28, 18, r1), p(34.4, 25.6, r1)], [p(20, 18, r1), p(32, 18, r1)]] },
-    { id: 'relief', name: 'Relief lot', at: 'the relief lot behind the shops', centre: p(-15, 34), items: [p(-20.4, 30.6, 0.79), p(-20.4, 34.6, 0.79), p(-10.6, 33.4, 0.79)], officer: [[p(-15, 31), p(-15, 38), p(-10, 38)], [p(-17, 40), p(-13, 29)]] },
-    { id: 'courtyard', name: 'Kestrel courtyard', at: 'the courtyard behind Kestrel Court', centre: p(-34, -34), items: [p(-40.4, -37.6, 0.79), p(-51, -33, 0.05), p(-30, -30, 0.05)], officer: [[p(-36, -33), p(-24, -31), p(-40, -35)], [p(-30, -36), p(-42, -33)]] },
+    { signals: [{ pos: p(-43, -10.4, roof), yaw: W }], id: 'kestrel', name: 'Kestrel Court', at: 'Kestrel Court', centre: p(-30, -16, f1), items: [p(-35, -22.6, f1 + 0.79), p(-41, -9.4, f1 + 0.79), p(-18.6, -9, f2 + 0.79), p(-19.4, -22.6, f2 + 0.79), p(-41, -9.4, f2 + 0.79)], officer: [[p(-36, -16, f1), p(-24, -16, f1), p(-25, -12, f1)], [p(-22, -16, f1), p(-40, -16, f1)]] },
+    { signals: [{ pos: p(37.4, -35, pf[1]), yaw: E }], id: 'garage', name: 'Mercer Street garage', at: 'the Mercer Street garage', centre: p(26, -22, pf[1]), items: [p(24.6, -26, pf[2] + 0.79), p(21, -17, pf[1] + 0.79), p(24.4, -34.6, pf[0] + 0.05)], officer: [[p(24, -24, pf[2]), p(30, -16, pf[2]), p(18, -20, pf[2])], [p(22, -28, pf[2]), p(32, -26, pf[2])]] },
+    { signals: [{ pos: p(-7.1, 16.8, G), yaw: E }], id: 'shops', name: 'Harrow Street shops', at: 'the shops on Harrow Street', centre: p(-30, 12, G), items: [p(-48.8, 18.8, G + 0.79), p(-29.6, 18.9, G + 0.79), p(-45.2, 13, G + 1.03), p(-12.2, 13.6, G + 1.03)], officer: [[p(-29.4, 12.6, G), p(-29, 17, G), p(-28, 8, G)], [p(-24.6, 13.6, G), p(-28.6, 8, G)]] },
+    { signals: [{ pos: p(13, 27.4, r1), yaw: W }], id: 'records', name: 'District Records Office', at: 'the District Records Office', centre: p(25, 20, G), items: [p(21.2, 26, G + 0.79), p(25.8, 14.4, G + 1.03), p(34, 12.6, r1 + 0.79), p(25, 13, r1 + 0.79), p(21.4, 26.4, r1 + 0.79)], officer: [[p(34, 14.4, r1), p(28, 18, r1), p(34.4, 25.6, r1)], [p(20, 18, r1), p(32, 18, r1)]] },
+    { signals: [{ pos: p(-22.8, 41.4), yaw: W }], id: 'relief', name: 'Relief lot', at: 'the relief lot behind the shops', centre: p(-15, 34), items: [p(-20.4, 30.6, 0.79), p(-20.4, 34.6, 0.79), p(-10.6, 33.4, 0.79)], officer: [[p(-15, 31), p(-15, 38), p(-10, 38)], [p(-17, 40), p(-13, 29)]] },
+    { signals: [{ pos: p(-54.9, -41.6), yaw: W }], id: 'courtyard', name: 'Kestrel courtyard', at: 'the courtyard behind Kestrel Court', centre: p(-34, -34), items: [p(-40.4, -37.6, 0.79), p(-51, -33, 0.05), p(-30, -30, 0.05)], officer: [[p(-36, -33), p(-24, -31), p(-40, -35)], [p(-30, -36), p(-42, -33)]] },
   ];
 
   return {
     id: 'downtown', name: 'Downtown', bounds: { minX: -56, maxX: 56, minZ: -48, maxZ: 48 }, probeLayers: 9, skyline: true,
     boxes: b.boxes, props: b.props, lamps: b.lamps, doors: b.doors, panes: b.panes, containers: b.containers, weapons: [], stations: [], groups, places,
-    spawn: { pos: p(-50, 0), yaw: -Math.PI / 2 },
+    spawn: { pos: p(-50, 0), yaw: -Math.PI / 2 }, zone: 'downtown', caps: b.caps, docs: b.docs, alarms: b.alarms, sun2: SUNS.b,
+    reinforcements: [p(-50, -45), p(52, -45.6), p(-2, 46), p(1, -46), p(-52, 23), p(52, 40)].map((pos, i) => ({ id: `town${i}`, pos })),
+    gates: [{ id: 'harrow', locks: 'industrial', x: 56, y: 2.2, z: 0, hx: 0.14, hy: 2.2, hz: 4.5, yaw: 0, open: p(0, 8.9), name: 'Harrow Gate' }, { id: 'metro', locks: 'underground', x: 48, y: G + 1.3, z: 10.8, hx: 1.7, hy: 1.3, hz: 0.05, yaw: 0, open: p(0, 0, 2.52), name: 'Metro shutter' }],
     entries: [
-      { id: 'west', name: 'West checkpoint', text: 'Harrow Street, past the empty barriers. Straight line to the flats and the shops.', pos: p(-50, 0), yaw: -Math.PI / 2 },
+      { id: 'north', name: 'Canal Street north', text: 'Between the garage and the flats, straight into the middle of Downtown.', pos: p(0.4, -43), yaw: Math.PI },
       { id: 'canal', name: 'Canal bridge', text: 'In from the south. The relief lot is on the left, the Records Office on the right.', pos: p(0, 43), yaw: 0 },
       { id: 'freight', name: 'Freight lane', text: 'Behind the garage. Quiet, but the decks look down on it.', pos: p(50, -41), yaw: 1.2 },
     ],
     extractions: [
-      { id: 'checkpoint', name: 'West checkpoint', text: 'The gap in the barriers at the west end of Harrow Street.', pos: p(-53.6, 0.2), radius: 3 },
       { id: 'gate', name: 'Courtyard gate', text: 'North-west corner, behind the flats.', pos: p(-51.5, -44), radius: 3 },
-      { id: 'drain', name: 'Storm drain', text: 'The open hatch in the relief lot.', pos: p(-14, 43.6), radius: 2.6 },
-      { id: 'barricade', name: 'East barricade', text: 'Where Harrow Street ends in the east.', pos: p(53.6, 0), radius: 3 },
-      { id: 'lane', name: 'Freight lane', text: 'North-east corner, behind the garage.', pos: p(52, -44), radius: 3 },
+      { id: 'drain', name: 'Storm drain', text: 'The hatch in the relief lot. The drain is flooded until the pump runs.', pos: p(-14, 43.6), radius: 2.6, needs: { kind: 'power', at: p(-14.6, 28.4, 0.9), label: 'Start the drain pump', text: 'Start the pump at the generator in the relief lot' } },
+      { id: 'lane', name: 'Freight lane', text: 'A driver waits north-east of the garage, for money.', pos: p(52, -44), radius: 3, needs: { kind: 'fee', at: p(47.6, -45.9, 0.9), notes: 40, label: 'Leave 40 banknotes for the driver', text: 'Leave 40 banknotes in the box by the lamp' } },
       { id: 'steps', name: 'Canal steps', text: 'On the bank south of the Records Office.', pos: p(33, 44), radius: 3 },
     ],
-    sun: { dir: norm({ x: -0.62, y: -0.52, z: 0.58 }), color: [1, 0.8, 0.62], power: 2.7 },
+    sun: { dir: SUNS.a, color: [1, 0.8, 0.62], power: 2.7 },
     sky: { zenith: [0.14, 0.2, 0.29], horizon: [0.5, 0.5, 0.5], ground: [0.05, 0.05, 0.05], power: 0.95 },
     fog: { color: [0.3, 0.32, 0.345], density: 0.0125 },
   };
