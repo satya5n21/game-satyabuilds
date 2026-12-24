@@ -30,8 +30,8 @@ Branch `blackout-district-zero`. The game is marked `planned` in `experiment.jso
 - **Factions:** Hollow Road, Ashline and Meridian Containment, each with its own look, voice, weapons, patrol habits and territory. They fight each other where they meet.
 - **Heavy tier:** thick plates in front, a bare back, slow to turn, a long reload.
 - **Alarms:** by radio or at a wall panel. Killing the caller or cutting the panel stops it. Reinforcements arrive out of sight and are limited per zone.
-- **Ways out:** two to four per deployment, at least one open from the start. Others need power, a key or money.
-- **Weather and time of day:** dusk, overcast, morning, rain and night, fixed for each deployment. They change what enemies see and hear. The flashlight helps you see and gives you away.
+- **Ways out:** three to six per deployment, always at least one open from the start (counted over 400 deployments). Others need power, a key or money.
+- **Weather and time of day:** dusk, morning, overcast, rain, fog and night, fixed for each deployment. They change what enemies see and hear. The flashlight helps you see and gives you away.
 - **Documents:** 20, five in each zone, kept in the archive even after death.
 - **Enemies:** Guard, Soldier and Heavy tiers. Sight builds up over time and needs a clear line. Hearing uses the same events the player hears. They patrol, search, take cover, peek, flank, advance one at a time under covering fire, retreat, reload and call out what they are doing.
 - **Extraction loop:** main menu, hideout, contract board, stash and loadout, supplier, deployment by one of three entries, objective, loot, a ten-second countdown at one of three open ways out, results, rewards. Dying or abandoning costs the loadout and nothing else. A free kit is always there.
