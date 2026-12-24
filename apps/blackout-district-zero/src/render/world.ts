@@ -13,12 +13,18 @@ import type { GameSim } from '../sim/game.ts';
 import type { BakedLight } from './bakedLight.ts';
 import { Kit } from './kit.ts';
 import { FOG_GLSL, type Shared, finish, lit, sharedUniforms } from './materials.ts';
+import { PhotoProps, type Photos, loadPhotos } from './photo.ts';
 import { buildProps, fillProp } from './props.ts';
 import { type Surface, buildSurfaces, macroNoise } from './textures.ts';
 import { Rain } from './weather.ts';
 
 /** Textures are the same in every level, so they are made once. */
 let library: { macro: Texture; surfaces: Record<MaterialId, Surface> } | null = null;
+let photos: Photos | null = null;
+/** Fetches photographed surfaces and scanned models. Must finish before the first world is built. */
+export async function preparePhotos(renderer: WebGLRenderer): Promise<void> { photos ??= await loadPhotos(Math.min(8, renderer.capabilities.getMaxAnisotropy())); }
+/** Zones that use the scanned models so far. */
+const SCANNED = new Set(['downtown']);
 
 interface Zone { part: LevelDef; group: Group; deep: boolean }
 /** Places where the surface and the facility below can see each other: the metro stairs and the lift shaft. */
@@ -44,12 +50,12 @@ export class WorldView {
   private sky: ShaderMaterial; private skyScene = new Scene(); private env: WebGLRenderTarget | null = null; private outside = new Group();
   private sunDir = new Vector3(0, -1, 0); private torch = new SpotLight(0xfff1d6, 0, 34, 0.42, 0.55, 1.15); private rain: Rain;
   private live = new Group(); private lamps: { id: string; mat: MeshStandardMaterial }[] = []; private lifts: { platform: Group; low: Group; high: Group }[] = []; private liveMats: { m: ReturnType<typeof lit>; at: Vector3 }[] = [];
-  private propMats = new Map<string, ReturnType<typeof finish>>(); private chunks: { mesh: Mesh; centre: Vector3; radius: number }[] = [];
+  private propMats = new Map<string, ReturnType<typeof finish>>(); private scans: PhotoProps[] = []; private chunks: { mesh: Mesh; centre: Vector3; radius: number }[] = [];
   /** 0 in the open to 1 underground. */
   deep = 0;
 
   constructor(renderer: WebGLRenderer, level: LevelDef, textureSize: number) {
-    const { macro, surfaces } = (library ??= { macro: macroNoise(), surfaces: buildSurfaces(textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy())) });
+    const { macro, surfaces } = (library ??= { macro: macroNoise(), surfaces: buildSurfaces(textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()), photos?.surfaces) });
     this.level = level; this.renderer = renderer; this.surfaces = surfaces; this.shared = sharedUniforms(level, macro, 6);
     this.sky = skyMaterial(macro);
     const dome = new Mesh(new IcosahedronGeometry(300, 4), this.sky); dome.frustumCulled = false; dome.renderOrder = -10; this.scene.add(dome);
@@ -86,6 +92,7 @@ export class WorldView {
   }
   /** Things that take one light value for the whole object follow the mixed light. */
   relight(): void {
+    for (const s of this.scans) s.relight();
     for (const d of this.doors.values()) { const [r, g, b] = d.field.sample(d.at); for (const m of d.paint) m.baked.value.setRGB(r, g, b); }
     for (const q of this.signs) { const [r, g, b] = q.field.sample(q.at); q.m.baked.value.setRGB(r * 1.15 + 0.01, g * 1.15 + 0.01, b * 1.15 + 0.01); }
   }
@@ -132,13 +139,17 @@ export class WorldView {
   }
 
   private addProps(level: LevelDef, baked: BakedLight): void {
-    for (const [kind, geo] of buildProps(level.props)) {
+    const scan = photos && SCANNED.has(level.id) ? new PhotoProps(level, photos, this.shared, baked.field) : null, gone = new Map<string, [number, number][]>();
+    if (scan) { this.scans.push(scan); scan.relight(); for (const m of scan.meshes) { this.group.add(m.mesh); this.chunks.push(m); } }
+    // The simple models are still built, because the baked light counts their points; replaced ones are left out of the drawing.
+    for (const [kind, geo] of buildProps(level.props, (p, from, to) => { if (scan?.replaced.has(p)) for (const [f, n] of to) { const a = from.get(f) ?? 0; if (n > a) { const l = gone.get(f); if (l) l.push([a, n]); else gone.set(f, [[a, n]]); } } })) {
       const light = baked.props.find((p) => p.finish === kind);
       const n = geo.attributes.position.count;
       // Out-of-date light data falls back to an even grey instead of failing.
       const ok = light && light.count === n;
       geo.setAttribute('aBaked', new BufferAttribute(ok ? light.lamps : new Uint8Array(n * 4).fill(40), 4, true)); geo.setAttribute('aSky', new BufferAttribute(ok ? light.sky : new Uint8Array(n * 4).fill(60), 4, true));
       let mat = this.propMats.get(kind); if (!mat) this.propMats.set(kind, (mat = finish(kind, 'vertex', this.shared)));
+      const cut = gone.get(kind); if (cut) { const idx: number[] = []; let at = 0; for (const [a, b] of [...cut, [n, n]]) { while (at < a) idx.push(at++); at = b; } geo.setIndex(new BufferAttribute(new Uint32Array(idx), 1)); }
       this.tiles(geo, mat, 34, kind !== 'glow');
     }
   }

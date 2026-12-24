@@ -67,10 +67,21 @@ These run without errors, but only a person can say whether they are good. They 
 
 Attachments, repair, unlocks, hideout upgrades, story contracts and unlocking zones by progress (Milestone 5), grenades, two more primaries, Elite tier and bosses (6). Reputation is counted and shown, but does not unlock anything yet.
 
+## Realism trial (after Milestone 4)
+
+Photographed surfaces and scanned props, tried on Downtown first. Source files come from Poly Haven (CC0) with `tools/fetch-assets.ts` into `assets-raw/` (ignored by Git); `tools/build-assets.ts` turns them into `public/assets` (12 MB, committed).
+
+- **Surfaces, in every zone:** asphalt, pavement, brick, green plaster, corrugated iron, containers. All walls got rain streaks and splashed dirt in the shader.
+- **Scanned props, Downtown only** (`SCANNED` in `src/render/world.ts`): barriers, barrels, crates, tyres, roof units, weeds, covered cars, plus bags, boxes, manholes and shutters that only dress the street. Colliders are unchanged. The simple models still exist for the light bake.
+- **Tried and dropped:** the photographed concrete wall looked flatter than the generated one.
+- **Cost:** a still view takes 3 to 7 ms uncapped at 1080p Medium, up to about 2 ms more than before. All four zones walked at 60 fps with no frame over 20 ms, and so did 45 s of fighting. Loading was 13.4 s before and 14 to 15 s after in the same test.
+- `tools/street.ts <folder>` photographs fixed views and measures them, for comparisons.
+- **Next:** weapon and hands, wrecked cars (CC Attribution files the user has to download from Sketchfab), then enemies, trees, sandbags and vans. Some unlit flats are almost black in overcast weather, as they were before.
+
 ## Placeholders
 
 - **Enemy voices** are synthesised speech-like sounds. Captions carry the meaning.
-- Weapons, hands, enemies and props are simple modelled shapes.
+- Weapons, hands, enemies and most props are simple modelled shapes. Downtown has the first scanned props.
 
 ## Known problems
 

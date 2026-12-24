@@ -2,3 +2,5 @@ dist/
 node_modules/
 # Generated from the level by tools/bake.ts, automatically when it is stale.
 public/baked/
+# Source files, fetched again by tools/fetch-assets.ts.
+assets-raw/

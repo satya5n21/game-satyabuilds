@@ -61,8 +61,8 @@ export function macroNoise(): Texture {
   return texture(d, s, false, 4);
 }
 
-/** Builds every surface. All of it is generated, so nothing has to be downloaded or licensed. */
-export function buildSurfaces(size: number, aniso: number): Record<MaterialId, Surface> {
+/** Builds every surface that has no photograph. */
+export function buildSurfaces(size: number, aniso: number, photos: Partial<Record<MaterialId, Surface>> = {}): Record<MaterialId, Surface> {
   const S = size, N = (p: number, o: number, s: number): Float32Array => fbm(S, p, o, s);
   const low = N(3, 4, 1), mid = N(8, 5, 2), fine = N(48, 3, 3), grit = noise(S, S / 2, 4), streak = new Float32Array(S * S);
   { const n = noise(S, 64, 9), m = N(4, 3, 10); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) streak[y * S + x] = n[x] * 0.65 + n[((y >> 5) % S) * S + x] * 0.1 + m[y * S + x] * 0.25; }
@@ -90,11 +90,11 @@ export function buildSurfaces(size: number, aniso: number): Record<MaterialId, S
     return [mix(t, 0.33 * (0.6 + fine[i] * 0.6), k), mix(t * 1.01, 0.19 * (0.6 + fine[i] * 0.6), k), mix(t * 1.03, 0.11, k), mix(rough + mid[i] * 0.2, 0.93, k), fine[i] * 0.2 + k * fine[i] * 0.6 - seam];
   });
 
-  const asphalt = M(4, 0, 1.25, (i) => {
+  const asphalt = photos.asphalt ?? M(4, 0, 1.25, (i) => {
     const stone = step(0.52, 0.8, grit[i]) * 0.09, c = crack(i, 0.0055) * step(0.42, 0.6, low[i]), t = 0.235 + low[i] * 0.09 + stone + (fine[i] - 0.5) * 0.07 - c * 0.13;
     return [t * 1.01, t, t * 0.985, 0.9 - stone, grit[i] * 0.55 + fine[i] * 0.5 - c * 1.6];
   });
-  const brick = M(2, 0, 2.4, (i, u, v) => {
+  const brick = photos.brick ?? M(2, 0, 2.4, (i, u, v) => {
     const rows = 26, y = v * rows, row = Math.floor(y), x = u * 8 + (row % 2) * 0.5, col = Math.floor(x), fx = x - col, fy = y - row;
     const mortar = 1 - step(0.02, 0.05, Math.min(fx, 1 - fx)) * step(0.07, 0.17, Math.min(fy, 1 - fy));
     const id = ((((col % 8) * 73 + row * 151) * 2654435761) >>> 0) / 4294967296, t = 0.72 + id * 0.42 + (fine[i] - 0.5) * 0.35, dirt = step(0.5, 0.85, streak[i]) * 0.2;
@@ -129,8 +129,8 @@ export function buildSurfaces(size: number, aniso: number): Record<MaterialId, S
   const steel = metalPlate(0.5, 0.35, 0.42), steelDark = metalPlate(0.24, 0.3, 0.5);
 
   return {
-    asphalt, concrete: concrete(0.62, 0.02, 0.2), concreteDark: concrete(0.44, 0, 0), brick, plaster: plaster(0.68, 0.65, 0.57), plasterGreen: plaster(0.47, 0.56, 0.5),
-    corrugated: corrugated(0.5, 0.52, 0.52, 10, 0.55, 0.45), containerRed: corrugated(0.42, 0.17, 0.13, 7, 0.45, 0.25), containerBlue: corrugated(0.17, 0.29, 0.39, 7, 0.35, 0.25),
-    containerOchre: corrugated(0.5, 0.4, 0.23, 7, 0.4, 0.25), steel, steelDark, wood, tile, roof, dirt, hazard, sandbag: dirt, glass: steel, grass, gravel, panel, rock, logs,
+    asphalt, concrete: concrete(0.62, 0.02, 0.2), concreteDark: photos.concreteDark ?? concrete(0.44, 0, 0), brick, plaster: plaster(0.68, 0.65, 0.57), plasterGreen: photos.plasterGreen ?? plaster(0.47, 0.56, 0.5),
+    corrugated: photos.corrugated ?? corrugated(0.5, 0.52, 0.52, 10, 0.55, 0.45), containerRed: photos.containerRed ?? corrugated(0.42, 0.17, 0.13, 7, 0.45, 0.25), containerBlue: photos.containerBlue ?? corrugated(0.17, 0.29, 0.39, 7, 0.35, 0.25),
+    containerOchre: photos.containerOchre ?? corrugated(0.5, 0.4, 0.23, 7, 0.4, 0.25), steel, steelDark, wood, tile, roof, dirt, hazard, sandbag: dirt, glass: steel, grass, gravel, panel, rock, logs,
   };
 }

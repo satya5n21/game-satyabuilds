@@ -6,12 +6,14 @@ import { type Finish, Kit } from './kit.ts';
 const CAR_COLORS = [0x6d2320, 0x2c3a46, 0x8b8c88, 0x3a4636, 0xa49a84, 0x23262a];
 
 /** Models every prop. Front is -Z. Sizes agree with the colliders in `levels/builder.ts`. */
-export function buildProps(props: PropDef[]): Map<Finish, BufferGeometry> {
+export function buildProps(props: PropDef[], each?: (p: PropDef, from: Map<Finish, number>, to: Map<Finish, number>) => void): Map<Finish, BufferGeometry> {
   const k = new Kit();
+  let from = k.mark();
   for (const p of props) {
     k.push(p.x, p.y, p.z, p.yaw);
     model(k, p, new Rng(p.seed * 7717));
     k.pop();
+    if (each) { const to = k.mark(); each(p, from, to); from = to; }
   }
   return k.build();
 }

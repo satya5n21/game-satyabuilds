@@ -69,6 +69,9 @@ export class Kit {
     return this.add(g, finish, color, at);
   }
 
+  /** Points so far per finish, to find out later which part of the result came from what. */
+  mark(): Map<Finish, number> { return new Map([...this.parts].map(([f, l]) => [f, l.reduce((n, g) => n + g.attributes.position.count, 0)])); }
+
   build(): Map<Finish, BufferGeometry> {
     const out = new Map<Finish, BufferGeometry>();
     for (const [f, list] of this.parts) if (list.length) out.set(f, mergeGeometries(list, false)!);
