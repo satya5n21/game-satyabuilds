@@ -1,4 +1,4 @@
-/** Lets the bot play and reports frame times. `node tools/perf.ts [seconds] [quality] [uncapped|capped] [yard|downtown]`; the dev server must be running. */
+/** Lets the bot play and reports frame times. `node tools/perf.ts [seconds] [quality] [uncapped|capped] [yard|district]`; the dev server must be running. */
 import { Browser, sleep } from './browser.ts';
 
 const [seconds = '30', quality = 'medium', mode = 'uncapped', place = 'yard'] = process.argv.slice(2);

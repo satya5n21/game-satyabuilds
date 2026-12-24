@@ -17,6 +17,7 @@ export interface HandInput {
 
 /** What can be used straight from the pouches. */
 export type Supply = 'bandage' | 'medkit' | 'food';
+const SUPPLIES: Supply[] = ['bandage', 'medkit', 'food'];
 
 /** What the weapon handling needs from its owner. */
 export interface HandHost {
@@ -68,6 +69,8 @@ export class Handling {
   private cooldown = 0;
   private buffer = 0;
   private pending = -1;
+  /** A healing or food key pressed while the hands were busy, kept for a moment. */
+  private wish: { kind: Supply; t: number } | null = null;
   /** Pump action: time through the current stroke, or -1. */
   pump = -1;
   private stopLoading = false;
@@ -136,6 +139,8 @@ export class Handling {
     this.sinceShot += dt;
     this.cooldown -= dt;
     this.buffer = input.firePressed ? 0.14 : this.buffer - dt;
+    for (const kind of SUPPLIES) if (input[kind] && !(this.state === 'use' && this.using?.kind === kind)) this.wish = { kind, t: 0.9 };
+    if (this.wish && ((this.wish.t -= dt) <= 0 || input.firePressed || input.reload || input.slot >= 0)) this.wish = null;
     const w = this.weapon;
     this.bloom = Math.max(0, this.bloom - (w ? w.def.spread.decay : 5) * dt * (this.sinceShot > 0.1 ? 1 : 0.15));
     if (this.sinceShot > 0.32) this.shotIndex = 0;
@@ -159,11 +164,11 @@ export class Handling {
       if (w) this.set('draw', w.def.handling.draw * 0.7); else this.set('empty', 0);
       return;
     }
-    for (const kind of ['bandage', 'medkit', 'food'] as const) {
-      if (!input[kind] || !(this.free() || this.state === 'empty')) continue;
+    if (this.wish && (this.free() || this.state === 'empty')) {
+      const kind = this.wish.kind; this.wish = null;
       const id = kind === 'food' ? this.carry.food()?.id : this.carry.count(kind) > 0 ? kind : undefined;
       const why = !id ? (kind === 'food' ? 'Nothing to eat' : `No ${MEDICAL[kind].name.toLowerCase()} left`) : h.canUse(kind);
-      if (why || !id) { h.notice(why!); continue; }
+      if (why || !id) { h.notice(why!); return; }
       this.using = { kind, id };
       this.set('use', kind === 'food' ? ITEMS[id].food!.time : MEDICAL[kind].time);
       h.mech(kind === 'food' ? 'rustle' : kind, NOISE.reload * 0.5);

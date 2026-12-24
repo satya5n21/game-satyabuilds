@@ -146,6 +146,12 @@ test('no single shot kills a healthy player, and armour absorbs damage until it 
   assert.equal(p.hurt(34, 'torso', 999, 5, { x: 0, y: 0, z: 1 }, 2).dealt, 34);
 });
 
+test('a healing key pressed while the hands are busy is remembered for a moment', () => {
+  const g = range('tarnp9'), p = g.player, h = p.hands; p.health = 40; p.bleeding = true;
+  run(g, 2.4, {}, { bandage: true }); let n = 0; while (h.state === 'use' && n++ < 200) run(g, 1 / 60);
+  assert.equal(h.state, 'draw'); run(g, 0.05, {}, { medkit: true }); run(g, 5.5); assert.ok(p.health > 90 && h.supplies.medkit === 0, `health ${p.health}`);
+});
+
 test('bandage and medkit take time, can be interrupted and are used only when finished', () => {
   const g = range('tarnp9'), p = g.player, h = p.hands;
   p.health = 30; p.bleeding = true;
