@@ -75,11 +75,40 @@ input[type=range]{width:100%;accent-color:#ffb36b;margin-top:8px}
 .m-actions button:hover{background:rgba(255,255,255,.13)}
 .m-actions .primary{background:rgba(255,180,100,.28);border-color:rgba(255,200,140,.55)}
 .m-note{margin-top:10px;font-size:11px;color:var(--dim);text-align:center;min-height:14px}
+/* errands, cranes, journal */
+#obj{position:absolute;top:84px;left:18px;width:250px;padding:10px 14px;font-size:12.5px;line-height:1.45}
+#obj-e div{margin-bottom:6px;padding-left:16px;position:relative}
+#obj-e div::before{content:"";position:absolute;left:1px;top:.42em;width:7px;height:7px;background:var(--accent);transform:rotate(45deg)}
+#obj-c{color:rgba(243,239,230,.78)}
+#dlg{position:absolute;left:50%;bottom:9vh;transform:translate(-50%,8px);width:min(560px,88vw);padding:16px 20px 14px;background:rgba(12,14,20,.78);opacity:0;transition:opacity .2s,transform .2s}
+#dlg.show{opacity:1;transform:translate(-50%,0)}
+#dlg-n{color:var(--accent);font:400 17px/1 Georgia,"Times New Roman",serif}
+#dlg-t{margin:9px 0 10px;font-size:15.5px;line-height:1.55}
+.dlg-f{display:flex;gap:8px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--dim)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0}
+#flash.go{animation:flash .5s ease-out}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+#print{position:absolute;right:24px;top:84px;padding:9px 9px 26px;background:#f6f1e6;box-shadow:0 14px 34px rgba(0,0,0,.45);transform:translateY(-16px) rotate(2deg);opacity:0;transition:opacity .35s,transform .35s}
+#print.show{opacity:1;transform:rotate(3deg)}
+#print img{display:block;width:210px;height:140px}
+#journal{position:fixed;inset:0;z-index:32;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.55)}
+.j-card{width:min(880px,94vw);max-height:90vh;overflow:auto;padding:24px 28px 18px;background:rgba(14,17,24,.86)}
+.j-cols{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:18px}
+.j-cols h2{font:400 18px/1 Georgia,"Times New Roman",serif;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline}
+.j-cols h2 small{font:12px system-ui,sans-serif;color:var(--dim)}
+.j-cols ul{list-style:none}
+.j-cols li{padding:9px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13px;line-height:1.45;color:var(--dim)}
+.j-cols li b{display:block;font-weight:500;color:rgba(243,239,230,.85)}
+.j-cols li.on b,.j-cols li.done b{color:var(--accent)}
+.j-cols li span{display:block}
+#j-cr li.done span{color:rgba(243,239,230,.85)}
+.pics{display:flex;gap:7px;margin-top:7px}
+.pics img{width:31%;border:3px solid #f6f1e6}
 /* big map */
 #bigmap{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.7)}
 #bm{width:min(86vh,92vw);height:min(86vh,92vw);border-radius:14px;border:1px solid var(--line)}
 .bm-hint{position:absolute;bottom:2.5vh;left:0;right:0;text-align:center;font-size:12px;color:var(--dim)}
-@media (max-width:760px){#keys{display:none}#mm-wrap{transform:scale(.8);transform-origin:right bottom}.st-card h1{font-size:46px}}
+@media (max-width:760px){.j-cols{grid-template-columns:1fr;gap:20px}#keys{display:none}#mm-wrap{transform:scale(.8);transform-origin:right bottom}.st-card h1{font-size:46px}}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.181.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.181.0/examples/jsm/"}}
@@ -99,27 +128,32 @@ input[type=range]{width:100%;accent-color:#ffb36b;margin-top:8px}
 <div id="start" hidden><div class="st-card">
   <div class="kicker">A walkable city</div>
   <h1>Metropolis</h1>
-  <p>Wander the streets, sit in the plaza, toss a coin in the park fountain and step into a café. Nothing to finish, nowhere to be.</p>
+  <p>Wander the streets, sit in the plaza, toss a coin in the park fountain and step into a café. Run an errand for someone you meet, or look for the twelve paper cranes hidden around town. No timer, nowhere to be.</p>
   <button id="st-go">Click to explore</button>
   <div class="st-keys">
     <kbd>W A S D</kbd><span>Walk</span><kbd>Shift</kbd><span>Run</span>
     <kbd>Mouse</kbd><span>Look around</span><kbd>Space</kbd><span>Jump</span>
     <kbd>E</kbd><span>Interact</span><kbd>M</kbd><span>City map</span>
-    <kbd>Esc</kbd><span>Menu, free the mouse</span><kbd>H</kbd><span>Hide the key guide</span>
+    <kbd>J</kbd><span>Journal</span><kbd>Esc</kbd><span>Menu, free the mouse</span>
   </div>
 </div></div>
 
 <div id="hud" hidden>
   <div id="loc" class="panel"><div id="loc-d">Metropolis</div><div id="loc-s">&nbsp;</div></div>
+  <div id="obj" class="panel"><div id="obj-e"></div><div id="obj-c"></div></div>
   <div id="clock" class="panel"><span id="clk-t">17:30</span><span id="clk-i">☀</span><span id="clk-p" hidden>PAUSED</span></div>
   <div id="area"><div id="area-t"></div><div id="area-s"></div></div>
   <div id="mm-wrap" class="panel"><canvas id="mm" width="340" height="340"></canvas><div id="mm-n">N</div></div>
   <div id="keys" class="panel">
     <kbd>WASD</kbd><span>Move</span><kbd>Shift</kbd><span>Run</span><kbd>Space</kbd><span>Jump</span>
-    <kbd>E</kbd><span>Interact</span><kbd>M</kbd><span>Map</span><kbd>Esc</kbd><span>Menu</span>
+    <kbd>E</kbd><span>Interact</span><kbd>M</kbd><span>Map</span>
+    <kbd>J</kbd><span>Journal</span><kbd>Esc</kbd><span>Menu</span><kbd>H</kbd><span>Hide this</span>
   </div>
   <div id="prompt"><kbd>E</kbd><span id="prompt-t"></span></div>
-  <div id="toast"></div>
+  <div id="toast" role="status"></div>
+  <div id="print"><img id="print-i" alt="The photograph you just took"></div>
+  <div id="dlg" class="panel"><div id="dlg-n"></div><div id="dlg-t"></div><div class="dlg-f"><kbd>E</kbd><span id="dlg-k"></span></div></div>
+  <div id="flash"></div>
 </div>
 
 <div id="menu" hidden><div class="menu-card panel">
@@ -131,11 +165,18 @@ input[type=range]{width:100%;accent-color:#ffb36b;margin-top:8px}
   <div class="row"><span>Rain</span><button class="tog" id="t-rain" aria-label="Rain"></button></div>
   <div class="row"><span>High quality <small style="color:var(--dim)">(glow, sharper shadows)</small></span><button class="tog" id="t-quality" aria-label="High quality"></button></div>
   <div class="row col"><span>Mouse sensitivity <b id="v-sens">1.0</b></span><input type="range" id="s-sens" min="0.3" max="2.5" step="0.05" /></div>
-  <div class="m-actions"><button id="b-map">City map</button><button id="b-home">Back to the plaza</button><button id="b-resume" class="primary">Resume</button></div>
+  <div class="m-actions"><button id="b-journal">Journal</button><button id="b-map">City map</button><button id="b-home">Back to the plaza</button><button id="b-resume" class="primary">Resume</button></div>
   <div class="m-note" id="m-note"></div>
 </div></div>
 
-<div id="bigmap" hidden><canvas id="bm" width="1100" height="1100"></canvas><div class="bm-hint">Press M or Esc to close</div></div>
+<div id="journal" hidden><div class="j-card panel">
+  <div class="m-title">Journal</div>
+  <div class="j-cols"><section><h2>Errands</h2><ul id="j-err"></ul></section><section><h2>Paper cranes <small id="j-cc"></small></h2><ul id="j-cr"></ul></section></div>
+  <div class="m-actions"><button id="j-reset">Start over</button><button id="j-close" class="primary">Back to the city</button></div>
+  <div class="m-note">Your progress is saved in this browser.</div>
+</div></div>
+
+<div id="bigmap" hidden><canvas id="bm" width="1100" height="1100"></canvas><div class="bm-hint">Filled pins are errands you have taken, hollow pins are people who could use a hand. Press M or Esc to close</div></div>
 
 <script>
 (function () {
@@ -2170,6 +2211,9 @@ const audio = {
   flutter() { for (let i = 0; i < 5; i++) setTimeout(() => this.noise(0.02, 0.003, 0.05, 'bandpass', 900, 1.5), i * 55); },
   page() { this.noise(0.05, 0.02, 0.25, 'highpass', 2500, 0.7); },
   purr() { if (!this.ready) return; for (let i = 0; i < 8; i++) setTimeout(() => this.noise(0.05, 0.03, 0.12, 'lowpass', 160, 3), i * 170); },
+  find() { [880, 1108, 1318, 1760].forEach((f, i) => setTimeout(() => this.tone(f, 'sine', 0.04, 0.005, 0.7), i * 90)); },
+  fanfare() { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this.tone(f, 'triangle', 0.045, 0.01, 0.9), i * 130)); },
+  shutter() { this.noise(0.12, 0.002, 0.03, 'bandpass', 3200, 1.5); setTimeout(() => this.noise(0.09, 0.002, 0.04, 'bandpass', 2200, 1.5), 70); },
   sit() { this.noise(0.03, 0.01, 0.12, 'lowpass', 500); },
 };
 
@@ -2206,7 +2250,7 @@ function updatePlayer(dt) {
   if (player.sitting) {
     c.sit = damp(c.sit, 1, 8, dt); c.walk = damp(c.walk, 0, 8, dt); c.reading = damp(c.reading, player.sitting.reading ? 1 : 0, 4, dt);
     player.speed = 0; c.x = player.x; c.z = player.z; c.y = player.sitting.y; c.yaw = player.yaw; player.renderY = c.y; player.y = c.y;
-    c.hold = damp(c.hold, player.held === 'coffee' || player.held === 'can' ? 1 : 0, 6, dt);
+    c.hold = damp(c.hold, player.held ? 1 : 0, 6, dt);
     return;
   }
   c.sit = damp(c.sit, 0, 10, dt); c.reading = damp(c.reading, 0, 8, dt);
@@ -2251,7 +2295,7 @@ function updatePlayer(dt) {
     const prev = c.phase; c.phase += (sp * dt) / stride * Math.PI * 2;
     if (Math.floor(prev / Math.PI) !== Math.floor(c.phase / Math.PI) && sp > 0.4) audio.step(player.surface, sp > 4);
   }
-  c.hold = damp(c.hold, player.held === 'coffee' || player.held === 'can' ? 1 : 0, 6, dt);
+  c.hold = damp(c.hold, player.held ? 1 : 0, 6, dt);
 }
 function surfaceAt(x, z) {
   if (player.inside) return player.inside.id === 'mart' ? 'tile' : 'wood';
@@ -2280,7 +2324,7 @@ function updateCamera(dt) {
 /* ============================================================
    Location, interaction, UI
    ============================================================ */
-const ui = { mapOpen: false, menuOpen: false, running: false, area: '', toastT: 0, areaT: 0, promptTarget: null };
+const ui = { mapOpen: false, menuOpen: false, running: false, area: '', toastT: 0, areaT: 0, promptTarget: null, journalOpen: false };
 function locate(x, z) {
   for (const sp of SPECIALS) { const [lx, lz] = w2sp(sp, x, z); if (Math.abs(lx) < sp.w / 2 - 0.25 && Math.abs(lz) < sp.d / 2 - 0.2) return { district: districtOf(Math.round(x / PITCH), Math.round(z / PITCH)), place: sp.name, area: sp.name, sub: sp.sub, inside: sp }; }
   const bi = Math.round(x / PITCH), bj = Math.round(z / PITCH); const lx = x - bi * PITCH, lz = z - bj * PITCH;
@@ -2301,23 +2345,25 @@ function locate(x, z) {
   if (nx >= 0) return { district, place: AVES[nx] }; if (nz >= 0) return { district, place: STS[nz] };
   return { district: 'City limits', place: 'Ring road' };
 }
-function toast(html) { const t = $('toast'); t.innerHTML = html; t.classList.add('show'); ui.toastT = 4.2; }
+function toast(html, sec = 4.2) { const t = $('toast'); t.innerHTML = html; t.classList.add('show'); ui.toastT = sec; }
 function showArea(title, sub) { $('area-t').textContent = title; $('area-s').textContent = sub || ''; $('area').classList.add('show'); ui.areaT = 3.6; }
 let interactTimer = 0;
 function updateInteract(dt) {
   interactTimer -= dt; if (interactTimer > 0) return; interactTimer = 0.1;
+  if (story.dlg) { ui.promptTarget = null; $('prompt').classList.remove('show'); return; }
   let best = null, bd = 1e9;
   if (player.sitting) { best = { label: () => 'Stand up', act: standUp }; }
   else {
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
     for (const it of interactables) {
+      if (it.when && !it.when()) continue;
       const dx = it.x - player.x, dz = it.z - player.z; let d = Math.hypot(dx, dz);
       if (it.ring) d = Math.max(0, d - 5.4); else if (d > it.r) continue;
       if (it.ring && d > 1.8) continue;
       if (it.inside && player.inside !== it.inside) continue;
       const facing = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1);
       if (facing < -0.2 && d > 1.0) continue;
-      const score = d - facing * 0.6; if (score < bd) { bd = score; best = it; }
+      const score = d - facing * 0.6 - (it.pri || 0); if (score < bd) { bd = score; best = it; }
     }
     for (const b of benches) {
       if (b.taken) continue; const dx = b.x - player.x, dz = b.z - player.z; const d = Math.hypot(dx, dz); if (d > 1.7) continue;
@@ -2325,9 +2371,9 @@ function updateInteract(dt) {
     }
   }
   ui.promptTarget = best;
-  const p = $('prompt'); if (best && ui.running && !ui.menuOpen && !ui.mapOpen) { $('prompt-t').textContent = best.label(); p.classList.add('show'); } else p.classList.remove('show');
+  const p = $('prompt'); if (best && ui.running && !ui.menuOpen && !ui.mapOpen && !ui.journalOpen) { $('prompt-t').textContent = best.label(); p.classList.add('show'); } else p.classList.remove('show');
 }
-function doInteract() { if (ui.promptTarget) { const t = ui.promptTarget; t.act(); interactTimer = 0; } }
+function doInteract() { if (story.dlg) { advanceDlg(); interactTimer = 0; } else if (ui.promptTarget) { const t = ui.promptTarget; t.act(); interactTimer = 0; } }
 
 // minimap
 let mapCanvas;
@@ -2354,6 +2400,10 @@ const POIS = [
   { x: 0, z: 46, n: 'Café Luma', c: '#ff9f6a' }, { x: -46, z: 0, n: 'Corner Mart', c: '#ff6a6a' }, { x: 46, z: 0, n: 'Paper Moon Books', c: '#b9a0ff' },
   { x: -18, z: 60, n: 'Lantern Alley', c: '#ffc04a' },
 ];
+function mapPin(g, x, y, r, offer) { // filled: go here now; hollow: somebody has an errand for you
+  g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 0.8, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.8, y); g.closePath();
+  g.lineWidth = r * 0.7; g.strokeStyle = '#1a1208'; g.stroke(); g.fillStyle = offer ? '#1a1208' : '#ffc27a'; g.fill(); g.lineWidth = r * 0.28; g.strokeStyle = '#ffc27a'; g.stroke();
+}
 function drawMinimap() {
   const cnv = $('mm'); const g = cnv.getContext('2d'); const W = cnv.width, C = W / 2; const zoom = 2.3;
   g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(C, C, C, 0, Math.PI * 2); g.clip();
@@ -2363,6 +2413,11 @@ function drawMinimap() {
   g.drawImage(mapCanvas, -(player.x + 300) * MAP_S, -(player.z + 300) * MAP_S);
   for (const p of POIS) { g.fillStyle = p.c; g.beginPath(); g.arc((p.x - player.x) * MAP_S, (p.z - player.z) * MAP_S, 3 / zoom * 1.6, 0, Math.PI * 2); g.fill(); }
   g.restore();
+  // errands: a pin on the map, or on the rim when it is further away
+  for (const p of targets()) {
+    const dx = (p.x - player.x) * MAP_S * zoom, dz = (p.z - player.z) * MAP_S * zoom; let x = dx * Math.cos(rot) - dz * Math.sin(rot), y = dx * Math.sin(rot) + dz * Math.cos(rot);
+    const d = Math.hypot(x, y), m = C - 13; if (d > m) { x *= m / d; y *= m / d; } mapPin(g, C + x, C + y, 9, p.offer);
+  }
   // player arrow (always points along the character's facing, relative to the camera)
   const rel = player.yaw - camState.yaw;
   g.save(); g.translate(C, C); g.rotate(-rel); g.fillStyle = '#ffcf96'; g.strokeStyle = '#1a1208'; g.lineWidth = 2;
@@ -2389,6 +2444,8 @@ function drawBigMap() {
   g.font = '600 13px system-ui'; g.fillStyle = 'rgba(255,207,150,0.85)';
   g.fillText('Lumen Park', X(0), Zc(-92)); g.fillText('Central Plaza', X(0), Zc(24));
   for (const [n, x, z] of [['FINANCIAL DISTRICT', 70, -70], ['OLD TOWN', -175, 0], ['ARTS QUARTER', 175, 0], ['MARKET DISTRICT', 0, 175], ['NORTHGATE', 0, -175]]) { g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = '700 15px system-ui'; g.fillText(n, X(x), Zc(z)); }
+  g.font = '600 13px system-ui, sans-serif';
+  for (const p of targets()) { mapPin(g, X(p.x), Zc(p.z), 11, p.offer); const w = g.measureText(p.name).width; g.fillStyle = 'rgba(16,19,23,0.8)'; g.fillRect(X(p.x) - w / 2 - 5, Zc(p.z) + 14, w + 10, 18); g.fillStyle = '#ffd9a8'; g.fillText(p.name, X(p.x), Zc(p.z) + 27); }
   g.save(); g.translate(X(player.x), Zc(player.z)); g.rotate(Math.PI - player.yaw); g.fillStyle = '#ffcf96'; g.strokeStyle = '#1a1208'; g.lineWidth = 2.5;
   g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 9); g.lineTo(0, 4); g.lineTo(-9, 9); g.closePath(); g.stroke(); g.fill(); g.restore();
   g.fillStyle = '#ffcf96'; g.font = '700 16px system-ui'; g.fillText('N ↑', W - 40, 30);
@@ -2404,21 +2461,23 @@ function requestLock() { try { const p = canvas.requestPointerLock(); if (p && p
 addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (!ui.running) return;
+  if (ui.journalOpen) { if (e.code === 'Escape' || (e.code === 'KeyJ' && !e.repeat)) toggleJournal(false); return; }
   if (e.code === 'Escape') { if (ui.mapOpen) { toggleMap(false); return; } if (!locked()) toggleMenu(!ui.menuOpen); return; }
   if (ui.menuOpen) return;
   keys[e.code] = true;
   if (e.code === 'KeyE' && !e.repeat) doInteract();
+  if (e.code === 'KeyJ' && !e.repeat) { toggleJournal(true); return; }
   if (e.code === 'KeyM' && !e.repeat) toggleMap(!ui.mapOpen);
   if (e.code === 'KeyH' && !e.repeat) $('keys').classList.toggle('min');
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 function look(dx, dy) { const s = 0.0022 * settings.sens; camState.yaw -= dx * s; camState.pitch = clamp(camState.pitch + dy * s, -0.45, 1.15); }
-addEventListener('mousemove', (e) => { if (!ui.running || ui.menuOpen) return; if (locked()) look(e.movementX, e.movementY); else if (dragging) look(e.movementX, e.movementY); });
-canvas.addEventListener('mousedown', (e) => { if (!ui.running || ui.menuOpen) return; dragging = true; if (!locked()) requestLock(); });
+addEventListener('mousemove', (e) => { if (!ui.running || ui.menuOpen || ui.journalOpen) return; if (locked()) look(e.movementX, e.movementY); else if (dragging) look(e.movementX, e.movementY); });
+canvas.addEventListener('mousedown', (e) => { if (!ui.running || ui.menuOpen || ui.journalOpen) return; dragging = true; if (!locked()) requestLock(); });
 addEventListener('mouseup', () => (dragging = false));
 canvas.addEventListener('wheel', (e) => { if (!ui.running) return; camState.dist = clamp(camState.dist + Math.sign(e.deltaY) * 0.5, 2.4, 9); e.preventDefault(); }, { passive: false });
-document.addEventListener('pointerlockchange', () => { if (!locked() && ui.running && !ui.menuOpen && !ui.mapOpen && !ui.ignoreUnlock) toggleMenu(true); ui.ignoreUnlock = false; });
+document.addEventListener('pointerlockchange', () => { if (!locked() && ui.running && !ui.menuOpen && !ui.mapOpen && !ui.journalOpen && !ui.ignoreUnlock) toggleMenu(true); ui.ignoreUnlock = false; });
 function toggleMenu(open) {
   ui.menuOpen = open; $('menu').hidden = !open;
   if (open) { for (const k in keys) keys[k] = false; syncMenu(); if (locked()) { ui.ignoreUnlock = true; document.exitPointerLock(); } }
@@ -2465,6 +2524,291 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   if (fountainPts) fountainPts.material.uniforms.uScale.value = innerHeight / 2;
 });
+
+/* ============================================================
+   Errands, paper cranes and saved progress
+   ============================================================ */
+const SAVE_KEY = 'metropolis.progress';
+const progress = { finds: [], errands: {}, photos: {}, lit: [], pos: null, hour: null };
+let hasSave = false;
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+  if (s && typeof s === 'object') { hasSave = true; for (const k in progress) if (s[k] != null && (progress[k] === null || (typeof s[k] === typeof progress[k] && Array.isArray(s[k]) === Array.isArray(progress[k])))) progress[k] = s[k]; }
+} catch (e) { /* unreadable save: start fresh */ }
+const story = { live: false, cranes: [], people: {}, marks: [], lamps: [], sky: null, flock: null, dlg: null, shot: null, saveT: 0, resetArmed: false };
+function saveProgress() {
+  if (!story.live) return;
+  progress.pos = [+player.x.toFixed(2), +player.z.toFixed(2), +player.yaw.toFixed(2)]; progress.hour = +state.hour.toFixed(2);
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (e) { /* storage full or blocked: play on without saving */ }
+}
+addEventListener('pagehide', saveProgress);
+
+const isDark = () => state.hour >= 19.5 || state.hour < 5;
+const stepOf = (id) => progress.errands[id] || 0;
+const isDone = (id) => stepOf(id) > ERRANDS.find((e) => e.id === id).steps.length;
+const othersDone = () => ERRANDS.every((e) => e.id === 'lights' || isDone(e.id));
+const spAt = (id, lx, lz) => { const [x, z] = sp2w(SPECIALS.find((s) => s.id === id), lx, lz); return { x, z }; };
+
+// step n of an errand is steps[n - 1]; 0 = not taken yet, steps.length + 1 = finished
+const PHOTO_SPOTS = [
+  { id: 'tower', name: 'the clock tower', x: 0, z: 14 },
+  { id: 'fountain', name: 'the fountain', x: 0, z: -58.6 },
+  { id: 'mural', name: 'the alley mural', x: 0, z: 60.9 },
+];
+const ERRANDS = [
+  { id: 'milk', title: 'Out of milk', from: 'june', where: 'June, at the coffee cart in the plaza', steps: [
+    { text: 'Get a carton of milk from the Corner Mart fridge', at: () => [spAt('mart', 2.8, -4.4)] },
+    { text: 'Take the milk back to June at the coffee cart', at: () => [story.people.june] }] },
+  { id: 'book', title: 'The night bus book', from: 'mara', where: 'Mara, behind the desk at Paper Moon Books', steps: [
+    { text: 'Bring the book to Ines at the Market St bus stop', at: () => [story.people.ines] }] },
+  { id: 'cat', title: 'Supper for the cat', from: 'osei', where: 'Mr. Osei, at the west end of Lantern Alley', steps: [
+    { text: 'Find a tin of sardines on the Corner Mart shelves', at: () => [spAt('mart', -5.1, -0.5)] },
+    { text: 'Give the sardines to the cat in Lantern Alley', at: () => [{ x: -7.6, z: 58.6 }] }] },
+  { id: 'photos', title: 'Three pictures', from: 'noor', where: 'Noor, on Maple Ave in the Arts Quarter', steps: [
+    { text: 'Photograph the clock tower, the fountain and the alley mural', at: () => PHOTO_SPOTS.filter((p) => !progress.photos[p.id]) },
+    { text: 'Show Noor the pictures', at: () => [story.people.noor] }] },
+  { id: 'lights', title: 'Lights over Lumen Park', from: 'sol', where: 'Sol, beside the clock tower', steps: [
+    { text: 'After dark, light the three paper lanterns around the park fountain', at: () => story.lamps.filter((l) => !l.lit) }] },
+];
+const PEOPLE = {
+  june: { name: 'June', idle: ['Best corner in the city, this. You see everyone eventually.'] },
+  mara: { name: 'Mara', idle: ['Take your time. Nobody has ever been thrown out of a bookshop for reading.'], r: 2.5 },
+  osei: { name: 'Mr. Osei', x: -23.6, z: 63.4, yaw: -Math.PI / 2, colors: { shirt: '#6b4a3a', pants: '#3b3b3b', hair: '#b9b6b0', skin: '#5e3a26' }, idle: ['Evening or morning, I walk past here. It is a good alley.'] },
+  noor: { name: 'Noor', x: 112.7, z: -5, yaw: -Math.PI / 2, colors: { shirt: '#c9a14a', pants: '#1f2a38', hair: '#1b1b1d', skin: '#c68863' }, bag: true, idle: ['The light changes every minute here. I never get tired of it.'] },
+  ines: { name: 'Ines', x: 73.2, z: -42.7, yaw: 0, colors: { shirt: '#2f4a6b', pants: '#2b2d33', hair: '#6b4a2f', skin: '#e0ac85' }, idle: ['The 41 is late again. I should know, I drive it.'] },
+  sol: { name: 'Sol', x: -5.2, z: 5.2, yaw: -0.6, colors: { shirt: '#8c3b3b', pants: '#5a4a3a', hair: '#8a8a8a', skin: '#b9785a' }, idle: ['Look up at night. That is half the trick of living here.'] },
+};
+const TALK = {
+  june() {
+    const s = stepOf('milk');
+    if (s === 0) return [['Oh, thank goodness, a friendly face.', 'I have a queue coming and not a drop of milk. Could you run to the Corner Mart? It is on the west side of the plaza.', 'It is on my tab. Look in the fridge, right at the back.'], () => setStep('milk', 1)];
+    if (s === 1) return [['The Corner Mart, west side of the plaza. Milk is in the fridge at the back.']];
+    if (s === 2) return [['You are a lifesaver. Really.', 'Here, first cup of the new carton is yours.'], () => { hold('coffee'); setStep('milk', 3); }];
+  },
+  mara() {
+    const s = stepOf('book');
+    if (s === 0) return [['You look like someone who is walking somewhere anyway.', 'Ines ordered “Notes from the Night Bus” weeks ago. She drives the 41, so she is never here when I am open.', 'She waits at the Market Street stop, north-east of the plaza. Would you take it to her?'], () => { hold('book'); setStep('book', 1); }];
+    if (s === 1) return [['Ines will be at the Market Street bus stop, north-east of the plaza.']];
+  },
+  ines() {
+    if (stepOf('book') === 1) return [['Is that… from Mara? She remembered!', 'It is about this very route, you know. I want to see if they got the singing right.'], () => { hold(null); setStep('book', 2); }];
+  },
+  osei() {
+    const s = stepOf('cat');
+    if (s === 0) return [['You have met the cat? Orange. Sleeps on the crates down this alley.', 'I bring sardines every evening, but my knees have had enough of the shop today.', 'The Corner Mart keeps them on the long shelf by the wall. Would you?'], () => setStep('cat', 1)];
+    if (s === 1) return [['Sardines. The long shelf by the wall in the Corner Mart. The cat is particular.']];
+    if (s === 2) return [['You have them? Go on, then. It will pretend not to care.']];
+    return [['I heard purring all the way from here. Thank you.']];
+  },
+  noor() {
+    const s = stepOf('photos');
+    if (s === 0) return [['Quick question. What does this city look like to you?', 'I have photographed it for years and I only see my own pictures now.', 'Take my camera. Three places: the clock tower, the park fountain and the mural in Lantern Alley. Frame them however you like.'], () => { hold('camera'); setStep('photos', 1); }];
+    if (s === 1) return [['The clock tower, the fountain and the alley mural. No wrong angles.']];
+    if (s === 2) return [['Let me see…', 'Huh. I have walked past that a thousand times and never stood there.', 'Keep the prints. They are in your journal.'], () => { hold(null); setStep('photos', 3); }];
+  },
+  sol() {
+    const s = stepOf('lights');
+    if (s === 0 && !othersDone()) return [['I hang the lanterns in Lumen Park. Old habit.', 'I could use a hand one night, but it ought to be somebody the neighbours know.', 'Say hello around town. June, Mara, Mr. Osei, Noor. Then come and find me.']];
+    if (s === 0) return [['June says you saved her morning. Noor will not stop talking about your pictures.', 'I think you should light them tonight. Three lanterns, around the fountain in Lumen Park.', 'Wait until it is properly dark. It is worth it.'], () => setStep('lights', 1)];
+    if (s === 1) return [[isDark() ? 'It is dark enough now. Go on, the fountain is just north of here.' : 'Not yet. Wait until about half past seven. Find a bench, or move the clock along in the menu.']];
+    return [['Did you see them go up? The whole park went quiet.']];
+  },
+};
+function setStep(id, n) {
+  const e = ERRANDS.find((q) => q.id === id); progress.errands[id] = n;
+  if (n > e.steps.length) {
+    audio.fanfare(); showArea(e.title, 'Errand complete');
+    if (id !== 'lights' && othersDone()) setTimeout(() => toast('Word gets around. <em>Sol</em>, by the clock tower, is asking for you.', 6), 4200);
+  } else { audio.chime(); toast((n === 1 ? '<em>' + e.title + '</em><br>' : '') + e.steps[n - 1].text, 5.5); }
+  refreshObjective(); saveProgress();
+}
+function carried() {
+  if (stepOf('milk') === 2) return 'carton'; if (stepOf('book') === 1) return 'book';
+  if (stepOf('cat') === 2) return 'tin'; if (stepOf('photos') === 1) return 'camera'; return null;
+}
+
+/* paper cranes: [id, x, z, height above the pavement, hint, note] */
+const CRANES = [
+  ['tower', 0, -3.6, 0.72, 'At the foot of something that is never late', 'I folded the first one while waiting for you. You were four minutes late. I did not mind.'],
+  ['fountain', 3.55, -73.55, 0.78, 'Where wishes go to get wet', 'I wished for a longer afternoon. It worked, a little.'],
+  ['lawn', -19.6, -89.6, 0.3, 'The quietest corner of Lumen Park', 'You fell asleep here with a hat over your face. The pigeons kept watch.'],
+  ['alley', 14, 58.5, 0.95, 'On a crate, far from the cat', 'We were lost when we found this alley. I have never been lost here since.'],
+  ['cafe', () => spAt('cafe', -4.6, 1.2), 0, 0.95, 'A free table at Café Luma', 'Your cup was always empty first. You said mine was only for warming hands.'],
+  ['mart', () => spAt('mart', 2.2, 4.6), 0, 1.6, 'Open all hours, by the front window', 'Three in the morning, sharing one yuzu soda. The best dinner we ever had.'],
+  ['books', () => spAt('books', 0.85, -0.2), 0, 1.15, 'Among the stacks at Paper Moon', 'You read the last page first. You said you wanted to know if it was safe.'],
+  ['bus', 113, 9.1, 0.68, 'Waiting for the 41 on Maple Ave', 'We missed four buses on purpose.'],
+  ['oldtown', () => alleySpot(-140, 0), 0, 0.3, 'A back alley in Old Town', 'The baker used to leave a window open. The whole alley smelled of Sunday.'],
+  ['arts', () => alleySpot(140, 70), 0, 0.3, 'A back alley in the Arts Quarter', 'You painted here for a month and signed it with somebody else’s name.'],
+  ['market', () => alleySpot(0, 140), 0, 0.3, 'Behind the shops of the Market District', 'Peaches, a broken umbrella, and rain. I kept the umbrella.'],
+  ['edge', -35, -253.8, 0.3, 'North, until the city runs out', 'This is as far as the city goes. I thought I would leave the last one looking out.'],
+];
+function alleySpot(x, z) { // the middle of the back alley nearest to a point, nudged clear of whatever is stored there
+  let a = null, bd = 1e9; for (const al of alleys) { if (al.lantern) continue; const d = Math.hypot((al.x0 + al.x1) / 2 - x, (al.z0 + al.z1) / 2 - z); if (d < bd) { bd = d; a = al; } }
+  return standSpot((a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2);
+}
+function standSpot(x, z) { const p = { x, z }; resolveCircle(p, 0.4, CURB, CURB + 1.7); return p; }
+
+function craneGeo() {
+  const v = { b: [0, -0.05, 0], t: [0, 0.05, 0], f: [0, 0.01, 0.1], r: [0, 0.01, -0.1], l: [-0.05, 0.02, 0], q: [0.05, 0.02, 0], wl: [-0.24, 0.15, -0.02], wr: [0.24, 0.15, -0.02], n: [0, 0.17, 0.17], h: [0, 0.13, 0.24], tl: [0, 0.17, -0.22] };
+  const tri = ['b l f', 'b f q', 'b r l', 'b q r', 't f l', 't q f', 't l r', 't r q', 'f l wl', 'l r wl', 'f wr q', 'q wr r', 'l f n', 'q n f', 'l n q', 'n f h', 'l tl r', 'q r tl', 'l q tl'];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flatMap((s) => s.split(' ').flatMap((k) => v[k])), 3)); g.computeVertexNormals(); return g;
+}
+function glowTex() { const c = cv(64, 64); const gr = c.g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,225,170,0.9)'); gr.addColorStop(0.4, 'rgba(255,200,120,0.28)'); gr.addColorStop(1, 'rgba(255,190,110,0)'); c.g.fillStyle = gr; c.g.fillRect(0, 0, 64, 64); return toTex(c.c, { rep: false }); }
+
+function initStory() {
+  // things to carry
+  const held = (geo, color, y = 0) => { const g = new THREE.Group(); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6 })); m.position.y = y; m.castShadow = true; g.add(m); g.matrixAutoUpdate = false; g.visible = false; scene.add(g); return g; };
+  heldMeshes.carton = held(bx(0.09, 0.2, 0.09), 0xf4f1ea, 0.08); heldMeshes.tin = held(cyl(0.05, 0.05, 0.04, 16), 0xc9ccd1, 0.02); heldMeshes.camera = held(bx(0.15, 0.1, 0.08), 0x23252b, 0.05);
+  const lens = new THREE.Mesh(cyl(0.033, 0.033, 0.06, 14).rotateX(Math.PI / 2), M.metal); lens.position.set(0, 0.05, 0.06); heldMeshes.camera.add(lens);
+  player.held = carried();
+
+  // cranes
+  const geo = craneGeo(), mat = new THREE.MeshStandardMaterial({ color: 0xfff1da, emissive: 0xffb866, emissiveIntensity: 0.35, roughness: 0.8, side: THREE.DoubleSide, flatShading: true });
+  const halo = new THREE.SpriteMaterial({ map: glowTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  progress.finds = progress.finds.filter((id) => CRANES.some((c) => c[0] === id));
+  for (const [id, px, pz, h, hint, note] of CRANES) {
+    const p = typeof px === 'function' ? px() : { x: px, z: pz };
+    const g = new THREE.Group(); const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); const s = new THREE.Sprite(halo); s.scale.setScalar(0.8); g.add(s);
+    g.position.set(p.x, CURB + h, p.z); g.visible = !progress.finds.includes(id); scene.add(g);
+    const cr = { id, x: p.x, z: p.z, h, hint, note, g }; story.cranes.push(cr);
+    interactables.push({ x: p.x, y: CURB + h, z: p.z, r: 1.9, pri: 2, when: () => g.visible, label: () => 'Pick up the paper crane', act: () => findCrane(cr) });
+  }
+  // all twelve found: they circle the clock tower
+  story.flock = new THREE.Group(); for (let i = 0; i < CRANES.length; i++) { const m = new THREE.Mesh(geo, mat); m.scale.setScalar(2.4); story.flock.add(m); } scene.add(story.flock);
+
+  // people
+  const at = { june: npcs.find((n) => n.s && n.s.apron && !n.s.role), mara: npcs.find((n) => n.s && n.s.role === 'bookseller') };
+  for (const id in PEOPLE) {
+    const P0 = PEOPLE[id]; let c = at[id] && at[id].c;
+    if (!c) { const p = standSpot(P0.x, P0.z); c = crowd.add({ x: p.x, z: p.z, y: CURB, yaw: P0.yaw, look: 0.7, scale: 1, umb: false, bag: !!P0.bag, apron: false, colors: P0.colors }); }
+    if (!c) continue;
+    const who = { id, name: P0.name, c, x: c.x, z: c.z, yaw: c.yaw, idle: P0.idle }; story.people[id] = who;
+    interactables.push({ x: c.x, y: CURB + 1, z: c.z, r: P0.r || 2.8, pri: 1, inside: id === 'mara' ? SPECIALS.find((s) => s.id === 'books') : undefined, label: () => 'Talk to ' + P0.name, act: () => talkTo(who) });
+  }
+  // errand pickups and drop-offs
+  const spot = (p, r, when, label, act, inside) => interactables.push({ x: p.x, y: CURB + 1, z: p.z, r, pri: 1.5, when, label: () => label, act, inside });
+  const mart = SPECIALS.find((s) => s.id === 'mart');
+  spot(spAt('mart', 2.8, -4.4), 2.0, () => stepOf('milk') === 1, 'Take a carton of milk', () => { audio.clunk(); hold('carton'); setStep('milk', 2); }, mart);
+  spot(spAt('mart', -5.1, -0.5), 2.0, () => stepOf('cat') === 1, 'Take a tin of sardines', () => { audio.clunk(); hold('tin'); setStep('cat', 2); }, mart);
+  spot({ x: -7.6, z: 58.6 }, 1.9, () => stepOf('cat') === 2, 'Give the cat the sardines', () => { audio.purr(); hold(null); setStep('cat', 3); toast('The cat opens one eye, then the other, then eats the lot. It leans on your ankle, just once.', 6.5); });
+  for (const p of PHOTO_SPOTS) spot(p, 3, () => stepOf('photos') === 1 && !progress.photos[p.id], 'Photograph ' + p.name, () => { if (!story.shot) story.shot = p; });
+  // the three lanterns, and the ones that follow them up
+  const lg = merge([cyl(0.17, 0.13, 0.4, 10, 0, 0.2, 0), cyl(0.1, 0.17, 0.08, 10, 0, 0.44, 0)]);
+  [Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4].forEach((a, i) => {
+    const x = park.cx + Math.sin(a) * 10.9, z = park.cz + Math.cos(a) * 10.9;
+    const m = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ color: 0xe9d9bc, emissive: 0xff9a3c, emissiveIntensity: 0, roughness: 0.9 })); m.position.set(x, CURB + 0.02, z); m.castShadow = true; scene.add(m);
+    const L = { i, x, z, m, lit: progress.lit.includes(i) }; story.lamps.push(L);
+    spot(L, 2, () => stepOf('lights') === 1 && !L.lit, 'Light the lantern', () => {
+      if (!isDark()) { toast('It is still too bright. Wait until <em>19:30</em>, or move the time along in the menu.'); return; }
+      L.lit = true; progress.lit.push(i); audio.chime(); const left = story.lamps.filter((l) => !l.lit).length;
+      if (left) { toast(left === 2 ? 'The paper glows. Two more.' : 'One more.'); refreshObjective(); saveProgress(); } else { story.sky.t = 0; setStep('lights', 2); toast('All around the park, people have brought lanterns of their own.', 8); }
+    });
+  });
+  const skyM = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.25, 0.5), transparent: true, fog: false }), 60); skyM.frustumCulled = false; skyM.visible = false; scene.add(skyM);
+  story.sky = { m: skyM, t: -1, p: Array.from({ length: 60 }, (_, i) => { const L = story.lamps[i], a = Math.random() * 6.28, r = 6 + Math.random() * 15; return { x: L ? L.x : park.cx + Math.sin(a) * r, z: L ? L.z : park.cz + Math.cos(a) * r, v: 0.9 + Math.random() * 0.7, d: L ? 0 : 1 + Math.random() * 9, s: Math.random() * 6 }; }) };
+  // floating markers
+  const mg = new THREE.OctahedronGeometry(0.13).scale(1, 1.5, 1);
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: 0xff9420, fog: false })); m.visible = false; scene.add(m); story.marks.push(m); }
+  refreshObjective();
+}
+// where to go: people with an errand to give, and the current step of every errand taken
+function targets() {
+  const out = [];
+  for (const e of ERRANDS) {
+    const s = stepOf(e.id);
+    if (s === 0) { if (e.id !== 'lights' || othersDone()) { const p = story.people[e.from]; if (p) out.push({ x: p.x, z: p.z, offer: true, tall: true, name: PEOPLE[e.from].name }); } }
+    else if (s <= e.steps.length) for (const p of e.steps[s - 1].at()) if (p) out.push({ x: p.x, z: p.z, tall: !!p.c, name: e.title });
+  }
+  return out;
+}
+function findCrane(cr) {
+  cr.g.visible = false; progress.finds.push(cr.id); audio.find(); const n = progress.finds.length;
+  toast(`<em>Paper crane ${n} of ${CRANES.length}</em><br>“${cr.note}”`, 8);
+  if (n === CRANES.length) setTimeout(() => { showArea('All twelve', 'Look up at the clock tower'); audio.fanfare(); }, 6000);
+  refreshObjective(); saveProgress();
+}
+function refreshObjective() {
+  const act = ERRANDS.filter((e) => stepOf(e.id) > 0 && !isDone(e.id));
+  $('obj-e').innerHTML = act.length ? act.map((e) => `<div>${e.steps[stepOf(e.id) - 1].text}</div>`).join('')
+    : ERRANDS.some((e) => stepOf(e.id)) ? '' : '<div>June, at the coffee cart in the plaza, could use a hand</div>';
+  $('obj-c').textContent = `Paper cranes ${progress.finds.length} / ${CRANES.length}`;
+}
+
+/* conversations */
+function talkTo(who) {
+  const t = TALK[who.id](); const [lines, then] = t || [who.idle];
+  story.dlg = { who, lines, then, i: 0 }; showLine();
+}
+function showLine() { const d = story.dlg; $('dlg-n').textContent = d.who.name; $('dlg-t').textContent = d.lines[d.i]; $('dlg-k').textContent = d.i < d.lines.length - 1 ? 'More' : 'Done'; $('dlg').classList.add('show'); $('toast').classList.remove('show'); audio.page(); }
+function advanceDlg() { const d = story.dlg; if (++d.i < d.lines.length) return showLine(); endDlg(); if (d.then) d.then(); }
+function endDlg() { story.dlg = null; $('dlg').classList.remove('show'); }
+
+/* photographs: the frame being drawn is copied straight after it renders */
+function takeShot() {
+  const p = story.shot; story.shot = null; player.c.visible = true;
+  const src = renderer.domElement, W = 300, H = 200, c = cv(W, H); const k = Math.max(W / src.width, H / src.height); const w = W / k, h = H / k;
+  c.g.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, W, H);
+  progress.photos[p.id] = c.c.toDataURL('image/jpeg', 0.72);
+  audio.shutter(); $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  $('print-i').src = progress.photos[p.id]; $('print').classList.add('show'); setTimeout(() => $('print').classList.remove('show'), 3200);
+  const left = PHOTO_SPOTS.filter((q) => !progress.photos[q.id]).length;
+  if (left) { toast(`Got it. ${left} more to go.`); refreshObjective(); saveProgress(); } else setStep('photos', 2);
+}
+
+/* journal */
+function toggleJournal(open) {
+  ui.journalOpen = open; $('journal').hidden = !open; story.resetArmed = false; $('j-reset').textContent = 'Start over';
+  if (open) {
+    if (ui.menuOpen) { ui.menuOpen = false; $('menu').hidden = true; } if (ui.mapOpen) toggleMap(false);
+    for (const k in keys) keys[k] = false; renderJournal(); if (locked()) { ui.ignoreUnlock = true; document.exitPointerLock(); }
+  } else requestLock();
+}
+function renderJournal() {
+  $('j-err').innerHTML = ERRANDS.map((e) => {
+    const s = stepOf(e.id), done = isDone(e.id), shut = e.id === 'lights' && !othersDone();
+    const line = done ? 'Finished' : s ? e.steps[s - 1].text : shut ? 'Help the neighbours first' : e.where;
+    const pics = e.id === 'photos' ? PHOTO_SPOTS.filter((p) => progress.photos[p.id]).map((p) => `<img alt="Your photograph of ${p.name}" src="${progress.photos[p.id]}">`).join('') : '';
+    return `<li class="${done ? 'done' : s ? 'on' : shut ? 'shut' : ''}"><b>${shut ? 'Someone by the clock tower' : e.title}</b><span>${line}</span>${pics ? `<div class="pics">${pics}</div>` : ''}</li>`;
+  }).join('');
+  $('j-cc').textContent = `${progress.finds.length} of ${CRANES.length}`;
+  $('j-cr').innerHTML = story.cranes.map((c) => { const f = progress.finds.includes(c.id); return `<li class="${f ? 'done' : ''}"><b>${c.hint}</b>${f ? `<span>“${c.note}”</span>` : ''}</li>`; }).join('');
+}
+$('j-close').onclick = () => toggleJournal(false);
+$('b-journal').onclick = () => toggleJournal(true);
+$('j-reset').onclick = () => {
+  if (!story.resetArmed) { story.resetArmed = true; $('j-reset').textContent = 'Erase all progress?'; return; }
+  story.live = false; try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* nothing saved */ } location.reload();
+};
+
+function updateStory(dt, t) {
+  for (const c of story.cranes) if (c.g.visible) { c.g.position.y = CURB + c.h + Math.sin(t * 1.6 + c.x) * 0.035; c.g.children[0].rotation.y = t * 0.6 + c.z; }
+  const all = progress.finds.length >= CRANES.length; story.flock.visible = all;
+  if (all) story.flock.children.forEach((m, i) => { const a = t * 0.32 + (i / CRANES.length) * Math.PI * 2, r = 6.5 + Math.sin(i * 2.4) * 1.6; m.position.set(Math.sin(a) * r, CURB + 12.5 + Math.sin(i * 1.7) * 2.4 + Math.sin(t * 1.3 + i) * 0.35, Math.cos(a) * r); m.rotation.set(0, a + Math.PI / 2, Math.sin(t * 5 + i) * 0.22); });
+  // the person you are talking to turns to face you; walking off ends the chat
+  for (const id in story.people) { const p = story.people[id], on = story.dlg && story.dlg.who === p; const ty = on ? Math.atan2(player.x - p.x, player.z - p.z) : p.yaw; p.c.yaw += angWrap(ty - p.c.yaw) * Math.min(1, dt * 5); p.c.talk = damp(p.c.talk, on ? 1 : 0, 5, dt); }
+  if (story.dlg && Math.hypot(player.x - story.dlg.who.x, player.z - story.dlg.who.z) > 4.5) endDlg();
+  // lanterns
+  const S = story.sky; if (S.t >= 0) S.t += dt;
+  for (const L of story.lamps) { L.m.visible = stepOf('lights') < 2; L.m.material.emissiveIntensity = damp(L.m.material.emissiveIntensity, L.lit ? 2.2 : 0, 3, dt); }
+  S.m.visible = S.t >= 0 && S.t < 75;
+  if (S.m.visible) {
+    S.p.forEach((p, i) => { const k = Math.max(0, S.t - 1.5 - p.d), up = p.v * k * Math.min(1, k / 4), on = i < 3 || S.t > p.d ? 1 : 0; mtx.compose(vtmp.set(p.x + Math.sin(k * 0.3 + p.s) * k * 0.05, CURB + 0.02 + up, p.z + Math.cos(k * 0.25 + p.s) * k * 0.05), qtmp.identity(), stmp.setScalar(on)); S.m.setMatrixAt(i, mtx); });
+    S.m.instanceMatrix.needsUpdate = true; S.m.material.opacity = 1 - smooth(55, 75, S.t);
+  }
+  // markers
+  const T0 = ui.running && !HUD_OFF ? targets() : [];
+  story.marks.forEach((m, i) => { const g = T0[i]; m.visible = !!g && Math.hypot(g.x - player.x, g.z - player.z) < 70; if (!m.visible) return; m.position.set(g.x, CURB + (g.tall ? 2.25 : 1.75) + Math.sin(t * 2.4 + i) * 0.06, g.z); m.rotation.y = t * 1.5; });
+  if ((story.saveT += dt) > 5) { story.saveT = 0; saveProgress(); }
+}
+function resumeGame() { // back to where you left off
+  if (!hasSave) return;
+  if (Array.isArray(progress.pos) && progress.pos.every(Number.isFinite)) {
+    const p = standSpot(clamp(progress.pos[0], -255, 255), clamp(progress.pos[1], -255, 255)); player.x = p.x; player.z = p.z; player.yaw = progress.pos[2]; player.y = player.renderY = groundAt(p.x, p.z);
+    camState.yaw = player.yaw; camState.tx = p.x; camState.tz = p.z;
+  }
+  if (!params.has('t') && Number.isFinite(progress.hour)) state.hour = progress.hour;
+  $('st-go').textContent = 'Continue';
+}
 
 /* ============================================================
    Boot
@@ -2515,11 +2859,12 @@ async function boot() {
   buildSky(); buildLights(); buildHeld();
   crowd = new Crowd(140);
   player.c = crowd.add({ x: player.x, z: player.z, yaw: player.yaw, scale: 1, bag: true, umb: false, colors: { shirt: '#d9773f', pants: '#2a3442', hair: '#2a1d15', skin: '#d9a07a', shoes: '#ece6da', bag: '#3d5a4a' } });
-  initPeds(crowd); initNPCs(crowd); initVehicles(); initBirds(); initFountainFX(); initRain();
+  initPeds(crowd); initNPCs(crowd); initVehicles(); initBirds(); initFountainFX(); initRain(); initStory();
   buildMapCanvas();
   loaderUI.set(0.88, 'Lighting the sky'); await tick();
   buildComposer(); applyQuality();
   state.hour = params.has('t') ? clamp(+params.get('t'), 0, 23.99) : 17.5;
+  resumeGame();
   if (params.get('rain') === '1') { weather.target = weather.rain = weather.wet = 1; }
   updateEnv(0.016);
   camState.tx = player.x; camState.tz = player.z; camState.ty = CURB + 1.55; updateCamera(0.016);
@@ -2532,9 +2877,9 @@ async function boot() {
   requestAnimationFrame(frame);
 }
 function startGame(silent) {
-  $('start').hidden = true; ui.running = true; $('hud').hidden = HUD_OFF;
+  $('start').hidden = true; ui.running = true; story.live = !silent; $('hud').hidden = HUD_OFF;
   audio.init(); if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume();
-  if (!silent) { requestLock(); setTimeout(() => showArea('Central Plaza', 'Metropolis · ' + fmtTime(state.hour)), 600); }
+  if (!silent) { requestLock(); const L = locate(player.x, player.z); setTimeout(() => showArea(L.area || L.district, 'Metropolis · ' + fmtTime(state.hour)), 600); }
 }
 $('st-go').onclick = () => startGame(false);
 
@@ -2547,7 +2892,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   stats.acc += dt; stats.frames++; if (stats.acc > 1) { stats.fps = stats.frames / stats.acc; stats.acc = 0; stats.frames = 0; }
-  const paused = ui.menuOpen;
+  const paused = ui.menuOpen || ui.journalOpen;
+  if (story.shot) player.c.visible = false; // keep yourself out of the picture
   if (!paused) {
     U.time.value += dt; state.simT += dt;
     if (settings.cycle && ui.running) state.hour = (state.hour + dt / 36) % 24; // one game hour every 36 s
@@ -2555,7 +2901,7 @@ function frame(now) {
     updateCars(dt, state.simT, peds);
     updatePeds(dt, state.simT); updateNPCs(dt);
     updateBirds(dt, U.time.value, state.dayF);
-    updateFX(dt);
+    updateFX(dt); updateStory(dt, U.time.value);
     updateTrafficLights(state.simT);
     // doors swing
     for (const sp of SPECIALS) { sp.doorA = damp(sp.doorA, sp.doorOpen ? 1.6 : 0, 6, dt); sp.pivot.rotation.y = sp.doorA; }
@@ -2597,9 +2943,10 @@ function frame(now) {
     audio.update(dt, { inside: !!player.inside, dayF: state.dayF, carNear: carNear * 0.5, fountD: Math.hypot(player.x - fountain.x, player.z - fountain.z), green });
   }
   if (settings.quality) composer.render(); else renderer.render(scene, camera);
+  if (story.shot) takeShot();
 }
 
-window.__metro = { player, camState, state, weather, cars, peds, settings, stats, locate, scene, M, get sun() { return sun; }, get hemi() { return hemi; }, camera, setHour: (h) => (state.hour = h), teleport: (x, z, yaw = player.yaw) => { player.x = x; player.z = z; player.yaw = yaw; camState.yaw = yaw; camState.tx = x; camState.tz = z; }, renderer, interactables, benches, specials: SPECIALS, doInteract, startGame, keys };
+window.__metro = { resolveCircle, story, progress, targets, ui, player, camState, state, weather, cars, peds, settings, stats, locate, scene, M, get sun() { return sun; }, get hemi() { return hemi; }, camera, setHour: (h) => (state.hour = h), teleport: (x, z, yaw = player.yaw) => { player.x = x; player.z = z; player.yaw = yaw; camState.yaw = yaw; camState.tx = x; camState.tz = z; }, renderer, interactables, benches, specials: SPECIALS, doInteract, startGame, keys };
 
 boot().catch((e) => { console.error(e); window.__metroFail('Error while building the city: ' + (e && e.message ? e.message : e)); });
 </script>
