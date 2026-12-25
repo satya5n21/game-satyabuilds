@@ -168,9 +168,9 @@ class Body {
     const upQ = quatTo(e.aimYaw, e.aimPitch + kick * 0.6, 0), lowQ = quatTo(up + 0.85, -0.55, 0.25);
     this.aimQ.copy(lowQ).slerp(upQ, k); if (busy) this.aimQ.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.45 * busy));
     const G = this.gun.root; G.position.copy(lowGun).lerp(upGun, k); G.quaternion.copy(this.aimQ);
-    j[J.haR].copy(this.gun.right.pos).applyQuaternion(this.aimQ).add(G.position); j[J.haL].copy(this.gun.left.pos).applyQuaternion(this.aimQ).add(G.position);
+    j[J.haR].copy(this.gun.grips.right).applyQuaternion(this.aimQ).add(G.position); j[J.haL].copy(this.gun.grips.left).applyQuaternion(this.aimQ).add(G.position);
     if (busy) {
-      const belt = j[J.pelvis].clone().add(new Vector3(-ur.x * 0.17 + uf.x * 0.1, 0.12, -ur.z * 0.17 + uf.z * 0.1)), mag = this.gun.magHold.pos.clone().applyQuaternion(this.aimQ).add(G.position), a = rl < 0.45 ? ramp(rl, 0.18, 0.4) : 1 - ramp(rl, 0.5, 0.72);
+      const belt = j[J.pelvis].clone().add(new Vector3(-ur.x * 0.17 + uf.x * 0.1, 0.12, -ur.z * 0.17 + uf.z * 0.1)), mag = this.gun.grips.mag.clone().applyQuaternion(this.aimQ).add(G.position), a = rl < 0.45 ? ramp(rl, 0.18, 0.4) : 1 - ramp(rl, 0.5, 0.72);
       j[J.haL].lerp(mag, busy).lerp(belt, a);
     }
     for (const [sh, el, ha, s] of [[J.shL, J.elL, J.haL, -1], [J.shR, J.elR, J.haR, 1]] as const) {

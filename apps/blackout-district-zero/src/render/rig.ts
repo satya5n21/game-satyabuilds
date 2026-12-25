@@ -1,10 +1,11 @@
-import { Bone, BufferAttribute, BufferGeometry, Group, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, type Texture, Vector3, type WebGLRenderer } from 'three';
+import { Bone, BufferAttribute, BufferGeometry, Group, type Material, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, type Texture, Vector3, type WebGLRenderer } from 'three';
 import { clamp01, lerp, ramp, smooth } from '../core/math.ts';
 import type { WeaponDef } from '../data/weapons.ts';
 import type { Handling } from '../sim/handling.ts';
+import { ArmsRig } from './arms.ts';
 import { type Shared, lit } from './materials.ts';
 import { fetchAsset, loadImage } from './photo.ts';
-import type { WeaponModel } from './weapons.ts';
+import type { ViewWeapon } from './weapons.ts';
 
 /** The modelled Vesk-9 with gloved arms and its recorded movements. Files are made by `tools/build-hands.ts`. */
 interface Track { bone: number; path: 't' | 'r'; frames: number; at: number }
@@ -43,13 +44,14 @@ export function reloadKeys(s: { dur: number; magOut: number; magIn: number; bolt
 }
 
 export class HandsRig {
-  readonly model: WeaponModel;
+  readonly model: ViewWeapon;
   private group = new Group(); private bones: Bone[] = []; private clips = new Map<string, Clip>(); private file: HandsFile; private bin: ArrayBuffer;
   private T: Float32Array; private R: Float32Array; private T2: Float32Array; private R2: Float32Array; private fromT: Float32Array; private fromR: Float32Array;
   private clip = ''; private fade = 0; private fadeTime = 0.1; private hadMag = true;
   private body: number; private mag: number; private bolt: number; private bodyInverse: Matrix4; private atRest = new Matrix4();
 
-  static ready(): boolean { return !!data; }
+  /** The arms alone, for every other weapon. They share the shape and pictures. */
+  static arms(material: Material): ArmsRig { return new ArmsRig(data!.file, data!.bin, data!.parts[0].geometry, material); }
   constructor(shared: Shared) {
     const { file, bin, parts } = data!; this.file = file; this.bin = bin; const n = file.bones.length;
     this.T = new Float32Array(n * 3); this.T2 = new Float32Array(n * 3); this.fromT = new Float32Array(n * 3); this.R = new Float32Array(n * 4); this.R2 = new Float32Array(n * 4); this.fromR = new Float32Array(n * 4);
@@ -60,9 +62,9 @@ export class HandsRig {
     parts.forEach((p, i) => { const m = new SkinnedMesh(p.geometry, materials[i]); m.frustumCulled = false; m.bind(skeleton, new Matrix4()); this.group.add(m); });
     const find = (name: string): number => file.bones.findIndex((b) => b.name === name); this.body = find('PBody'); this.mag = find('Pmag'); this.bolt = find('Rif'); this.bodyInverse = skeleton.boneInverses[this.body];
     this.sample('idle', 0, this.T, this.R); this.apply(this.T, this.R); this.atRest.copy(this.frame());
-    const root = new Group(); root.add(this.group); const at = (x: number, y: number, z: number): Vector3 => new Vector3(-x, y, -z), none = { pos: new Vector3(), quat: new Quaternion() };
+    const root = new Group(); root.add(this.group); const at = (x: number, y: number, z: number): Vector3 => new Vector3(-x, y, -z);
     this.model = {
-      root, parts: {}, materials, right: none, left: none, magHold: none, boltHold: none,
+      root, parts: {}, materials,
       muzzle: at(-0.0525, 0.09, 0.625), eject: at(-0.075, 0.09, 0.3), sight: at(-0.0525, 0.1385, 0.175), relief: 0.25, hip: new Vector3(0.022, -0.186, -0.01),
     };
   }

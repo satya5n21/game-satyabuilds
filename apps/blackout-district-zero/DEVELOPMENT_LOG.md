@@ -78,17 +78,21 @@ Photographed surfaces and scanned props, tried on Downtown first. Source files c
 - `tools/street.ts <folder>` photographs fixed views and measures them, for comparisons.
 - **Vesk-9 and arms** (`src/render/rig.ts`, files made by `tools/build-hands.ts`): a skinned model with recorded movements for idle, draw, inspect, both reloads, sprint and firing. The clips are stretched so the magazine and bolt move exactly when `handling.ts` says so (`tests/hands.test.ts`). Recoil, sway and aiming still come from the view model's springs, and the gun is held still against the clip while aiming or firing so the sights stay true. Inspecting it takes 5.8 s, the others 3.4 s.
 - **Wrecks:** searchable Downtown cars are open sedans in five faded colours; crashed cars stand on the main street. Doors, bonnets and boots are closed because the colliders do not cover open ones.
-- `tools/hands.ts <folder>` photographs the gun at chosen moments of every movement.
-- **Mismatch, on purpose for now:** the other three weapons, and healing, still use the simple hands, recoloured to be closer. Dropped, carried by enemies and in the inventory, the Vesk-9 is still the simple model.
+- `tools/hands.ts <folder> [weapon] [group,...] [outside]` photographs any weapon and the arms at chosen moments of every movement.
+- **The same arms everywhere else** (`src/render/arms.ts`): rifle, shotgun, pistol, healing and eating. A hold is a point, the way the palm presses and the way the fingers point (`HOLDS` in `weapons.ts`, `LOOSE` in `viewmodel.ts`). The fingers then close until they touch simple shapes around the grip, the index finger is put on the trigger, and the elbow is solved. Magazines and shells move rigidly with the hand. The old simple hands are gone.
+- **Changed with it:** the shotgun now tips its loading port towards the player while loading. A bandage stays on the forearm as it is wound. Food is visible in the hand (bar or tin). The rifle and pistol no longer snap at the end of a reload.
+- `tools/motion.ts [weapon,...]` plays real reloads and healing and fails when a hand jumps in view. `tests/arms.test.ts` checks that no finger bone sinks into what it holds.
+- **Checked with the arms on every weapon:** 71 of 71 automated tests; `playthrough.ts`, `features.ts`, `loop.ts`, `district.ts` and `motion.ts` pass with real input; `crossing.ts` was not repeated. Placing both arms takes 0.2 ms a frame. 45 s of Downtown fighting at 1080p Medium averaged 60 fps with one slow frame of 67 ms. A run straight after other heavy checks gave 57 fps, so measure on a quiet computer and run `loop.ts` by itself: it stalled once beside three other checks.
+- **Mismatch, on purpose for now:** those three guns are still simple shapes. Dropped, carried by enemies and in the inventory, the Vesk-9 is still the simple model.
 - **Checked with the new gun and cars:** 67 of 67 automated tests; `features.ts`, `loop.ts` and `crossing.ts` pass with real input. 1080p Medium: 60 fps in every zone, worst frame 33 ms (1 of 1,478 in Downtown); 45 s of Downtown fighting averaged 60 fps with one slow frame of 49 ms. The release build loads in 13.9 s.
 - **Fixed on the way:** a click while loading shotgun shells stopped the loading but did not fire. One click now does both. The old check passed by luck.
 - **Known:** the crashed car's open rear door reaches past its collider, so the player can walk through it.
-- **Next:** the other three weapons and healing with the new arms, then enemies, trees, sandbags and vans. Some unlit flats are almost black in overcast weather, as they were before.
+- **Next:** better models for the other three guns, then enemies, trees, sandbags and vans. Some unlit flats are almost black in overcast weather, as they were before.
 
 ## Placeholders
 
 - **Enemy voices** are synthesised speech-like sounds. Captions carry the meaning.
-- Weapons, hands, enemies and most props are simple modelled shapes. Downtown has the first scanned props, and the Vesk-9 a modelled first-person version.
+- Weapons, enemies and most props are simple modelled shapes. Exceptions: the first-person arms, the Vesk-9 in first person, and the scanned props Downtown.
 
 ## Known problems
 
