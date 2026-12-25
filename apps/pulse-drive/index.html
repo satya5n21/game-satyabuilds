@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Pulse Drive: a rhythm game in a glass tube looping round a space station, where you play the melody by catching its notes." />
+    <meta name="theme-color" content="#0a0e1c" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Pulse Drive</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Pulse Drive 3D view"></canvas>
+    <div id="hurt" aria-hidden="true"></div>
+
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <!-- The name is drawn, not typeset: ten letters from one 13-unit stroke on a 40 by 50 grid. -->
+        <g id="logo-letters" fill="none" stroke="currentColor" stroke-width="13" stroke-miterlimit="10">
+          <path d="M6.5 50V6.5H24a10.5 10.5 0 0 1 0 21H6.5" />
+          <path transform="translate(44)" d="M6.5 0v30a13 13 0 0 0 26 0V0" />
+          <path transform="translate(92)" d="M6.5 0v43.5H32" />
+          <path transform="translate(128)" d="M32 6.5H16a9.25 9.25 0 0 0 0 18.5h8a9.25 9.25 0 0 1 0 18.5H4" />
+          <path transform="translate(171)" d="M33 6.5H6.5v37H33M6.5 25H30" />
+          <path transform="translate(0 60)" d="M6.5 6.5H18a18.5 18.5 0 0 1 0 37H6.5z" />
+          <path transform="translate(49 60)" d="M6.5 50V6.5H24a10.5 10.5 0 0 1 0 21H6.5M18 27.5L32 50" />
+          <path transform="translate(94 60)" d="M6.5 0v50" />
+          <path transform="translate(112 60)" fill="currentColor" stroke="none" d="M0 0h14.5L25.5 31 36.5 0H51L32 50H19z" />
+          <path transform="translate(169 60)" d="M33 6.5H6.5v37H33M6.5 25H30" />
+        </g>
+        <clipPath id="logo-top"><path d="M-20-10h260v36.4H-20zM-20 60h260v26.4H-20z" /></clipPath>
+        <clipPath id="logo-low"><path d="M-20 26h260v34H-20zM-20 86h260v40H-20z" /></clipPath>
+      </defs>
+    </svg>
+
+    <div id="hud" aria-hidden="true">
+      <div id="score-box">
+        <b id="score">0</b>
+        <div id="chain"><span id="mult">×1</span><span id="streak"></span></div>
+        <div id="energy"></div>
+      </div>
+      <div id="song-box"><b id="song-name"></b><span id="song-diff"></span></div>
+      <div id="call"></div>
+      <div id="hint"></div>
+      <div id="progress"><div id="progress-parts"></div><i id="playhead"></i></div>
+    </div>
+
+    <div id="touch" aria-hidden="true">
+      <div data-touch="left"><svg viewBox="0 0 24 24"><path d="M15 4L7 12l8 8" /></svg></div>
+      <div data-touch="pulse"><span>Pulse</span></div>
+      <div data-touch="right"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" /></svg></div>
+    </div>
+    <button id="pause-btn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg></button>
+
+    <main id="sheets">
+      <section class="sheet on" id="title">
+        <div class="inner">
+          <h1 aria-label="Pulse Drive">
+            <svg viewBox="0 0 212 110" aria-hidden="true">
+              <g clip-path="url(#logo-top)"><use href="#logo-letters" /></g>
+              <g class="slip"><g clip-path="url(#logo-low)"><use href="#logo-letters" /></g></g>
+            </svg>
+          </h1>
+          <p class="pitch">The melody is missing. Catch its notes and you put it back.</p>
+          <div id="tracks" role="group" aria-label="Song"></div>
+          <div id="diffs" role="group" aria-label="Difficulty"></div>
+          <p id="diff-note"></p>
+          <div class="actions">
+            <button id="play" class="go" type="button">Play</button>
+            <button class="quiet" type="button" data-open="options">Options</button>
+          </div>
+          <ul class="how">
+            <li><svg viewBox="0 0 24 24"><path class="b" d="M12 1.6l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.7l-6.4 3.5L7 14.1l-5.3-5 7.2-.9z" /></svg><span class="keys"><kbd>←</kbd> <kbd>→</kbd> catch the notes</span><span class="taps">Tap the sides to catch the notes</span></li>
+            <li><svg viewBox="0 0 24 24"><path class="c" d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM10 8l-2 2v4l2 2h4l2-2v-4l-2-2z" /></svg><span class="keys"><kbd>Space</kbd> on the beat, through gates</span><span class="taps">Tap the middle on the beat, through gates</span></li>
+            <li><svg viewBox="0 0 24 24"><path class="a" d="M3 4h18v16H3z" /><path class="d" d="M3 13L12 4h6L3 19zM8 20L21 7v6l-7 7z" /></svg><span>Stay clear of the barriers</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="sheet" id="options">
+        <div class="inner">
+          <h2>Options</h2>
+          <label class="row"><span>Volume</span><input type="range" min="0" max="1" step="0.01" data-setting="volume" /><output></output></label>
+          <label class="row"><span>Timing offset</span><input type="range" min="-150" max="300" step="5" data-setting="offset" /><output></output></label>
+          <p class="note">If gates feel early or late on the beat, shift this. Bluetooth headphones often need 100 ms or more.</p>
+          <label class="row check"><span>Calm camera</span><input type="checkbox" data-setting="calm" /></label>
+          <p class="note">A much straighter tube, no shake, and gentler flashing.</p>
+          <div class="actions"><button class="go" type="button" data-close>Done</button></div>
+        </div>
+      </section>
+
+      <section class="sheet" id="pause">
+        <div class="inner">
+          <h2>Paused</h2>
+          <p class="pitch" id="pause-line"></p>
+          <div class="actions stack">
+            <button class="go" type="button" id="resume">Resume</button>
+            <button class="quiet" type="button" data-restart>Restart song</button>
+            <button class="quiet" type="button" data-open="options">Options</button>
+            <button class="quiet" type="button" data-quit>Choose another song</button>
+          </div>
+          <dl class="legend">
+            <dt><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></dt><dd>change lane, hold to keep going</dd>
+            <dt><kbd>Space</kbd> or <kbd>↑</kbd></dt><dd>pulse</dd>
+            <dt><kbd>R</kbd></dt><dd>restart</dd>
+            <dt><kbd>M</kbd></dt><dd>mute</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="sheet" id="results">
+        <div class="inner">
+          <div class="verdict"><b id="res-grade"></b><div><h2 id="res-title"></h2><p id="res-sub"></p></div></div>
+          <p class="big"><b id="res-score"></b><span id="res-best"></span></p>
+          <dl class="stats" id="res-stats"></dl>
+          <div id="res-timing" hidden><p></p><button class="quiet" type="button" id="res-shift">Adjust timing to match</button></div>
+          <div class="actions">
+            <button class="go" type="button" data-restart>Again</button>
+            <button class="quiet" type="button" data-quit>Songs</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <p id="fatal" hidden></p>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

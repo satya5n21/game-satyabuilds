@@ -1,0 +1,27 @@
+{
+  "id": "pulse-drive",
+  "number": 11,
+  "order": 110,
+  "title": "Pulse Drive",
+  "category": "Fly a glass tube round a space station and play its melody",
+  "description": "A rhythm game in a glass tube that loops round a space station. The band is already playing, but the melody is missing: hop between eight lanes to catch its notes and you put it back. Ride the ribbons, dodge the barriers and pulse through iris doors on the beat, across three original songs and three planets.",
+  "tag": "Rhythm game",
+  "cta": "Play",
+  "accent": "#ffd23f",
+  "status": "prototype",
+  "date": "2026-12-25",
+  "route": "/pulse-drive/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "keyboard",
+    "touch"
+  ],
+  "capture": {
+    "waitMs": 13600,
+    "hide": ["#sheets"]
+  }
+}

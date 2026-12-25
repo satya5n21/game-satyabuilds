@@ -94,6 +94,17 @@
         "apps/docking-bay-7"
       ],
       "port": 5186
+    },
+    {
+      "name": "pulse-drive",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/pulse-drive/vite.config.js",
+        "apps/pulse-drive"
+      ],
+      "port": 5189
     }
   ]
 }

@@ -26,6 +26,7 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | 6 | [Northbound](apps/northbound/): a snowy mountain drive built twice from one prompt, Astra 6.3 and Opus 5.5 (Three.js + Vite) | `/northbound/` | `npm run dev:northbound` (port 5184) |
 | 7 | [Skybreak](apps/skybreak/): a first-person destruction time trial built by Astra 6.3 (Three.js + cannon-es + Vite) | `/skybreak/` | `npm run dev:skybreak` (port 5185) |
 | 8 | [Docking Bay 7](apps/docking-bay-7/): a first-person sci-fi escape shooter (Three.js + Vite) | `/docking-bay-7/` | `npm run dev:docking-bay-7` (port 5186) |
+| 11 | [Pulse Drive](apps/pulse-drive/): a rhythm game in a glass tube round a space station, where catching the notes plays the melody (Three.js + Vite) | `/pulse-drive/` | `npm run dev:pulse-drive` (port 5189) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 
