@@ -9,6 +9,7 @@ import { ANGLE, FACET, R, bentGlow, bentMaterial, hoop, instanced, model, part }
 export const RIDE = 0.95; // how high the ship floats above the glass
 const c = (hex) => new THREE.Color(hex);
 const FAR = '104.0, 78.0'; // distances over which pieces pop up
+const PASSED = 0.3; // how far behind the ship a star is when it counts as passed
 
 /**
  * A long row of instances sorted by distance, of which only the stretch near the ship is uploaded.
@@ -71,19 +72,22 @@ export class Pieces {
     const place = `attribute vec2 iAt; attribute float iGone; attribute vec3 iCol;`;
     this.starMat = bentMaterial(shared, {
       params: { roughness: 0.16, metalness: 0 },
-      vars: 'varying vec3 vCol; varying vec3 vL;', pars: place,
-      vertex: `vCol = iCol; vL = p; vAhead = iAt.x - uDist;
-        float s = (1.0 - iGone) * smoothstep(${FAR}, vAhead) * (1.0 + 0.16 * uBeat) * (1.0 + max(vAhead, 0.0) * 0.007);
+      vars: 'varying vec3 vCol; varying vec3 vL; varying float vDull;', pars: place,
+      // iGone: 0 ahead, 1 caught, and below 0 a missed star, which goes dark and drops beside the ship.
+      vertex: `vCol = iCol; vL = p; float lost = clamp(-iGone, 0.0, 1.0); vDull = smoothstep(0.02, 0.3, lost);
+        float z = iGone < 0.0 ? uDist - ${PASSED} + 3.2 * lost * (1.0 - lost * 0.6) : iAt.x; vAhead = z - uDist;
+        float s = (1.0 - max(iGone, 0.0)) * smoothstep(${FAR}, vAhead) * (1.0 + 0.16 * uBeat) * (1.0 + max(vAhead, 0.0) * 0.007);
+        s *= 1.0 - smoothstep(0.6, 1.0, lost);
         float a = 0.75 * sin(uTime * 2.6 + iAt.x * 0.25);
-        p *= s; p.xz = spin(p.xz, a); n.xz = spin(n.xz, a);
-        p.y += -${(R - RIDE).toFixed(2)}; p.xy = spin(p.xy, iAt.y); n.xy = spin(n.xy, iAt.y); bend(p, n, iAt.x);`,
-      color: `diffuseColor.rgb = vCol;`,
+        p *= s; p.xy = spin(p.xy, lost * 2.6); n.xy = spin(n.xy, lost * 2.6); p.xz = spin(p.xz, a); n.xz = spin(n.xz, a);
+        p.y -= ${(R - RIDE).toFixed(2)} + 0.55 * lost * lost; p.xy = spin(p.xy, iAt.y); n.xy = spin(n.xy, iAt.y); bend(p, n, z);`,
+      color: `diffuseColor.rgb = mix(vCol, vec3(0.3, 0.31, 0.35), vDull);`,
       // Bright from inside, brightest at the heart, so a star reads against any planet.
-      glow: `float heart = smoothstep(0.75, 0.0, length(vL.xy)); totalEmissiveRadiance += vCol * (0.62 + 0.75 * heart + 0.25 * uBeat);`,
+      glow: `float heart = smoothstep(0.75, 0.0, length(vL.xy)); totalEmissiveRadiance += vCol * (0.62 + 0.75 * heart + 0.25 * uBeat) * (1.0 - vDull) + vec3(0.1, 0.105, 0.125) * vDull;`,
     });
     this.poolMat = bentGlow(shared, {
       vars: 'varying vec3 vCol; varying vec2 vP;', pars: place,
-      vertex: `vCol = iCol; vP = p.xz; vAhead = iAt.x - uDist; float s = (1.0 - iGone) * smoothstep(${FAR}, vAhead);
+      vertex: `vCol = iCol; vP = p.xz; vAhead = iAt.x - uDist; float s = (iGone < 0.0 ? 0.0 : 1.0 - iGone) * smoothstep(${FAR}, vAhead);
         p = vec3(p.x * 1.15 * s, -${(R - 0.05).toFixed(2)}, p.z * 1.9 * s); p.xy = spin(p.xy, iAt.y); bend(p, n, iAt.x);`,
       fragment: `void main() { float r = length(vP); gl_FragColor = vec4(vCol * (smoothstep(1.0, 0.0, r) * 0.42 + smoothstep(0.1, 0.0, abs(r - 0.82)) * 0.75), 1.0); }`,
     });
@@ -165,6 +169,7 @@ export class Pieces {
 
     const { notes, gates } = chart;
     this.noteGone = new Float32Array(notes.length);
+    this.seen = NaN;
     const noteAttrs = {
       iAt: at(notes, (n) => chart.dist(n.t), (n) => mod(n.lane) * ANGLE), iCol: col(notes, 'note'), iGone: [this.noteGone, 1],
     };
@@ -240,13 +245,30 @@ export class Pieces {
     this.gateOpen[i] = 1;
   }
 
+  /** Stars the ship flies past without catching start to go dark at once. */
+  _passStars(dt, dist) {
+    const { where, from, to } = this.notes;
+    const before = this.seen;
+    this.seen = dist;
+    const flying = dist - before < 20; // not a jump to another part of the song
+    for (let i = Math.max(0, from); i < to; i++) {
+      const gone = this.noteGone[i];
+      const passing = flying && where[i] <= dist - PASSED && where[i] > before - PASSED;
+      if (gone > 0 || (gone === 0 && !passing)) continue;
+      const next = gone - Math.max(dt, 1e-3) / 0.6;
+      this.noteGone[i] = next <= -1 ? 1 : next;
+      this.notes.dirty = true;
+    }
+  }
+
   step(dt, dist) {
+    this._passStars(dt, dist);
     this.gateOpen.forEach((open, i) => {
       if (!open || this.gateGone[i] >= 1) return;
       this.gateGone[i] = Math.min(1, this.gateGone[i] + dt / 0.17);
       this.gates.dirty = true;
     });
-    this.notes.show(dist - 10, dist + 106);
+    this.notes.show(dist - 60, dist + 106); // far enough back to finish a missed star's fall
     this.blocks.show(dist - 10, dist + 106);
     this.gates.show(dist - 24, dist + 180);
   }

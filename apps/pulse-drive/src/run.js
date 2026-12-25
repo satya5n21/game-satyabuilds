@@ -21,6 +21,7 @@ export class Run {
     this.failed = false;
     this.done = false;
     this.safeUntil = -100;
+    this.readyAt = -100; // when the pulse has recharged after a stray press
     this.noteAt = 0;
     this.ringAt = 0;
     this.gateAt = 0;
@@ -31,7 +32,8 @@ export class Run {
     this.ringHit = new Uint8Array(chart.rings.length);
     this.tick = chart.ribbons.map(() => 0);
     this.riding = null;
-    this.stats = { notes: 0, noteMiss: 0, ticks: 0, tickMiss: 0, perfect: 0, good: 0, gateMiss: 0, hits: 0, offsets: [] };
+    this.off = false; // away from a ribbon that is singing
+    this.stats = { notes: 0, noteMiss: 0, ticks: 0, tickMiss: 0, perfect: 0, good: 0, gateMiss: 0, hits: 0, strays: 0, offsets: [] };
     this.totals = {
       notes: chart.notes.length,
       ticks: chart.ribbons.reduce((n, r) => n + r.ticks.length, 0),
@@ -53,7 +55,7 @@ export class Run {
   }
 
   get grade() {
-    const a = this.accuracy - this.stats.hits * 0.01;
+    const a = this.accuracy - this.stats.hits * 0.01 - this.stats.strays * 0.005;
     if (this.failed) return 'F';
     return a >= 0.96 ? 'S' : a >= 0.89 ? 'A' : a >= 0.77 ? 'B' : a >= 0.6 ? 'C' : 'D';
   }
@@ -77,10 +79,15 @@ export class Run {
     return false;
   }
 
+  /**
+   * Opens the gate the ship is at. With no gate there, it is a stray: that breaks the streak, and the
+   * pulse needs a moment to recharge. Pressing again meanwhile starts the wait over, so hammering the
+   * button opens nothing.
+   */
   pulse(t) {
     if (this.failed || this.done) return null;
     const { gates } = this.chart;
-    for (let i = this.gateAt; i < gates.length; i++) {
+    for (let i = this.gateAt; i < gates.length && t >= this.readyAt; i++) {
       const off = t - gates[i].t;
       if (off < -this.diff.good) break;
       if (this.gateState[i] || off > this.diff.good) continue;
@@ -94,7 +101,16 @@ export class Run {
       this.emit('gate', { i, gate: gates[i], perfect, off, t });
       return perfect ? 'perfect' : 'good';
     }
-    this.emit('emptyPulse', { t });
+    // Free: trying the button before the song starts, and a second tap at a gate already dealt with.
+    if (t < 0 || gates.some((g, i) => this.gateState[i] && Math.abs(t - g.t) < 0.3)) {
+      if (t < this.readyAt) this.readyAt = t + this.diff.recharge;
+      this.emit('emptyPulse', { t });
+      return null;
+    }
+    this.readyAt = t + this.diff.recharge;
+    this.stats.strays++;
+    this._breakStreak(t);
+    this.emit('stray', { early: this.gateAt < gates.length && gates[this.gateAt].t - t < 0.6, t });
     return null;
   }
 
@@ -105,12 +121,18 @@ export class Run {
     if (this.multiplier > before) this.emit('multiplier', { value: this.multiplier });
   }
 
+  _breakStreak(t) {
+    const n = this.streak;
+    this.streak = 0;
+    if (n >= STREAK_STEPS[1]) this.emit('streakLost', { n, t });
+  }
+
   _heal(n) {
     this.energy = Math.min(100, this.energy + n);
   }
 
   _hurt(n, t) {
-    this.streak = 0;
+    this._breakStreak(t);
     if (this.diff.noFail) return;
     this.energy = Math.max(0, this.energy - n);
     if (this.energy <= 0 && !this.failed) {
@@ -191,6 +213,7 @@ export class Run {
     const r = this.chart.ribbons[i];
     if (!r || t < r.t0 - commit) {
       if (this.riding) this._letGo(t);
+      this.off = false;
       return;
     }
     const nodeAt = (x) => {
@@ -222,9 +245,11 @@ export class Run {
         this.emit('tick', { i, t });
       } else {
         this.stats.tickMiss++;
+        if (!this.off) this.emit('ribbonMiss', { i, t });
         this._hurt(this.diff.missCost * 0.4, t);
         if (this.failed) return;
       }
+      this.off = !on;
     }
   }
 
@@ -241,7 +266,7 @@ export class Autopilot {
     this.run = run;
     this.k = 0;
     this.nextHop = -100;
-    this.gate = 0;
+    this.gate = run.gateAt; // it may take over in the middle of a song
   }
 
   step(t) {

@@ -220,6 +220,10 @@ export class AudioEngine {
       noiseHit(ctx, noise, sfx, ctx.currentTime, { type: 'bandpass', freq: 500, to: 1400, q: 1.2, gain: 0.07, decay: 0.09 });
       return;
     }
+    if (kind === 'stray') { // a pulse that fizzles
+      noiseHit(ctx, noise, sfx, ctx.currentTime, { type: 'bandpass', freq: 900, to: 180, q: 1.6, gain: 0.16, decay: 0.13 });
+      return;
+    }
     const t = this._at(songTime);
     const full = kind === 'perfect';
     noiseHit(ctx, noise, sfx, t, { type: 'bandpass', freq: 900, to: 6000, q: 0.7, gain: full ? 0.3 : 0.16, decay: full ? 0.3 : 0.14 });
@@ -227,6 +231,40 @@ export class AudioEngine {
       lead(ctx, this.leadBus, t + (full ? i * 0.012 : 0), n + 12, 0.3, this.sound, full ? 0.5 : 0.28);
       if (full) lead(ctx, this.leadBus, t + i * 0.012, n + 24, 0.3, this.sound, 0.22);
     });
+  }
+
+  /** A dull thud where a note should have been. */
+  miss() {
+    if (!this.ready || !this.source) return;
+    const { ctx, sfx, noise } = this;
+    const t = ctx.currentTime;
+    if (t - (this.missedAt ?? -1) < 0.1) return; // a run of misses should not turn into a drum roll
+    this.missedAt = t;
+    noiseHit(ctx, noise, sfx, t, { type: 'lowpass', freq: 520, to: 140, gain: 0.2, decay: 0.07 });
+    this._drop(t, 'sine', 128, 62, 0.34, 0.07);
+  }
+
+  /** The streak falling apart: a tone sliding down while the band goes muffled. */
+  streakLost() {
+    if (!this.ready || !this.source) return;
+    const t = this.ctx.currentTime;
+    this._drop(t, 'triangle', 392, 98, 0.17, 0.12);
+    this.duckMusic(0.3);
+  }
+
+  _drop(t, type, from, to, gain, fall) {
+    const { ctx } = this;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + fall * 2);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.005);
+    g.gain.setTargetAtTime(0, t + fall * 0.6, fall * 0.7);
+    o.connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t + fall * 6);
   }
 
   crash() {

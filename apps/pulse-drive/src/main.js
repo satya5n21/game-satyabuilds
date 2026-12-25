@@ -49,6 +49,8 @@ let autoAt = 0;
 let lastFrame = performance.now();
 let hinted = {};
 let hintUntil = 0;
+let lostText = '';
+let lostUntil = 0;
 const LEAD_IN = 2.6;
 
 /** Song time at this instant, between frames, so presses are judged when they happen. */
@@ -73,19 +75,35 @@ function onEvent(type, e) {
   const demo = mode === 'title';
   if (type === 'note') {
     world.takeNote(e.i);
-    audio.note(e.note.midi, e.note.dur, e.note.t);
+    audio.note(e.note.midi, e.note.dur, e.note.t, e.note.echo ? 0.5 : 1);
   } else if (type === 'gate') {
     world.openGate(e.i, e.perfect);
     world.wave();
     audio.pulse(e.perfect ? 'perfect' : 'good', e.gate.chord, e.gate.t);
     if (!demo) call(e.perfect ? 'Perfect' : e.off < 0 ? 'Early' : 'Late');
+  } else if (type === 'noteMiss') {
+    world.missNote(e.note.lane);
+    audio.miss();
+  } else if (type === 'ribbonMiss') audio.miss();
+  else if (type === 'streakLost') {
+    // Arrives before the event that caused it, so a gate's own "Missed" replaces this call.
+    audio.streakLost();
+    call('Streak lost', true);
+    lostText = `${e.n} in a row, lost`;
+    lostUntil = performance.now() + 1500;
+    $('chain').classList.remove('lost');
+    void $('chain').offsetWidth;
+    $('chain').classList.add('lost');
   } else if (type === 'emptyPulse') {
     world.wave();
     audio.pulse('empty');
+  } else if (type === 'stray') {
+    audio.pulse('stray');
+    call(e.early ? 'Too early' : 'No gate', true);
   } else if (type === 'gateMiss') {
     world.openGate(e.i, null);
     audio.duckMusic(0.25);
-    call('Missed');
+    call('Missed', true);
     hurt();
   } else if (type === 'hit') {
     world.breakBlock(e.i, e.lane);
@@ -107,9 +125,10 @@ function hurt() {
   requestAnimationFrame(() => requestAnimationFrame(() => $('hurt').classList.remove('on')));
 }
 
-function call(text) {
+function call(text, bad = false) {
   const el = $('call');
   el.textContent = text;
+  el.classList.toggle('bad', bad);
   el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
@@ -236,6 +255,7 @@ function resume() {
   t = Math.max(-LEAD_IN, t - chart.stepDur * 8);
   run.trail = [{ t: -100, lane: run.lane }];
   run.riding = null;
+  run.readyAt = -100;
   skipTo(t);
   mode = 'play';
   show(null);
@@ -262,7 +282,7 @@ function finish() {
 
   const melody = run.totals.notes + run.totals.ticks ? (s.notes + s.ticks) / (run.totals.notes + run.totals.ticks) : 1;
   $('res-grade').textContent = run.failed ? '' : run.grade;
-  $('res-title').textContent = run.failed ? 'The song got away' : s.noteMiss + s.tickMiss + s.gateMiss + s.hits === 0 ? 'Flawless' : track.name;
+  $('res-title').textContent = run.failed ? 'The song got away' : s.noteMiss + s.tickMiss + s.gateMiss + s.hits + s.strays === 0 ? 'Flawless' : track.name;
   $('res-sub').textContent = run.failed
     ? `You made it ${Math.round((t / chart.duration) * 100)}% of the way through ${track.name}.`
     : `${chart.diff.name}, ${track.bpm} BPM`;
@@ -274,6 +294,7 @@ function finish() {
     ['Barriers hit', s.hits],
     ['Longest streak', run.bestStreak],
   ];
+  if (s.strays) rows.splice(2, 0, ['Stray pulses', s.strays]);
   $('res-stats').replaceChildren(...rows.map(([k, v]) => {
     const d = document.createElement('div');
     d.innerHTML = '<dt></dt><dd></dd>';
@@ -291,6 +312,7 @@ function finish() {
     $('res-timing').hidden = true;
   };
   show('results');
+  padFrom = performance.now() + 900;
   // Not at once: a player still tapping Space would restart before seeing their score.
   setTimeout(() => {
     if (sheet === 'results') $('results').querySelector('[data-restart]').focus({ preventScroll: true });
@@ -319,12 +341,15 @@ function buildHud() {
   body.classList.toggle('nofail', chart.diff.noFail);
   body.classList.remove('low');
   hud.cells = -1;
+  lostUntil = 0;
 }
 
 function drawHud() {
   put('score', run.score.toLocaleString('en-GB'));
   put('mult', `×${run.multiplier}`);
-  put('streak', run.streak >= 3 ? `${run.streak} in a row` : '');
+  const lost = performance.now() < lostUntil;
+  if (!lost) $('chain').classList.remove('lost');
+  put('streak', lost ? lostText : run.streak >= 3 ? `${run.streak} in a row` : '');
   const cells = Math.ceil((run.energy / 100) * 8);
   if (hud.cells !== cells) {
     hud.cells = cells;
@@ -334,10 +359,11 @@ function drawHud() {
   $('playhead').style.transform = `translateX(${Math.max(0, Math.min(1, t / chart.duration)) * innerWidth}px)`;
 }
 
-const touchy = () => body.classList.contains('touch');
+const padded = () => body.classList.contains('pad');
+const touchy = () => body.classList.contains('touch') && !padded();
 const HINTS = [
-  ['note', () => (touchy() ? 'Tap left or right to line up with the notes' : '← → to line up with the notes'), () => chart.notes[0]?.t],
-  ['gate', () => (touchy() ? 'Tap Pulse as the ring closes' : 'Space as the ring closes'), () => chart.gates[0]?.t],
+  ['note', () => (padded() ? 'Stick or D-pad to line up with the notes' : touchy() ? 'Tap left or right to line up with the notes' : '← → to line up with the notes'), () => chart.notes[0]?.t],
+  ['gate', () => (padded() ? `${padNames.act} as the ring closes` : touchy() ? 'Tap Pulse as the ring closes' : 'Space as the ring closes'), () => chart.gates[0]?.t],
   ['ribbon', () => 'Stay on the ribbon', () => chart.ribbons[0]?.t0],
   ['block', () => 'Stay clear of the barriers', () => chart.rings[0]?.t],
 ];
@@ -419,15 +445,17 @@ function frame(now) {
   const beatLen = chart.stepDur * 4;
   const beat = Math.exp((-(((t % beatLen) + beatLen) % beatLen) / beatLen) * 4.5);
 
-  const gate = chart.gates[run.gateAt];
-  const away = gate && !run.gateState[run.gateAt] ? gate.t - t : -1;
   const cueLen = Math.max(0.55, beatLen);
+  const cues = [];
+  for (let i = run.gateAt; i < chart.gates.length && chart.gates[i].t - t < cueLen; i++) {
+    if (!run.gateState[i] && chart.gates[i].t >= t) cues.push(1 - (chart.gates[i].t - t) / cueLen);
+  }
 
   for (const k of ['x', 'y']) world.offset[k] += (want[k] - world.offset[k]) * (1 - Math.exp(-dt * 7));
   world.frame(mode === 'paused' ? 0 : dt, {
     t, dist: chart.dist(t), lane: run.lane, kick, beat,
     riding: !!run.riding, calm: settings.calm, surge: section.speed,
-    cue: away >= 0 && away < cueLen ? 1 - away / cueLen : null,
+    cues, charging: t < run.readyAt,
     visible: mode !== 'failing' && !(mode === 'results' && run.failed),
   });
 
@@ -461,6 +489,7 @@ const PULSE = new Set(['Space', 'ArrowUp', 'KeyW', 'Enter']);
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  body.classList.remove('pad');
   const { code } = e;
   if (code === 'KeyM' && !e.repeat) {
     settings.muted = !settings.muted;
@@ -490,13 +519,9 @@ addEventListener('keydown', (e) => {
     wake();
     const step = { ArrowUp: -1, ArrowDown: 1 }[code];
     const turn = { ArrowLeft: -1, ArrowRight: 1 }[code];
-    if (step) {
+    if (step || turn) {
       e.preventDefault();
-      pickTrack(TRACKS[(TRACKS.indexOf(track) + step + TRACKS.length) % TRACKS.length]);
-    } else if (turn) {
-      e.preventDefault();
-      const ids = Object.keys(DIFFICULTIES);
-      pickDiff(ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(settings.diff) + turn))]);
+      browse(step, turn);
     } else if ((code === 'Enter' || code === 'Space') && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       start();
@@ -508,11 +533,22 @@ addEventListener('keyup', (e) => {
   if (RIGHT.has(e.code)) release(1);
 });
 
+/** Title screen by keys or gamepad: up and down pick the song, left and right the difficulty. */
+function browse(step, turn) {
+  if (step) pickTrack(TRACKS[(TRACKS.indexOf(track) + step + TRACKS.length) % TRACKS.length]);
+  if (!turn) return;
+  const ids = Object.keys(DIFFICULTIES);
+  const id = ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(settings.diff) + turn))];
+  if (id !== settings.diff) pickDiff(id);
+}
+
 // Any first press may turn the sound on, so the title demo gets its music.
 function wake() {
+  $('pad-sound').hidden = true;
   if (audio.unlock()) audio.ctx.resume().then(playDemoAudio, () => {});
 }
 addEventListener('pointerdown', (e) => {
+  body.classList.remove('pad');
   if (e.pointerType === 'touch') body.classList.add('touch');
   if (mode === 'title') wake();
 }, true);
@@ -537,15 +573,31 @@ for (const zone of document.querySelectorAll('[data-touch]')) {
 $('scene').addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) pulse(); });
 
 let padWas = {};
+let padId = '';
+let padNames = { act: 'A', back: 'B', more: 'Y' };
+const padHeld = { dir: null, next: 0 };
+let padFrom = 0; // menus ignore A until then
+
+/** What the buttons are called on the pad in use. Positions are the same on all of them. */
+function namePad(id) {
+  padId = id;
+  padNames = /sony|dualshock|dualsense|054c/i.test(id) ? { act: '✕', back: '○', more: '△' }
+    : /nintendo|joy-con|pro controller|057e/i.test(id) ? { act: 'B', back: 'A', more: 'X' } : { act: 'A', back: 'B', more: 'Y' };
+  for (const el of document.querySelectorAll('[data-pad]')) el.textContent = padNames[el.dataset.pad];
+}
+
 function pollPad() {
-  const pad = navigator.getGamepads?.()[0] ?? [...(navigator.getGamepads?.() ?? [])].find(Boolean);
+  const pad = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
   if (!pad) return;
+  if (pad.id !== padId) namePad(pad.id);
   const on = (i) => !!pad.buttons[i]?.pressed;
   const is = {
     left: on(14) || pad.axes[0] < -0.5, right: on(15) || pad.axes[0] > 0.5,
-    pulse: on(0) || on(2) || on(5) || on(7), menu: on(9),
+    up: on(12) || pad.axes[1] < -0.5, down: on(13) || pad.axes[1] > 0.5,
+    pulse: on(0) || on(2) || on(5) || on(7), act: on(0), back: on(1), more: on(3), menu: on(9),
   };
   const down = (k) => is[k] && !padWas[k];
+  if (Object.keys(is).some(down)) body.classList.add('pad');
   if (mode === 'play') {
     if (down('left')) press(-1);
     if (down('right')) press(1);
@@ -553,11 +605,56 @@ function pollPad() {
     if (!is.right && padWas.right) release(1);
     if (down('pulse')) pulse();
     if (down('menu')) pause();
-  } else if (down('menu') || down('pulse')) {
-    if (mode === 'paused') resume();
-    else if ((mode === 'title' || mode === 'results') && sheet !== 'options') start();
-  }
+  } else if (sheet && mode !== 'loading') padMenu(is, down);
   padWas = is;
+}
+
+/** Menus by gamepad: up and down move, left and right change, then the button names in padNames. */
+function padMenu(is, down) {
+  const now = performance.now();
+  const fresh = ['up', 'down', 'left', 'right'].find(down);
+  if (fresh) [padHeld.dir, padHeld.next] = [fresh, now + 380];
+  else if (!is[padHeld.dir]) padHeld.dir = null;
+  // Holding repeats, except for songs: loading one can outlast the wait and skip past the next.
+  const dir = fresh ?? (sheet !== 'title' && padHeld.dir && now >= padHeld.next ? padHeld.dir : null);
+  if (dir && !fresh) padHeld.next = now + 110;
+  const step = { up: -1, down: 1 }[dir] ?? 0;
+  const turn = { left: -1, right: 1 }[dir] ?? 0;
+
+  if (sheet === 'title') {
+    if (step || turn) wake();
+    if (step || turn) browse(step, turn);
+    else if (down('act') || down('menu')) padStart();
+    else if (down('more')) document.querySelector('#title [data-open]').click();
+    return;
+  }
+  const items = [...$(sheet).querySelectorAll('button, input')].filter((el) => el.offsetParent && !el.disabled);
+  const at = items.indexOf(document.activeElement);
+  const item = items[at];
+  if (turn && item?.type === 'range') {
+    item.valueAsNumber += turn * (item.dataset.setting === 'volume' ? 0.05 : 5);
+    item.dispatchEvent(new Event('input'));
+  } else if (step || turn) {
+    items[at < 0 ? 0 : (at + (step || turn) + items.length) % items.length].focus();
+  } else if (now < padFrom) return;
+  else if (down('act')) (item ?? items[0]).click();
+  else if (down('back')) (sheet === 'options' ? closeOptions : sheet === 'pause' ? resume : toTitle)();
+  else if (down('menu')) (sheet === 'options' ? closeOptions : sheet === 'pause' ? resume : start)();
+}
+
+/** Some browsers do not count a gamepad as permission to play sound, so ask for one click if needed. */
+let asked = false;
+async function padStart() {
+  audio.unlock();
+  if (!asked && audio.ctx && audio.ctx.state !== 'running') {
+    await Promise.race([audio.ctx.resume(), new Promise((r) => setTimeout(r, 250))]);
+    if (audio.ctx.state !== 'running') {
+      asked = true;
+      $('pad-sound').hidden = false;
+      return;
+    }
+  }
+  start();
 }
 
 addEventListener('blur', () => { held.dir = 0; });
@@ -654,9 +751,10 @@ for (const input of document.querySelectorAll('[data-setting]')) {
 }
 function closeOptions() {
   show(sheetBelow ?? 'title');
+  if (padded() && sheet === 'pause') $('resume').focus({ preventScroll: true });
 }
 for (const b of document.querySelectorAll('[data-open]')) {
-  b.addEventListener('click', () => { sheetBelow = sheet; syncOptions(); show(b.dataset.open); });
+  b.addEventListener('click', () => { sheetBelow = sheet; syncOptions(); show(b.dataset.open); if (padded()) $('options').querySelector('input').focus(); });
 }
 document.querySelector('[data-close]').addEventListener('click', closeOptions);
 for (const b of document.querySelectorAll('[data-restart]')) b.addEventListener('click', start);

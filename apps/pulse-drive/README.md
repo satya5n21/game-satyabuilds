@@ -17,17 +17,23 @@ npm test -w apps/pulse-drive
 ## How it plays
 
 - **Left / Right** (or **A / D**) hop one lane; hold to keep going. **Space**, **Up** or a mouse click
-  pulses. **Esc** pauses, **R** restarts, **M** mutes. Gamepads work (d-pad or stick, A to pulse). On
-  touch screens, tap the sides to hop and the middle to pulse.
+  pulses. **Esc** pauses, **R** restarts, **M** mutes. On touch screens, tap the sides to hop and the
+  middle to pulse.
+- **Gamepads** run everything, menus included: d-pad or stick to move, A to pulse or choose, B to go
+  back, Y for options, Start to pause. Buttons are named to match PlayStation and Nintendo pads.
 - **Stars** play the melody when you are in their lane as they pass. Miss one and there is a hole in
-  the tune.
+  the tune, a dull thud, and a burnt-out star dropping past you.
 - **Ribbons** are held notes. Stay on them and they keep singing, including round the bends.
 - **Gates** are iris doors across the whole tube. Pulse on the beat, as the ring closes on the ship, to
-  open them.
+  open them. A pulse with no gate there is a stray: it breaks your streak, takes a little off your
+  grade, and the pulse needs a moment to recharge, longer if you keep pressing.
 - **Red and white barriers** cost energy and your streak. There is always a way past.
 - A streak of 10, 25 and 50 raises the multiplier to ×2, ×3 and ×4.
-- **Cruise** has fewer notes and cannot be failed. **Drive** is the default. **Overdrive** charts every
-  note. Notes left out of an easier chart are played for you, so the melody is always whole.
+- **Cruise** has fewer notes and cannot be failed. **Drive** is the default. Notes left out of an
+  easier chart are played for you, so the melody is always whole.
+- **Overdrive** charts every note and adds patterns of its own: soft echo notes that run through the
+  chord between melody notes, double gates, repeated notes that rock between two lanes, and twice as
+  many walls to weave through in the builds.
 - Best scores are saved per song and difficulty in `localStorage`.
 
 If gates feel off the beat, Options has a timing offset. The results screen also says how early or

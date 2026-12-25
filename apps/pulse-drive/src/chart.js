@@ -11,17 +11,18 @@ export const DIFFICULTIES = {
   cruise: {
     id: 'cruise', name: 'Cruise', blurb: 'Fewer notes, and you cannot fail.',
     noteGap: 0.4, hopTime: 0.3, maxHop: 2, gateGap: 1.6, blocks: 0.45, squeeze: 0, eighths: 0, speed: 0.86,
-    early: 0.1, late: 0.14, perfect: 0.075, good: 0.17, noFail: true, missCost: 0, gateCost: 0, hitCost: 0,
+    early: 0.1, late: 0.14, perfect: 0.075, good: 0.17, recharge: 0.15, noFail: true, missCost: 0, gateCost: 0, hitCost: 0,
   },
   drive: {
     id: 'drive', name: 'Drive', blurb: 'The song as it was meant to be driven.',
     noteGap: 0.21, hopTime: 0.17, maxHop: 3, gateGap: 0.8, blocks: 0.8, squeeze: 0.25, eighths: 0, speed: 1,
-    early: 0.08, late: 0.1, perfect: 0.055, good: 0.125, noFail: false, missCost: 2.5, gateCost: 8, hitCost: 16,
+    early: 0.08, late: 0.1, perfect: 0.055, good: 0.125, recharge: 0.22, noFail: false, missCost: 2.5, gateCost: 8, hitCost: 16,
   },
   overdrive: {
-    id: 'overdrive', name: 'Overdrive', blurb: 'Every note, and very little room.',
+    id: 'overdrive', name: 'Overdrive', blurb: 'Extra notes, double gates, and very little room.',
     noteGap: 0.1, hopTime: 0.115, maxHop: 4, gateGap: 0.4, blocks: 1, squeeze: 0.55, eighths: 0.35, speed: 1.14,
-    early: 0.07, late: 0.08, perfect: 0.045, good: 0.1, noFail: false, missCost: 3, gateCost: 10, hitCost: 20,
+    early: 0.07, late: 0.08, perfect: 0.045, good: 0.1, recharge: 0.22, noFail: false, missCost: 3, gateCost: 10, hitCost: 20,
+    tricks: true, // echoes, double gates, trills and slaloms, below
   },
 };
 
@@ -83,6 +84,49 @@ function sortMelody(sections, diff, stepDur) {
   return { kept, ribbons, auto };
 }
 
+/**
+ * Overdrive only: fills the gaps in the melody with up to two echoes each, running through the chord
+ * from one note towards the next. They play softly, so the tune still stands out.
+ */
+function addEchoes(kept, ribbons, gates, sections, stepDur) {
+  const starts = [...kept.map((n) => n.step), ...ribbons.map((c) => c[0].step)].sort((a, b) => a - b);
+  const byGate = (s) => gates.some((g) => Math.abs(g.step - s) * stepDur < 0.2);
+  const echoes = [];
+  kept.forEach((n, i) => {
+    const sec = sections[n.sec];
+    if (!sec.blocks) return; // intros and outros stay calm
+    const end = Math.min(sec.end, starts.find((s) => s > n.step) ?? sec.end);
+    const aim = kept[i + 1]?.midi ?? n.midi;
+    let last = n.midi;
+    for (let k = 1; k <= 2; k++) {
+      const step = n.step + k * 2;
+      if (step > end - 2 || byGate(step)) break;
+      const want = n.midi + ((aim - n.midi) * k) / 3;
+      const tones = chordAt(sec, step - sec.start).notes.flatMap((m) => [m, m + 12, m + 24, m + 36]).filter((m) => m !== last);
+      last = tones.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+      echoes.push({ step, dur: 2, midi: last, sec: n.sec, echo: true });
+    }
+  });
+  return [...kept, ...echoes].sort((a, b) => a.step - b.step);
+}
+
+/** Overdrive only: a second gate right behind the first, wherever the melody leaves room for one. */
+function doubleGates(gates, sections, diff, stepDur) {
+  const apart = 2 * diff.good + 0.03; // the two timing windows must not touch
+  const gap = [2, 3, 4].find((s) => s * stepDur >= apart);
+  const melody = sections.flatMap((s) => s.leadNotes.map((n) => [s.start + n.step, s.start + n.step + (n.slide || n.dur >= RIBBON_STEPS ? n.dur : 0)]));
+  const extra = [];
+  for (const g of gates) {
+    const step = g.step + gap;
+    const sec = sections[g.sec];
+    if (sec.dodge || step >= sec.end) continue;
+    if (gates.some((o) => Math.abs(o.step - step) * stepDur < apart)) continue;
+    if (melody.some(([a, b]) => (a - step) * stepDur < 0.08 && (step - b) * stepDur < 0.08)) continue;
+    extra.push({ ...g, t: step * stepDur, step });
+  }
+  return [...gates, ...extra].sort((a, b) => a.step - b.step);
+}
+
 function hopSize(semitones, dt, diff) {
   if (semitones === 0) return 0;
   const a = Math.abs(semitones);
@@ -98,7 +142,7 @@ export function buildChart(track, diffId) {
   const T = (step) => step * stepDur;
 
   // Gates first: everything else keeps clear of them.
-  const gates = [];
+  let gates = [];
   for (const sec of sections) {
     for (const g of sec.gateSteps) {
       const t = T(sec.start + g);
@@ -106,9 +150,11 @@ export function buildChart(track, diffId) {
       gates.push({ t, step: sec.start + g, sec: sec.index, chord: chordAt(sec, g).notes });
     }
   }
+  if (diff.tricks) gates = doubleGates(gates, sections, diff, stepDur);
   const nearGate = (t, pad) => gates.some((g) => Math.abs(g.t - t) < pad);
 
-  const { kept, ribbons: chains, auto } = sortMelody(sections, diff, stepDur);
+  const { kept: melody, ribbons: chains, auto } = sortMelody(sections, diff, stepDur);
+  const kept = diff.tricks ? addEchoes(melody, chains, gates, sections, stepDur) : melody;
 
   // Everything the player must line up with, in time order, before lanes are chosen.
   const todo = [
@@ -118,8 +164,10 @@ export function buildChart(track, diffId) {
   for (const sec of sections) {
     if (!sec.dodge) continue;
     let last = -Infinity;
+    const wall = (i) => i >= 0 && sec.dodge[i % sec.dodge.length] === 'x';
     for (let s = sec.start; s < sec.end; s++) {
-      if (sec.dodge[(s - sec.start) % sec.dodge.length] !== 'x') continue;
+      const i = s - sec.start;
+      if (!wall(i) && !(diff.tricks && wall(i - 4))) continue; // Overdrive: each wall has another a beat later
       const t = T(s);
       if (nearGate(t, Math.max(0.3, diff.hopTime * 1.5)) || t - last < diff.hopTime * 2) continue;
       last = t;
@@ -136,15 +184,18 @@ export function buildChart(track, diffId) {
   let lane = 0;
   let lastMidi = null;
   let lastT = -4;
+  let trill = 1;
   const moveTo = (midi, t) => {
-    if (lastMidi !== null) lane += hopSize(midi - lastMidi, t - lastT, diff);
+    // Overdrive: a repeated note rocks between two lanes instead of staying put.
+    if (diff.tricks && midi === lastMidi && t - lastT >= 0.17) lane += trill = -trill;
+    else if (lastMidi !== null) lane += hopSize(midi - lastMidi, t - lastT, diff);
     lastMidi = midi;
   };
   for (const e of todo) {
     const t = T(e.step);
     if (e.kind === 'note') {
       moveTo(e.n.midi, t);
-      notes.push({ t, step: e.step, lane, midi: e.n.midi, dur: e.n.dur * stepDur, sec: e.n.sec });
+      notes.push({ t, step: e.step, lane, midi: e.n.midi, dur: e.n.dur * stepDur, sec: e.n.sec, echo: !!e.n.echo });
       path.push({ t, until: t, lane });
       lastT = t;
     } else if (e.kind === 'ribbon') {

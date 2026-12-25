@@ -94,11 +94,14 @@ export class Ship {
     this.rider.add(this.pool);
 
     // Closes in on the ship over the last beat before a gate, and meets it on the beat.
-    this.cue = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 8, 1, Math.PI / 8), glow('void main() { gl_FragColor = vec4(mix(uCol, vec3(1.0), uCue * 0.5) * (0.9 + 1.1 * uCue), 1.0); }', { depthTest: false }));
-    this.cue.renderOrder = 9;
-    this.cue.position.z = 0.4;
-    this.cue.visible = false;
-    this.rider.add(this.cue);
+    // Two rings, because Overdrive's double gates come so close that both have to show at once.
+    this.cues = [0, 1].map(() => new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 8, 1, Math.PI / 8), glow('void main() { gl_FragColor = vec4(mix(uCol, vec3(1.0), uCue * 0.5) * (0.9 + 1.1 * uCue), 1.0); }', { depthTest: false })));
+    for (const cue of this.cues) {
+      cue.renderOrder = 9;
+      cue.position.z = 0.4;
+      cue.visible = false;
+      this.rider.add(cue);
+    }
 
     this.lamp = new THREE.PointLight('#cfeaff', 14, 26, 1.6);
     this.lamp.position.set(0, 0.9, -1.6);

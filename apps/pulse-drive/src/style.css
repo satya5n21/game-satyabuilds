@@ -50,12 +50,16 @@ body.playing #hud { opacity: 1; }
 #energy i { width: 17px; height: 17px; border: 2.5px solid var(--ink); transform: skewX(-14deg); }
 #energy i.on { background: var(--lit); border-color: var(--lit); }
 body.low #energy i.on { background: var(--hot); border-color: var(--hot); }
+#chain.lost #mult { background: var(--hot); color: var(--ink); animation: jolt 0.45s; }
+#chain.lost #streak { color: #ff9d8f; }
+@keyframes jolt { 0%, 100% { transform: none; } 15% { transform: translateX(-9px) rotate(-7deg); } 40% { transform: translateX(8px) rotate(5deg); } 65% { transform: translateX(-5px); } 85% { transform: translateX(3px); } }
 body.nofail #energy { display: none; }
 
 #song-box { position: absolute; top: max(24px, env(safe-area-inset-top)); right: 84px; text-align: right; font-size: 17px; line-height: 1.2; }
 #song-box b { display: block; font-size: 21px; font-weight: 700; }
 
 #call { position: absolute; left: 0; right: 0; bottom: 34%; text-align: center; font-size: clamp(26px, 4vw, 44px); font-weight: 700; opacity: 0; }
+#call.bad { color: #ff9d8f; }
 #call.show { animation: call 0.55s; }
 @keyframes call { 0% { opacity: 1; transform: scale(1.25); } 18% { transform: none; } 65% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
 
@@ -141,8 +145,15 @@ h2 { margin: 0 0 18px; font-size: clamp(38px, 6vh, 58px); line-height: 0.95; fon
 .how .a, .how .c { fill: var(--sheet-ink); fill-rule: evenodd; }
 .how .b { fill: var(--sheet-hot); }
 .how .d { fill: var(--sheet); }
-.taps, body.touch .keys { display: none; }
-body.touch .taps { display: inline; }
+.taps, .pads, body.touch .keys, body.pad .keys, body.pad .taps { display: none !important; }
+body.touch:not(.pad) .taps, body.pad .pads { display: inline !important; }
+body.pad p.pads { display: block !important; }
+#pad-note, #pad-pause, #pad-sound { margin: 0 0 12px; font-size: 16px; line-height: 1.7; }
+#pad-pause { margin-top: auto; }
+#pad-sound { font-weight: 700; }
+/* A gamepad moves focus without a key press, which browsers do not always outline. */
+body.pad .sheet :focus { outline: 3px solid var(--sheet-hot); outline-offset: 3px; }
+body.pad .sheet .go:focus { outline: none; background: var(--sheet-ink); color: var(--sheet); }
 
 .row { display: grid; grid-template-columns: 8em 1fr 4.2em; align-items: center; gap: 14px; margin-top: 16px; font-size: 18px; font-weight: 600; }
 .row output { text-align: right; font-variant-numeric: tabular-nums; }
@@ -178,6 +189,7 @@ body.touch .taps { display: inline; }
   .how { display: none; }
   .pitch { font-size: 15px; }
 }
+@media (max-height: 800px) { body.pad #title .pitch { display: none; } } /* room for the gamepad line */
 @media (max-aspect-ratio: 1 / 1) {
   .sheet { inset: auto 0 0 0; width: 100%; max-height: 66%; transform: translateY(112%); display: flex; }
   .sheet::before, .sheet::after { clip-path: polygon(0 34px, 100% 0, 100% 100%, 0 100%); }
@@ -200,9 +212,11 @@ body.touch .taps { display: inline; }
 }
 @media (max-aspect-ratio: 1 / 1) and (max-height: 900px) { .how { display: none; } }
 @media (max-aspect-ratio: 1 / 1) and (max-height: 700px) { #diff-note { display: none; } }
-body.touch .legend { display: none; }
+body.touch .legend, body.pad .legend { display: none; }
+body.pad #touch { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet, #hint, .go { transition: none; }
   #call.show, #mult.up { animation-timing-function: step-end; }
+  #chain.lost #mult { animation: none; }
 }

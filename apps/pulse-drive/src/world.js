@@ -215,7 +215,7 @@ export class World {
   setPalette(p) {
     this.palette = p;
     this.glow = new THREE.Color(p.light);
-    this.ship.cue.material.uniforms.uCol.value.set(p.note);
+    this.cueTone = new THREE.Color(p.note);
   }
 
   /** Turns the ship to `lane` the short way round, so a restart never unwinds a whole song of turns. */
@@ -231,6 +231,11 @@ export class World {
     this.pieces.takeNote(i);
     this.shared.uFlash.value = 1;
     this.burst({ count: 7, theta: this.theta, dist: this.shared.uDist.value + 0.6, speed: 6, size: 0.17, spread: 0.5, forward: 26, colors: ['note', '#ffffff'] });
+  }
+
+  /** The star itself goes dark in pieces.js; this knocks a few dull chips off it. */
+  missNote(lane) {
+    this.burst({ count: 6, theta: lane * ANGLE, dist: this.shared.uDist.value + 1, speed: 3.5, size: 0.16, spread: 0.5, forward: 40, colors: ['#4b5262', '#2a2f3a'] });
   }
 
   breakBlock(ring, lane) {
@@ -292,7 +297,7 @@ export class World {
   }
 
   /**
-   * @param s { t, dist, lane, kick, beat, riding, cue (0..1 or null), calm, visible }
+   * @param s { t, dist, lane, kick, beat, riding, cues (0..1 for each gate about to arrive), charging, calm, visible }
    */
   frame(dt, s) {
     const u = this.shared;
@@ -316,7 +321,7 @@ export class World {
     // The ship
     const th = this.theta;
     const rad = R - RIDE;
-    const { rider, body, cue, pool, lamp } = this.ship;
+    const { rider, body, cues, pool, lamp } = this.ship;
     rider.visible = this.trail.visible = s.visible !== false;
     this._at(s.dist, rider.position, rider.quaternion);
     rider.position.add(V.set(Math.sin(th) * rad, -Math.cos(th) * rad, 0).applyQuaternion(rider.quaternion));
@@ -326,11 +331,14 @@ export class World {
     body.scale.setScalar(0.88 + 0.12 * u.uFlash.value);
     lamp.intensity = 12 + 10 * u.uKick.value + 14 * u.uFlash.value;
     pool.visible = rider.visible;
-    cue.visible = s.cue != null;
-    if (cue.visible) {
-      cue.scale.setScalar(1.1 + (1 - s.cue) * 2.1);
-      cue.material.uniforms.uCue.value = s.cue;
-    }
+    cues.forEach((cue, i) => {
+      const near = s.cues[i];
+      cue.visible = near !== undefined;
+      if (!cue.visible) return;
+      cue.scale.setScalar(1.1 + (1 - near) * 2.1);
+      cue.material.uniforms.uCue.value = s.charging ? 0 : near;
+      cue.material.uniforms.uCol.value.copy(s.charging ? SPENT : this.cueTone);
+    });
     this._drawTrail(s, th, rad);
     this.pieces.step(dt, s.dist);
     this._stepConfetti(dt);
@@ -399,4 +407,5 @@ const LOOK = new THREE.Vector3();
 const BACK = new THREE.Vector3(0, 0, 1);
 const TURN = new THREE.Quaternion();
 const STILL = new THREE.Quaternion();
+const SPENT = new THREE.Color('#5a1f1c'); // the ring while the pulse recharges
 const M = new THREE.Matrix4();

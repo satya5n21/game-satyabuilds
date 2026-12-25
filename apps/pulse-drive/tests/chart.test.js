@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACKS, layoutTrack } from '../src/tracks.js';
+import { TRACKS, chordAt, layoutTrack } from '../src/tracks.js';
 import { buildChart, DIFFICULTIES, LANES, mod } from '../src/chart.js';
 import { buildPath, MIN_CLEARANCE } from '../src/path.js';
 import { Autopilot, Run } from '../src/run.js';
@@ -103,6 +103,62 @@ test('harder settings ask for more', () => {
     assert.ok(a.notes.length < b.notes.length && b.notes.length <= c.notes.length, `${track.id} notes ${a.notes.length} ${b.notes.length} ${c.notes.length}`);
     assert.ok(a.rings.length < c.rings.length);
   }
+});
+
+test('Overdrive has patterns of its own, not just tighter timing', () => {
+  for (const track of TRACKS) {
+    const [drive, over] = ['drive', 'overdrive'].map((d) => buildChart(track, d));
+    assert.ok(over.notes.length > drive.notes.length * 1.2, `${track.id} notes ${drive.notes.length} then ${over.notes.length}`);
+    assert.ok(over.gates.length > drive.gates.length * 1.4, `${track.id} gates ${drive.gates.length} then ${over.gates.length}`);
+    assert.ok(!drive.notes.some((n) => n.echo));
+    for (const n of over.notes.filter((x) => x.echo)) {
+      const chord = chordAt(over.sections[n.sec], n.step - over.sections[n.sec].start).notes.map((m) => m % 12);
+      assert.ok(chord.includes(n.midi % 12), `${track.id} echo at ${n.t.toFixed(2)} is outside the chord`);
+    }
+  }
+});
+
+test('the timing windows of neighbouring gates never touch', () => {
+  each((track, diff, c) => c.gates.forEach((g, i) => {
+    if (i) assert.ok(g.t - c.gates[i - 1].t > 2 * c.diff.good, `${track.id}/${diff} gate at ${g.t.toFixed(2)}`);
+  }));
+});
+
+test('hammering the pulse button never pays, however fast', () => {
+  each((track, diff, c) => {
+    for (const every of [0.05, 0.09, 0.14, 0.2, 0.25, 0.3, 0.4]) {
+      let next = 0;
+      const run = new Run(c);
+      const auto = new Autopilot(run);
+      auto.gate = Infinity; // steers perfectly, leaves the gates to the hammering
+      for (let t = -2; t < c.duration + 1 && !run.failed; t += 1 / 60) {
+        auto.step(t);
+        if (t >= next) { run.pulse(t); next += every; }
+        run.update(t, 0.04);
+      }
+      assert.ok('DF'.includes(run.grade), `${track.id}/${diff} every ${every}s earns ${run.grade}`);
+      if (every < c.diff.recharge - 0.02) assert.ok(run.stats.perfect + run.stats.good <= 1, `${track.id}/${diff} every ${every}s opens ${run.stats.perfect + run.stats.good} gates`);
+    }
+  });
+});
+
+test('one stray pulse costs the streak but not the next gate, and a double tap costs nothing', () => {
+  const c = buildChart(TRACKS[0], 'drive');
+  const lost = [];
+  const run = new Run(c, (type, e) => { if (type === 'streakLost') lost.push(e.n); });
+  const auto = new Autopilot(run);
+  const [first, second] = c.gates;
+  let tapped = false;
+  let strayed = false;
+  for (let t = -2; t < second.t + 0.2; t += 1 / 60) {
+    auto.step(t);
+    if (!tapped && t > first.t + 0.1) { tapped = true; run.pulse(t); assert.equal(run.stats.strays, 0); assert.ok(run.streak > 0); }
+    if (!strayed && t > second.t - 1) { strayed = true; run.pulse(t); assert.equal(run.streak, 0); }
+    run.update(t, 0.04);
+  }
+  assert.equal(run.stats.strays, 1);
+  assert.equal(lost.length, 1);
+  assert.equal(run.stats.perfect, 2);
 });
 
 test('the tube loops without ever running into itself, and never bends too sharply to see ahead', () => {
