@@ -45,6 +45,8 @@ export interface WeaponDef {
   spread: { hip: number; ads: number; move: number; perShot: number; max: number; decay: number; pellet: number };
   handling: {
     ads: number; adsZoom: number; draw: number; holster: number; sprintOut: number; moveMul: number; adsMoveMul: number; sway: number;
+    /** Seconds a look over the weapon takes, 3.4 when left out. */
+    inspect?: number;
   };
   reload:
     | { type: 'magazine'; tactical: ReloadSeq; empty: ReloadSeq; chamber: number }
@@ -86,7 +88,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       kick: [0.017, 0.8, 1.9], stiffness: 560, damping: 27, shake: 0.2,
     },
     spread: { hip: 1.5, ads: 0.24, move: 0.9, perShot: 0.11, max: 1.8, decay: 6.5, pellet: 0 },
-    handling: { ads: 0.16, adsZoom: 1.18, draw: 0.42, holster: 0.26, sprintOut: 0.13, moveMul: 1, adsMoveMul: 0.75, sway: 0.75 },
+    handling: { ads: 0.16, adsZoom: 1.18, draw: 0.42, holster: 0.26, sprintOut: 0.13, moveMul: 1, adsMoveMul: 0.75, sway: 0.75, inspect: 5.8 },
     reload: {
       type: 'magazine', chamber: 0.6,
       tactical: { dur: 1.7, magOut: 0.42, magIn: 1.15 },

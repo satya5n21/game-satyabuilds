@@ -22,16 +22,26 @@ Some surfaces and props are photographs and scans from [Poly Haven](https://poly
 | Weeds | [weed_plant_02](https://polyhaven.com/a/weed_plant_02) |
 | Manhole covers | [water_manhole_cover](https://polyhaven.com/a/water_manhole_cover) |
 
+## Works that must be credited
+
+These were downloaded from Sketchfab by the project's owner and are licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game names their authors on its Credits page. All were changed, as noted.
+
+| Used for | Work and author | Changes |
+|---|---|---|
+| Vesk-9 in first person, gloved arms, their movements | [SMG FPS Animations](https://sketchfab.com/3d-models/smg-fps-animations-ca37ea9148dc4fcc9cc632175d311b23) by [Cransh](https://sketchfab.com/ccransh). Its author credits the gun, "Masterpiece Arms 30 SST SMG", to eNse7en and the arms, "fp-arms", to DJMaesen (bumstrum) | Maker's names, badges and serial numbers painted out, images made smaller and recoloured, movements resampled and retimed (`tools/build-hands.ts`) |
+| Open wrecks | [Abandoned Generic Sedan 1](https://sketchfab.com/3d-models/abandoned-generic-sedan-1-game-ready-6a2169dafc254f399387a679305bb1bf) by [Rashad Ibrahimli](https://sketchfab.com/rashad-ibrahimli) | Simplified, doors, bonnet and boot closed, recoloured (`tools/build-assets.ts`) |
+| Crashed cars | [Crashed Abandoned Car](https://sketchfab.com/3d-models/crashed-abandoned-car-game-ready-66ef51a84c9843dda53bf0b4b9020011) by [Rashad Ibrahimli](https://sketchfab.com/rashad-ibrahimli) | Simplified, straightened, recoloured (`tools/build-assets.ts`) |
+
 Everything else is original. There are no third-party fonts or audio files.
 
 | Asset | Source |
 |---|---|
 | Other textures, sky, signs | Generated at load time by `src/render/textures.ts` and `src/render/world.ts` |
-| Weapons, hands, enemies, other props | Built from simple shapes in `src/render` |
+| Other weapons, hands while healing or holding them, enemies, other props | Built from simple shapes in `src/render` |
 | Sound effects, reverb and voices | Synthesised at load time by `src/audio/synth.ts` |
 | Baked light | Computed from the level by `tools/bake.ts` |
 | Fonts | Whatever the player's system provides |
 
 Library: [three.js](https://threejs.org), MIT licence.
 
-Weapon names, factions and signs are invented. They are not based on real manufacturers.
+Weapon names, factions and signs are invented. The Vesk-9's model in first person follows a real weapon's shape, without its names or badges.

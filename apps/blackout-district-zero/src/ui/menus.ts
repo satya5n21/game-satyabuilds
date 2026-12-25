@@ -10,7 +10,16 @@ export interface MenuHost {
   sound(kind: 'move' | 'press'): void;
 }
 
-type Screen = 'title' | 'pause' | 'settings' | 'death' | 'ask' | null;
+type Screen = 'title' | 'pause' | 'settings' | 'death' | 'ask' | 'credits' | null;
+
+/** Work by others that its licence asks to be named wherever the game is shown. Details are in ASSET_CREDITS.md. */
+const CREDITS: [what: string, who: string, licence: string, link: string][] = [
+  ['Vesk-9, gloved arms and their movements', 'Cransh, with models by eNse7en and DJMaesen', 'CC BY 4.0', 'https://sketchfab.com/3d-models/smg-fps-animations-ca37ea9148dc4fcc9cc632175d311b23'],
+  ['Abandoned sedan', 'Rashad Ibrahimli', 'CC BY 4.0', 'https://sketchfab.com/3d-models/abandoned-generic-sedan-1-game-ready-6a2169dafc254f399387a679305bb1bf'],
+  ['Crashed car', 'Rashad Ibrahimli', 'CC BY 4.0', 'https://sketchfab.com/3d-models/crashed-abandoned-car-game-ready-66ef51a84c9843dda53bf0b4b9020011'],
+  ['Photographed surfaces and scanned props', 'Poly Haven', 'CC0', 'https://polyhaven.com'],
+  ['3D library', 'three.js', 'MIT', 'https://threejs.org'],
+];
 type Tab = 'Controls' | 'Keys' | 'View' | 'Graphics' | 'Sound' | 'Save' | 'Test';
 type NumberKey = keyof typeof RANGE;
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
@@ -28,6 +37,7 @@ export class Menus {
     addEventListener('keydown', (e) => {
       if (this.capture) { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'Escape') this.show('settings'); else this.assign(e.code); return; }
       if (e.code === 'Escape' && this.screen === 'settings') { e.preventDefault(); this.show(this.back); }
+      if (e.code === 'Escape' && this.screen === 'credits') { e.preventDefault(); this.show('title'); }
       if (e.code === 'Escape' && this.screen === 'ask') { e.preventDefault(); this.show(this.question!.back); }
     }, true);
     this.root.addEventListener('mousedown', (e) => { if (!this.capture) return; e.preventDefault(); e.stopPropagation(); this.assign(`Mouse${e.button}`); }, true);
@@ -38,7 +48,7 @@ export class Menus {
     if (screen === 'settings' && this.screen !== 'settings' && this.screen) this.back = this.screen;
     const list = this.root.querySelector('.fields'), kept = list && this.screen === screen && list.getAttribute('data-tab') === this.tab ? list.scrollTop : 0;
     this.screen = screen; this.capture = null; this.root.replaceChildren(); this.root.dataset.screen = screen ?? '';
-    if (screen === 'title') this.title(); else if (screen === 'pause') this.pause(); else if (screen === 'settings') this.settings(); else if (screen === 'death') this.dead(); else if (screen === 'ask') this.asking();
+    if (screen === 'title') this.title(); else if (screen === 'pause') this.pause(); else if (screen === 'settings') this.settings(); else if (screen === 'death') this.dead(); else if (screen === 'ask') this.asking(); else if (screen === 'credits') this.credits();
     if (kept) this.root.querySelector('.fields')!.scrollTop = kept;
     this.root.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
@@ -50,6 +60,13 @@ export class Menus {
   private asking(): void {
     const q = this.question!, m = make('main', 'side', this.root); make('h2', '', m, q.title); make('p', 'cause', m, q.text); const n = make('nav', '', m);
     if (q.run) { this.button(n, 'Go back', () => this.show(q.back), 'primary'); this.button(n, q.yes, q.run); } else this.button(n, q.yes, () => this.show(q.back), 'primary');
+  }
+
+  private credits(): void {
+    const m = make('main', 'side', this.root); make('h2', '', m, 'Credits'); const l = make('ul', 'credits', m);
+    for (const [what, who, licence, link] of CREDITS) { const i = make('li', '', l), a = make('a', '', i, what); a.href = link; a.target = '_blank'; a.rel = 'noopener'; make('span', '', i, `${who}, ${licence}`); }
+    make('p', '', m, 'The models and pictures were changed for this game: made smaller, recoloured, and cleared of brand names. The CC BY licence is at creativecommons.org/licenses/by/4.0.');
+    this.button(make('nav', '', m), 'Back', () => this.show('title'), 'primary');
   }
 
   private button(parent: HTMLElement, text: string, run: () => void, cls = ''): HTMLButtonElement {
@@ -64,7 +81,7 @@ export class Menus {
     const saved = this.host.saved();
     if (saved) this.button(n, 'Continue', () => this.host.continue(), 'primary');
     this.button(n, 'New game', () => { if (saved) this.ask('Start over?', 'A new game replaces the saved one: stash, money and experience. You can export the old save first, under Settings.', 'Start a new game', () => this.host.newGame()); else this.host.newGame(); }, saved ? '' : 'primary');
-    this.button(n, 'Training yard', () => this.host.play()); this.button(n, 'Settings', () => this.show('settings'));
+    this.button(n, 'Training yard', () => this.host.play()); this.button(n, 'Settings', () => this.show('settings')); this.button(n, 'Credits', () => this.show('credits'));
     make('p', 'about', m, 'Take a contract, go in, and get out with what you find. If you die out there, you lose what you carried.');
     const k = make('dl', 'keys', this.root), S = this.s.keys, row = (a: string, b: string): void => { make('dt', '', k, a); make('dd', '', k, b); };
     row([S.forward, S.left, S.back, S.right].map(keyName).join(' '), 'Move'); row(keyName(S.sprint), 'Sprint'); row(keyName(S.crouch), 'Crouch'); row(keyName(S.jump), 'Jump or vault'); row(`${keyName(S.leanLeft)} ${keyName(S.leanRight)}`, 'Lean'); row(keyName(S.aim), 'Aim'); row(keyName(S.reload), 'Reload'); row(keyName(S.check), 'Check magazine'); row(keyName(S.interact), 'Interact'); row(`${keyName(S.bandage)} ${keyName(S.medkit)}`, 'Bandage, medkit'); row(keyName(S.inventory), 'Inventory'); row(keyName(S.objective), 'Objectives and ways out');

@@ -6,7 +6,7 @@ const [out = 'street', quality = 'medium'] = process.argv.slice(2); mkdirSync(ou
 /** x, y, z of the feet, then the point looked at. */
 const VIEWS: Record<string, number[]> = {
   harrow: [-24, 0, -1, -10, 1.2, -1.5], crossing: [-14, 0, 0.5, 12, 1.4, -3], flats: [-8, 0, 1, -30, 3, -6.2], alley: [-26, 0, 23, -44, 1, 22.4],
-  lot: [25, 0, -39, 38, 1, -44], garage: [17, 0.06, -13, 36, 1, -22], gate: [-46, 0, 0, -56, 1, 0.5], room: [-36, 0.12, -13, -43, 1, -8], roof: [-23.5, 9.72, -17.4, -20.6, 10.2, -20.8], shed: [-48.5, 0, -28.5, -52.2, 1.2, -31],
+  lot: [25, 0, -39, 38, 1, -44], garage: [17, 0.06, -13, 36, 1, -22], gate: [-46, 0, 0, -56, 1, 0.5], room: [-36, 0.12, -13, -43, 1, -8], roof: [-23.5, 9.72, -17.4, -20.6, 10.2, -20.8], wreck: [-11.5, 0, 0.6, -15.6, 0.6, -2.3], sedan: [-23, 0, 5.4, -26.4, 0.6, 2.4], shed: [-48.5, 0, -28.5, -52.2, 1.2, -31],
 };
 const b = await Browser.open('http://localhost:5188/', { uncapped: true });
 try {

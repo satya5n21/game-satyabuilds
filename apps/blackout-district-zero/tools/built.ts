@@ -2,7 +2,8 @@
 import { preview } from 'vite';
 import { Browser, sleep } from './browser.ts';
 
-const server = await preview({ preview: { port: 5189, strictPort: true } }), b = await Browser.open('http://localhost:5189/');
+// The next free port is taken when another project uses this one.
+const server = await preview({ preview: { port: 5290, strictPort: false } }), b = await Browser.open(server.resolvedUrls!.local[0]);
 try {
   const t = Date.now(); await b.until('document.querySelector(".menu h1") && !document.querySelector(".loading:not(.gone)")'); const load = Date.now() - t;
   const p = await b.run<number[]>(`const r = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Training yard').getBoundingClientRect(); return [r.x + 20, r.y + 12]`);

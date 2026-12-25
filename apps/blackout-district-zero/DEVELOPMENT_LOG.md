@@ -2,7 +2,7 @@
 
 Newest state first. Read this and [GAME_SPEC.md](GAME_SPEC.md) to continue; nothing else is needed.
 
-## Where the project stands (24 December 2026)
+## Where the project stands (25 December 2026)
 
 | Milestone | State |
 |---|---|
@@ -69,19 +69,26 @@ Attachments, repair, unlocks, hideout upgrades, story contracts and unlocking zo
 
 ## Realism trial (after Milestone 4)
 
-Photographed surfaces and scanned props, tried on Downtown first. Source files come from Poly Haven (CC0) with `tools/fetch-assets.ts` into `assets-raw/` (ignored by Git); `tools/build-assets.ts` turns them into `public/assets` (12 MB, committed).
+Photographed surfaces and scanned props, tried on Downtown first. Source files come from Poly Haven (CC0) with `tools/fetch-assets.ts` into `assets-raw/` (ignored by Git); `tools/build-assets.ts` turns them into `public/assets` (19 MB with the gun, arms and wrecks, committed).
 
 - **Surfaces, in every zone:** asphalt, pavement, brick, green plaster, corrugated iron, containers. All walls got rain streaks and splashed dirt in the shader.
 - **Scanned props, Downtown only** (`SCANNED` in `src/render/world.ts`): barriers, barrels, crates, tyres, roof units, weeds, covered cars, plus bags, boxes, manholes and shutters that only dress the street. Colliders are unchanged. The simple models still exist for the light bake.
 - **Tried and dropped:** the photographed concrete wall looked flatter than the generated one.
 - **Cost:** a still view takes 3 to 7 ms uncapped at 1080p Medium, up to about 2 ms more than before. All four zones walked at 60 fps with no frame over 20 ms, and so did 45 s of fighting. Loading was 13.4 s before and 14 to 15 s after in the same test.
 - `tools/street.ts <folder>` photographs fixed views and measures them, for comparisons.
-- **Next:** weapon and hands, wrecked cars (CC Attribution files the user has to download from Sketchfab), then enemies, trees, sandbags and vans. Some unlit flats are almost black in overcast weather, as they were before.
+- **Vesk-9 and arms** (`src/render/rig.ts`, files made by `tools/build-hands.ts`): a skinned model with recorded movements for idle, draw, inspect, both reloads, sprint and firing. The clips are stretched so the magazine and bolt move exactly when `handling.ts` says so (`tests/hands.test.ts`). Recoil, sway and aiming still come from the view model's springs, and the gun is held still against the clip while aiming or firing so the sights stay true. Inspecting it takes 5.8 s, the others 3.4 s.
+- **Wrecks:** searchable Downtown cars are open sedans in five faded colours; crashed cars stand on the main street. Doors, bonnets and boots are closed because the colliders do not cover open ones.
+- `tools/hands.ts <folder>` photographs the gun at chosen moments of every movement.
+- **Mismatch, on purpose for now:** the other three weapons, and healing, still use the simple hands, recoloured to be closer. Dropped, carried by enemies and in the inventory, the Vesk-9 is still the simple model.
+- **Checked with the new gun and cars:** 67 of 67 automated tests; `features.ts`, `loop.ts` and `crossing.ts` pass with real input. 1080p Medium: 60 fps in every zone, worst frame 33 ms (1 of 1,478 in Downtown); 45 s of Downtown fighting averaged 60 fps with one slow frame of 49 ms. The release build loads in 13.9 s.
+- **Fixed on the way:** a click while loading shotgun shells stopped the loading but did not fire. One click now does both. The old check passed by luck.
+- **Known:** the crashed car's open rear door reaches past its collider, so the player can walk through it.
+- **Next:** the other three weapons and healing with the new arms, then enemies, trees, sandbags and vans. Some unlit flats are almost black in overcast weather, as they were before.
 
 ## Placeholders
 
 - **Enemy voices** are synthesised speech-like sounds. Captions carry the meaning.
-- Weapons, hands, enemies and most props are simple modelled shapes. Downtown has the first scanned props.
+- Weapons, hands, enemies and most props are simple modelled shapes. Downtown has the first scanned props, and the Vesk-9 a modelled first-person version.
 
 ## Known problems
 

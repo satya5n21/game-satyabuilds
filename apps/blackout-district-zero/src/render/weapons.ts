@@ -165,7 +165,8 @@ function shape(id: WeaponId, fog: boolean): Built {
   return { geo: [...kits].map(([n, k]) => [n, k.build()]), info };
 }
 
-const GLOVE = 0x24262a, GLOVE2 = 0x34373b, SLEEVE = 0x43483a;
+/** Close to the leather and cloth of the modelled arms in `rig.ts`. */
+const GLOVE = 0x33291d, GLOVE2 = 0x403424, SLEEVE = 0x4a4230;
 
 /**
  * A gloved hand gripping a vertical axis of radius `r` through the origin. For the right hand the palm is at
@@ -205,7 +206,7 @@ export function buildArm(length: number, r0: number, r1: number): Map<Finish, Bu
   for (let i = 0; i < rings; i++) {
     // Overlapping folds read as cloth.
     const a = i / rings, r = r0 + (r1 - r0) * a, fold = 1 + (i % 2 ? 0.045 : -0.02);
-    k.tube('matte', i % 3 === 1 ? 0x3e4336 : SLEEVE, [0, 0, -length * (a + 0.5 / rings)], r * fold, (length / rings) * 1.22, 14, (r + (r1 - r0) / rings) * fold);
+    k.tube('matte', i % 3 === 1 ? 0x443c2b : SLEEVE, [0, 0, -length * (a + 0.5 / rings)], r * fold, (length / rings) * 1.22, 14, (r + (r1 - r0) / rings) * fold);
   }
   k.ball('matte', SLEEVE, [0, 0, 0], r0 * 1.02, [1, 1, 1], 12);
   return k.build();

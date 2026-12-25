@@ -92,12 +92,15 @@ test('the shotgun loads shell by shell, stops to fire, and pumps between shots',
   run(g, 1.4, {}, { reload: true });
   assert.ok(h.state === 'shell');
   run(g, 0.9, {}, { firePressed: true });
-  const added = loadedRounds(h.weapon!) - before;
+  // One click both stops the loading and fires.
+  assert.equal(g.shotsFired, 5);
+  const added = loadedRounds(h.weapon!) - before + 1;
   assert.ok(added >= 1 && added < 4, `loaded ${added}`);
   assert.equal(h.shells, shells - added);
   assert.equal(h.state, 'ready');
+  run(g, 0.6);
   run(g, 0.3, {}, { firePressed: true });
-  assert.equal(g.shotsFired, 5);
+  assert.equal(g.shotsFired, 6);
 });
 
 test('recoil climbs in a repeatable pattern and partly settles', () => {

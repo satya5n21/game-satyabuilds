@@ -18,6 +18,7 @@ import { loadBaked } from './render/bakedLight.ts';
 import { Effects } from './render/effects.ts';
 import { Cast } from './render/humanoid.ts';
 import { Post } from './render/post.ts';
+import { prepareHands } from './render/rig.ts';
 import { ViewModel } from './render/viewmodel.ts';
 import { WorldView, preparePhotos } from './render/world.ts';
 import { makeMag, makeWeapon } from './sim/armoury.ts';
@@ -72,7 +73,7 @@ export class App {
 
   async load(ui: HTMLElement, progress: (part: number, text: string) => Promise<void>): Promise<void> {
     await progress(0.05, 'Making sounds');
-    const photos = preparePhotos(this.renderer); photos.catch(() => {});
+    const photos = Promise.all([preparePhotos(this.renderer), prepareHands(this.renderer)]); photos.catch(() => {});
     this.sound = new Sound(this.settings); this.post = new Post(this.renderer);
     await progress(0.2, 'Building Downtown');
     await photos; this.enter(await this.stage('district')); this.sim = this.fresh();

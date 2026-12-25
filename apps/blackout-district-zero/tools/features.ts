@@ -42,8 +42,8 @@ try {
     const n = await get<number>('g.panes.filter((x) => x.broken).length'); await press('left', true); await sleep(70); await press('left', false); await sleep(130); await shot('glass-after'); assert.ok((await get<number>('g.panes.filter((x) => x.broken).length')) > n);
   });
   await check('inspect, and the shotgun loads shell by shell until fired', async () => {
-    await b.tap('KeyV'); await sleep(800); await shot('inspect'); await sleep(1700); await b.tap('Digit2'); await sleep(1300); await b.run('bdz.sim.player.hands.weapon.tube = 1;'); await b.tap('KeyR'); await sleep(1500); await shot('shells'); const mid = await get<number>('h.weapon.tube'); await press('left', true); await sleep(90); await press('left', false); await sleep(500); const after = await get<number>('h.weapon.tube');
-    assert.ok(mid >= 2, `tube ${mid}`); assert.ok(after < 6, `tube ${after}`); assert.ok((await get<number>('g.shotsFired')) > 1, 'did not fire'); return `${mid} loaded before firing`;
+    await b.tap('KeyV'); await sleep(800); await shot('inspect'); await sleep(1700); await b.tap('Digit2'); await sleep(1300); await b.run('bdz.sim.player.hands.weapon.tube = 1;'); await b.tap('KeyR'); await sleep(1500); await shot('shells'); const mid = await get<number>('h.weapon.tube'), before = await get<number>('g.shotsFired'); await press('left', true); await sleep(90); await press('left', false); await sleep(800); const after = await get<number>('h.weapon.tube');
+    assert.ok(mid >= 2, `tube ${mid}`); assert.ok(after < 6, `tube ${after}`); assert.equal((await get<number>('g.shotsFired')) - before, 1, 'shots after one click'); return `${mid} loaded before firing`;
   });
   await check('near misses suppress the player', async () => { await b.run('for (let i = 0; i < 4; i++) bdz.sim.player.suppress(0.3);'); await sleep(60); await shot('suppressed'); const s = await get<number>('p.suppression'); assert.ok(s > 0.5); await sleep(2600); assert.ok((await get<number>('p.suppression')) < 0.05); });
   await check('each weapon fires, reloads and shows its own handling', async () => {

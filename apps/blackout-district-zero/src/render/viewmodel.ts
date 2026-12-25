@@ -9,6 +9,7 @@ import { SIGHT } from '../sim/collision.ts';
 import { type Shared, finish } from './materials.ts';
 import { type Hold, type WeaponModel, buildArm, buildHand, buildWeapon, wristOffset } from './weapons.ts';
 import { Kit } from './kit.ts';
+import { HandsRig } from './rig.ts';
 
 const UPPER = 0.29, FORE = 0.265, HAND_R = 0.017;
 const SHOULDER = { r: new Vector3(0.185, -0.235, 0.13), l: new Vector3(-0.165, -0.25, 0.04) };
@@ -30,6 +31,8 @@ export class ViewModel {
   private mats: ReturnType<typeof finish>[] = [];
   private sun = new DirectionalLight(0xffffff, 1); private flashLight = new PointLight(0xffb066, 0, 2.5, 1.6);
   private flash: Mesh; private flashT = 0; private flashSize = 0.2; private aimed = 0;
+  /** Modelled arms and weapon with recorded movements, which replace the simple ones for the Vesk-9. */
+  private rig: HandsRig | null = null;
   private roll: Group; private injector: Group;
   private kickZ: Spring = spring(); private kickUp: Spring = spring(); private kickRoll: Spring = spring(); private bump: Spring = spring(); private dip: Spring = spring();
   private lagX: Spring = spring(); private lagY: Spring = spring();
@@ -45,14 +48,14 @@ export class ViewModel {
     this.flash.visible = false; this.flash.frustumCulled = false; this.root.add(this.flash);
     this.roll = this.item((k) => { k.cyl('matte', 0xcfcabb, [0, 0, 0], 0.026, 0.05, 18, [0, 0, Math.PI / 2]); k.cyl('matte', 0x9e2a22, [0, 0, 0], 0.0265, 0.01, 18, [0, 0, Math.PI / 2]); });
     this.injector = this.item((k) => { k.cyl('matte', 0xb8542a, [0, 0.01, 0], 0.011, 0.085, 14); k.cyl('matte', 0xd2cfc4, [0, -0.045, 0], 0.0085, 0.03, 12); k.cyl('metal', 0x9a9d9e, [0, -0.068, 0], 0.0018, 0.02, 6); });
-    for (const id of ['ar6', 'vesk9', 'brack12', 'tarnp9'] as const) { const m = buildWeapon(id, shared, false); m.root.visible = false; this.gun.add(m.root); this.models.set(id, m); }
+    for (const id of ['ar6', 'vesk9', 'brack12', 'tarnp9'] as const) { if (id === 'vesk9' && HandsRig.ready()) this.rig = new HandsRig(shared); const m = id === 'vesk9' && this.rig ? this.rig.model : buildWeapon(id, shared, false); m.root.visible = false; this.gun.add(m.root); this.models.set(id, m); }
   }
 
   /** Follows the weather the world is drawn with. */
   setCondition(c: ConditionDef, environment: Texture): void { this.scene.environment = environment; this.sun.color.setRGB(...c.direct.color); this.sunPower = c.sun ? c.direct.power : 0; if (c.sun) this.sunDir = SUNS[c.sun]; }
 
   /** Every object a first frame needs, so shaders compile during loading. */
-  showAll(on: boolean): void { for (const m of this.models.values()) m.root.visible = on; this.roll.visible = this.injector.visible = this.flash.visible = on; if (!on) this.current = null; }
+  showAll(on: boolean): void { for (const m of this.models.values()) m.root.visible = on; this.roll.visible = this.injector.visible = this.flash.visible = on; for (const a of [this.arms.r, this.arms.l]) a.hand.visible = a.fore.visible = a.upper.visible = on; if (!on) this.current = null; }
 
   private mesh(parts: ReturnType<Kit['build']>, into: Group): void {
     for (const [f, geo] of parts) { const mat = finish(f, 'object', this.shared, false); this.mats.push(mat); const m = new Mesh(geo, mat); m.frustumCulled = false; into.add(m); }
@@ -76,6 +79,7 @@ export class ViewModel {
     const p = g.player, h = p.hands, w = h.weapon, t = h.t;
     const m = w ? this.models.get(w.def.id)! : null;
     if (m !== this.current) { if (this.current) this.current.root.visible = false; if (m && w) { m.root.visible = true; this.flashSize = { rifle: 0.24, smg: 0.17, shotgun: 0.34, pistol: 0.17 }[w.def.kind]; } this.current = m; }
+    const rigged = !!m && m === this.rig?.model;
     this.root.quaternion.copy(world.quaternion); this.camera.quaternion.copy(world.quaternion);
     this.relight(g, dt);
 
@@ -105,15 +109,15 @@ export class ViewModel {
       const breathe = Math.sin(g.time * 1.5) * 0.0016 * (1 - ads);
       pos.x += bx + this.lagX.x - this.side * 0.012 * (1 - ads); pos.y += by + breathe - this.lagY.x + this.dip.x * lerp(1, 0.4, ads) - p.crouch * 0.006 * (1 - ads); pos.z += this.kickZ.x + p.obstruction * 0.09 * (1 - ads);
       rx = this.kickUp.x + this.lagY.x * 1.6 + p.obstruction * 0.75 + this.bump.x; ry = this.lagX.x * -1.9 + bx * 0.9 + 0.02 * (1 - ads); rz = this.kickRoll.x + this.lagX.x * 2.2 - this.side * 0.05 * (1 - ads) - p.crouch * 0.045 * (1 - ads) - p.lean * 0.05;
-      if (this.sprint > 0.001) { const s = this.sprint, pistol = w.def.kind === 'pistol'; pos.x += (pistol ? 0 : 0.005) * s; pos.y -= (pistol ? 0.02 : 0.015) * s; pos.z += 0.03 * s; ry += (pistol ? 0.15 : 0.85) * s; rx += (pistol ? 0.55 : -0.2) * s; rz += (pistol ? 0.1 : 0.34) * s + Math.cos(st) * 0.045 * s; }
-      const down = h.state === 'draw' ? 1 - smooth(t / h.dur) : h.state === 'holster' ? smooth(t / h.dur) : h.state === 'use' ? ramp(t, 0, 0.3) : 0, d = Math.max(down, this.low);
+      if (this.sprint > 0.001 && !rigged) { const s = this.sprint, pistol = w.def.kind === 'pistol'; pos.x += (pistol ? 0 : 0.005) * s; pos.y -= (pistol ? 0.02 : 0.015) * s; pos.z += 0.03 * s; ry += (pistol ? 0.15 : 0.85) * s; rx += (pistol ? 0.55 : -0.2) * s; rz += (pistol ? 0.1 : 0.34) * s + Math.cos(st) * 0.045 * s; }
+      const down = h.state === 'draw' && !rigged ? 1 - smooth(t / h.dur) : h.state === 'holster' && !rigged ? smooth(t / h.dur) : h.state === 'use' ? ramp(t, 0, 0.3) : 0, d = Math.max(down, this.low);
       pos.y -= d * 0.3; pos.x += d * 0.03; rx -= d * 0.75; rz -= d * 0.35;
-      if (h.state === 'inspect') {
+      if (h.state === 'inspect' && !rigged) {
         const q = t / h.dur, env = ramp(q, 0, 0.12) * (1 - ramp(q, 0.88, 1)), a = lerp(0.95, -0.85, ramp(q, 0.4, 0.58));
         pos.x -= 0.075 * env; pos.y += 0.045 * env; pos.z -= 0.03 * env; ry += a * env; rz += a * -0.55 * env; rx += 0.16 * env + Math.sin(q * 14) * 0.012 * env;
       }
-      if (h.state === 'check') { const e = ramp(t, 0, 0.3) * (1 - ramp(t, h.dur - 0.3, h.dur)); pos.x -= 0.04 * e; pos.y += 0.09 * e; rz -= 0.6 * e; rx += 0.3 * e; ry += 0.22 * e; }
-      if (this.tilt > 0.001) {
+      if (h.state === 'check' && !rigged) { const e = ramp(t, 0, 0.3) * (1 - ramp(t, h.dur - 0.3, h.dur)); pos.x -= 0.04 * e; pos.y += 0.09 * e; rz -= 0.6 * e; rx += 0.3 * e; ry += 0.22 * e; }
+      if (this.tilt > 0.001 && !rigged) {
         const q = this.tilt * (h.state === 'reload' ? 1 - ramp(t, h.dur - 0.3, h.dur) * 0.6 : 1), tube = w.def.reload.type === 'tube', pistol = w.def.kind === 'pistol';
         pos.x -= (tube ? 0.035 : 0.045) * q; pos.y += (tube ? 0.075 : pistol ? 0.055 : 0.095) * q; pos.z += (pistol ? 0.02 : -0.01) * q; rz += (tube ? 0.95 : -0.42) * q; rx += (tube ? 0.3 : 0.3) * q; ry += (tube ? 0.16 : 0.2) * q;
       }
@@ -125,8 +129,9 @@ export class ViewModel {
       pos.add(pivot).sub(pivot.clone().applyQuaternion(rot));
     } else pos.y = -1;
     this.gun.position.copy(pos); this.gun.quaternion.copy(rot);
-    if (m && w) this.parts(g, m);
-    this.poseHands(g, m);
+    if (rigged) this.rig!.update(h, g.time, this.sprint, p.stride, ads, dt); else if (m && w) this.parts(g, m);
+    const simple = !rigged || h.state === 'use'; for (const a of [this.arms.r, this.arms.l]) a.hand.visible = a.fore.visible = a.upper.visible = simple;
+    if (simple) this.poseHands(g, m); else this.roll.visible = this.injector.visible = false;
 
     // Flash
     this.flashT -= dt;

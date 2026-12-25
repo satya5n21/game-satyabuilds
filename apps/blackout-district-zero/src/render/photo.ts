@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, MeshStandardMaterial, NoColorSpace, Quaternion, RepeatWrapping, SRGBColorSpace, Texture, Vector3, Euler,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, MeshStandardMaterial, NoColorSpace, Quaternion, RepeatWrapping, SRGBColorSpace, Texture, Vector3, Euler,
 } from 'three';
 import { Rng } from '../core/rng.ts';
 import type { MaterialId } from '../data/surfaces.ts';
@@ -16,19 +16,20 @@ const SURFACES: SurfacePhoto[] = [
 ];
 interface ModelInfo { min: number[]; max: number[]; vertices: number; indices: number; cut: boolean; pos: number; nor: number; uv: number; idx: number }
 interface Model { geometry: BufferGeometry; map: Texture; normal: Texture; cut: boolean }
-type ModelId = 'barrier' | 'coveredCar' | 'barrel' | 'crate' | 'tyre' | 'aircon' | 'shutter' | 'shutterTagged' | 'trashbag' | 'carton' | 'manhole' | 'weeds';
-const METAL: Partial<Record<ModelId, number>> = { barrel: 0.35, aircon: 0.3, shutter: 0.35, shutterTagged: 0.35, manhole: 0.7 };
+type ModelId = 'barrier' | 'coveredCar' | 'sedan' | 'crashedCar' | 'barrel' | 'crate' | 'tyre' | 'aircon' | 'shutter' | 'shutterTagged' | 'trashbag' | 'carton' | 'manhole' | 'weeds';
+const METAL: Partial<Record<ModelId, number>> = { barrel: 0.35, sedan: 0.25, crashedCar: 0.25, aircon: 0.3, shutter: 0.35, shutterTagged: 0.35, manhole: 0.7 };
 
 export interface Photos { surfaces: Partial<Record<MaterialId, Surface>>; models: Map<string, Model> }
 
+export async function fetchAsset(f: string): Promise<Response> { const r = await fetch(`${import.meta.env.BASE_URL}assets/${f}`); if (!r.ok) throw new Error(`Missing ${f} (${r.status})`); return r; }
+export async function loadImage(f: string, srgb: boolean, aniso: number): Promise<Texture> {
+  // Alpha holds roughness, so the browser must not multiply it into the colour. Rows run upwards, as the normal maps expect.
+  const t = new Texture(await createImageBitmap(await (await fetchAsset(f)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }));
+  t.flipY = false; t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = aniso; t.needsUpdate = true; return t;
+}
+
 export async function loadPhotos(aniso: number): Promise<Photos> {
-  const base = `${import.meta.env.BASE_URL}assets/`;
-  const get = async (f: string): Promise<Response> => { const r = await fetch(base + f); if (!r.ok) throw new Error(`Missing ${f} (${r.status})`); return r; };
-  const image = async (f: string, srgb: boolean): Promise<Texture> => {
-    // Alpha holds roughness, so the browser must not multiply it into the colour. Rows run upwards, as the normal maps expect.
-    const t = new Texture(await createImageBitmap(await (await get(f)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }));
-    t.flipY = false; t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; t.anisotropy = aniso; t.needsUpdate = true; return t;
-  };
+  const get = fetchAsset, image = (f: string, srgb: boolean): Promise<Texture> => loadImage(f, srgb, aniso);
   const [info, bin] = await Promise.all([get('models.json').then((r) => r.json() as Promise<Record<string, ModelInfo>>), get('models.bin').then((r) => r.arrayBuffer())]);
   const normals = new Map(await Promise.all(SURFACES.filter((s) => !s[3]).map(async ([id]) => [id, await image(`${id}.n.webp`, false)] as const)));
   const surfaces = Object.fromEntries(await Promise.all(SURFACES.map(async ([id, metres, metal, of]) => [id, { map: await image(`${id}.webp`, true), normal: normals.get(of ?? id)!, metres, metal } satisfies Surface])));
@@ -41,9 +42,12 @@ export async function loadPhotos(aniso: number): Promise<Photos> {
   return { surfaces, models };
 }
 
-interface Spot { model: ModelId; at: Matrix4 }
+interface Spot { model: ModelId; at: Matrix4; /** Multiplies the colour of this copy. */ tint?: [number, number, number] }
 const E = new Euler(), Q = new Quaternion();
 const pose = (x: number, y: number, z: number, yaw = 0, s: number | [number, number, number] = 1, pitch = 0): Matrix4 => new Matrix4().compose(new Vector3(x, y, z), Q.setFromEuler(E.set(pitch, yaw, 0, 'YXZ')), typeof s === 'number' ? new Vector3(s, s, s) : new Vector3(...s));
+
+/** The wreck is blue-grey; these shift it to other faded colours. */
+const PAINT: [number, number, number][] = [[1, 1, 1], [1.45, 1.05, 0.8], [1.25, 1.2, 1.1], [0.75, 0.8, 0.8], [1.1, 1.2, 0.85]];
 
 /** Scanned models that take the place of a simple one. Sizes follow the colliders in `levels/builder.ts`. Null keeps the simple model. */
 function replace(p: PropDef, level: LevelDef): Spot[] | null {
@@ -56,8 +60,11 @@ function replace(p: PropDef, level: LevelDef): Spot[] | null {
     case 'tyres': return [0, 1, 2, 3].map((i) => add('tyre', r.range(-0.03, 0.03), 0.1 + i * 0.205, r.range(-0.03, 0.03), r.range(0, 6), 1.22, Math.PI / 2));
     case 'acUnit': return [add('aircon', 0, 0.02, 0, Math.PI, 1.5)];
     case 'weeds': return Array.from({ length: 6 }, (_, i) => { const a = i * 1.05 + r.next(), d = r.range(0.05, 0.6); return add('weeds', Math.cos(a) * d, 0, Math.sin(a) * d, r.range(0, 6), r.range(1.6, 2.8)); });
-    // Cars that can be searched keep their windows.
-    case 'car': return level.containers?.some((c) => c.kind === 'car' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 1.6) ? null : [add('coveredCar', 0, 0, 0)];
+    // Cars that can be searched are open wrecks. Of the others, those on the main street have crashed and the rest are under covers.
+    case 'car': {
+      if (level.containers?.some((c) => c.kind === 'car' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 1.6 && Math.abs(c.pos.y - p.y) < 2)) return [{ ...add('sedan', 0, 0, 0, Math.PI), tint: r.pick(PAINT) }];
+      return [Math.abs(p.z) < 8 ? add('crashedCar', 0, 0, 0, Math.PI) : add('coveredCar', 0, 0, 0)];
+    }
     default: return null;
   }
 }
@@ -94,7 +101,7 @@ export class PhotoProps {
       if (!mat) mats.set(id, (mat = lit(new MeshStandardMaterial({ map: m.map, normalMap: m.normal, roughness: m.cut ? 0.8 : 1, metalness: METAL[id] ?? 0, ...(m.cut ? { alphaTest: 0.5, side: DoubleSide } : {}) }), { light: 'instance', shared, packed: !m.cut })));
       const g = new BufferGeometry(); for (const k of Object.keys(m.geometry.attributes)) g.setAttribute(k, m.geometry.attributes[k]); g.setIndex(m.geometry.index);
       const light = new InstancedBufferAttribute(new Float32Array(list.length * 3), 3); g.setAttribute('aLight', light);
-      const mesh = new InstancedMesh(g, mat, list.length); list.forEach((s, i) => mesh.setMatrixAt(i, s.at)); mesh.computeBoundingSphere(); mesh.castShadow = id !== 'manhole' && id !== 'weeds'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+      const mesh = new InstancedMesh(g, mat, list.length); list.forEach((s, i) => { mesh.setMatrixAt(i, s.at); if (id === 'sedan') mesh.setColorAt(i, new Color(...(s.tint ?? [1, 1, 1]))); }); mesh.computeBoundingSphere(); mesh.castShadow = id !== 'manhole' && id !== 'weeds'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       this.lights.push({ attribute: light, at: list.map((s) => new Vector3(0, 0, 0).applyMatrix4(s.at).add(new Vector3(id.startsWith('shutter') ? Math.sin(Math.atan2(s.at.elements[8], s.at.elements[10])) * 0.6 : 0, 0.7, id.startsWith('shutter') ? Math.cos(Math.atan2(s.at.elements[8], s.at.elements[10])) * 0.6 : 0))) });
       this.meshes.push({ mesh, centre: mesh.boundingSphere!.center, radius: mesh.boundingSphere!.radius });
     }

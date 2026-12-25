@@ -96,6 +96,10 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .menu .about { margin-top: 2.2rem; max-width: 25rem; line-height: 1.45; color: var(--dim); }
 .menu .cause { font-size: 1.25rem; line-height: 1.5; color: var(--ash); }
 .menu .cause + nav { margin-top: 1.8rem; }
+.menu .credits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.menu .credits a { color: var(--ash); text-underline-offset: 0.2em; }
+.menu .credits span { display: block; color: var(--dim); }
+.menu .credits + p { max-width: 34rem; line-height: 1.45; color: var(--dim); margin: 1.6rem 0 1.4rem; }
 .menu .keys { position: absolute; right: clamp(1.5rem, 4vw, 4rem); bottom: 2.4rem; display: grid; grid-template-columns: auto auto; gap: 0.3rem 1.1rem; font-size: 1rem; padding: 1rem 1.3rem; background: rgb(8 10 12 / 0.66); }
 .menu .keys dt { text-align: right; }
 .menu .keys dd { color: var(--dim); }

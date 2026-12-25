@@ -179,7 +179,7 @@ export class Handling {
     if (!this.free()) return;
     if (input.reload) this.startReload(h);
     else if (input.mode && w.def.modes.length > 1) { w.mode = (w.mode + 1) % w.def.modes.length; h.mech('selector', 2); }
-    else if (input.inspect && this.state === 'ready') { this.set('inspect', 3.4); h.mech('rustle', 1); }
+    else if (input.inspect && this.state === 'ready') { this.set('inspect', w.def.handling.inspect ?? 3.4); h.mech('rustle', 1); }
     else if (input.check && this.state === 'ready') { this.set('check', w.def.reload.type === 'tube' ? 1.3 : 1.5); h.mech('magTap', 2); }
   }
 
@@ -238,7 +238,11 @@ export class Handling {
         return;
       case 'shell': if (w && w.def.reload.type === 'tube') this.loadShell(w, dt, h); return;
       case 'shellEnd':
-        if (this.t >= this.dur) { this.set('ready', 0); if (w && !w.chambered && w.tube > 0) this.pump = 0; }
+        if (this.t >= this.dur) {
+          this.set('ready', 0); if (w && !w.chambered && w.tube > 0) this.pump = 0;
+          // The click that stopped the loading was meant as a shot.
+          if (this.stopLoading) { this.stopLoading = false; this.buffer = 0.14; }
+        }
         return;
       case 'use':
         if (this.t >= this.dur && this.using) {
@@ -285,6 +289,8 @@ export class Handling {
   }
 
   private loadShell(w: WeaponItem, dt: number, h: HandHost): void {
+    // A shell that is not at the port yet goes back.
+    if (this.stopLoading && this.t < this.dur * 0.45 && w.def.reload.type === 'tube') { this.set('shellEnd', w.def.reload.end * 0.6); return; }
     if (this.crossed(this.dur * 0.62, dt)) { if (this.carry.spend('12ga')) { w.tube++; h.mech('shell', NOISE.reload * 0.8); } }
     if (this.t < this.dur) return;
     const r = w.def.reload;
