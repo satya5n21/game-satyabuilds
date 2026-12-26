@@ -228,7 +228,7 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 - **Money, level, reputation:** level decides what the supplier sells, money pays, reputation gives better pay, lower prices and riskier contracts. Tests check that nothing can be bought, repaired or made and sold at a profit.
 - **Story:** six contracts. The fifth, The Harrow Gate, opens the Industrial Zone.
 - **Saves** are version 3. Version 2 saves load with the new parts empty.
-- 91 tests, `features`, `loop`, `progress` and the build pass. 45 s of Downtown at 1080p Medium: 60 fps, one 50 ms frame, bot restarted once.
+- 91 tests, `features`, `loop`, `district`, `progress` and the build pass. Release loads in 12.5 s. 45 s of Downtown at 1080p Medium: 60 fps, one 50 ms frame, bot restarted once.
 
 **Found by playing whole careers with the bot** (`tools/career.ts [seed]`), and changed
 - The free kit had no pack, so a contract's medical case could never be picked up. The kit now has a day pack, and the deployment screen warns when there is no room.
