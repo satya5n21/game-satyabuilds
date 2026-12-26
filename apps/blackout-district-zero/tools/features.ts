@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { Browser, sleep } from './browser.ts';
 
-const out = process.argv[2], b = await Browser.open('http://localhost:5188/');
+const out = process.argv[2], b = await Browser.open('http://localhost:5190/');
 let mx = 960, my = 540, failed = 0;
 const get = <T>(code: string): Promise<T> => b.run<T>(`const g = bdz.sim, p = g.player, h = p.hands; return ${code}`);
 const shot = async (n: string): Promise<void> => { if (out) await b.shot(`${out}/${n}.jpg`); };

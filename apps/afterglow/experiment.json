@@ -1,0 +1,29 @@
+{
+  "id": "afterglow",
+  "number": 9,
+  "order": 90,
+  "title": "Afterglow",
+  "category": "The last flight across a sky with no ground",
+  "description": "Glide a small sailplane over an endless sea of clouds as the sun goes down. Ride thermals and wind streams, cross a thunderstorm and relight the last beacon before the light is gone.",
+  "tag": "Atmospheric flight",
+  "cta": "Take off",
+  "accent": "#ffb36b",
+  "status": "prototype",
+  "date": "2026-12-03",
+  "route": "/afterglow/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "pointer-lock",
+    "keyboard"
+  ],
+  "capture": {
+    "waitMs": 4000,
+    "hide": [
+      "#menus"
+    ]
+  }
+}
