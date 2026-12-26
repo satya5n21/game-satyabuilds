@@ -96,6 +96,25 @@
       "port": 5186
     },
     {
+      "name": "afterglow",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/afterglow/node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/afterglow/vite.config.js",
+        "apps/afterglow"
+      ],
+      "port": 5187
+    },
+    {
+      "name": "metropolis",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/metropolis/serve.mjs"
+      ],
+      "port": 5188
+    },
+    {
       "name": "blackout-district-zero",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -104,7 +123,7 @@
         "apps/blackout-district-zero/vite.config.ts",
         "apps/blackout-district-zero"
       ],
-      "port": 5188
+      "port": 5190
     }
   ]
 }

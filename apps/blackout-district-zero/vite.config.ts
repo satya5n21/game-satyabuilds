@@ -17,7 +17,7 @@ export default defineConfig({
   plugins: [bake()],
   server: {
     host: '127.0.0.1',
-    port: 5188,
+    port: 5190,
     strictPort: true,
   },
   build: {

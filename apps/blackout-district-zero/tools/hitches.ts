@@ -1,7 +1,7 @@
 /** Finds which part of a frame causes hitches while the bot plays. `node tools/hitches.ts [seconds]`; the dev server must be running. */
 import { Browser, sleep } from './browser.ts';
 
-const seconds = Number(process.argv[2] ?? 20), b = await Browser.open('http://localhost:5188/?bot=' + (process.argv[3] ?? 'yard'), { uncapped: false });
+const seconds = Number(process.argv[2] ?? 20), b = await Browser.open('http://localhost:5190/?bot=' + (process.argv[3] ?? 'yard'), { uncapped: false });
 try {
   await b.until('window.bdz && bdz.mode === "play"');
   await b.run(`const acc = window.acc = {}, rows = window.rows = [], wrap = (o, k, name) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { acc[name] = (acc[name] ?? 0) + performance.now() - t; } }; };

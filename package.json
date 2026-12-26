@@ -10,6 +10,7 @@
         "apps/northbound",
         "apps/skybreak",
         "apps/docking-bay-7",
+        "apps/afterglow",
         "apps/blackout-district-zero"
     ],
     "scripts": {
@@ -23,6 +24,8 @@
         "dev:northbound": "npm run dev -w apps/northbound",
         "dev:skybreak": "npm run dev -w apps/skybreak",
         "dev:docking-bay-7": "npm run dev -w apps/docking-bay-7",
+        "dev:afterglow": "npm run dev -w apps/afterglow",
+        "dev:metropolis": "node apps/metropolis/serve.mjs",
         "dev:blackout-district-zero": "npm run dev -w apps/blackout-district-zero",
         "build:still-water": "npm run build -w apps/still-water",
         "build:lantern-drift": "npm run build -w apps/lantern-drift",
@@ -32,14 +35,17 @@
         "build:northbound": "npm run build -w apps/northbound",
         "build:skybreak": "npm run build -w apps/skybreak",
         "build:docking-bay-7": "npm run build -w apps/docking-bay-7",
+        "build:afterglow": "npm run build -w apps/afterglow",
         "build:blackout-district-zero": "npm run build -w apps/blackout-district-zero",
         "build:site": "node scripts/build-hub.mjs",
-        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:skybreak && npm run build:docking-bay-7 && npm run build:site && node scripts/build-static.mjs",
+        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:skybreak && npm run build:docking-bay-7 && npm run build:afterglow && npm run build:site && node scripts/build-static.mjs",
         "build": "npm run build:static",
         "preview": "npm run build:static && wrangler dev",
-        "deploy": "npm run build:static && wrangler deploy"
+        "deploy": "npm run build:static && wrangler deploy",
+        "check:afterglow": "node .claude/skills/world-taste/scripts/world-check.mjs --url http://127.0.0.1:5187 --refs apps/afterglow/refs --out apps/afterglow/.world-check"
     },
     "devDependencies": {
-        "wrangler": "^4.0.0"
+        "wrangler": "^4.0.0",
+        "playwright": "^1.56.0"
     }
 }

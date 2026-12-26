@@ -6,7 +6,7 @@
 import { strict as assert } from 'node:assert';
 import { Browser, sleep } from './browser.ts';
 
-const [out, condition = 'dusk', quality = 'medium'] = process.argv.slice(2), b = await Browser.open('http://localhost:5188/');
+const [out, condition = 'dusk', quality = 'medium'] = process.argv.slice(2), b = await Browser.open('http://localhost:5190/');
 let step = 'start', mx = 960, my = 540, held = false;
 const done = (name: string, detail = ''): void => { console.log(`ok   ${name}${detail ? ` (${detail})` : ''}`); };
 const get = <T>(code: string): Promise<T> => b.run<T>(`const a = bdz, g = a.sim, p = g.player; return ${code}`);

@@ -2,7 +2,7 @@
 import { Browser, sleep } from './browser.ts';
 
 const [seconds = '30', quality = 'medium', mode = 'uncapped', place = 'yard'] = process.argv.slice(2);
-const b = await Browser.open('http://localhost:5188/?bot=' + place, { uncapped: mode === 'uncapped' });
+const b = await Browser.open('http://localhost:5190/?bot=' + place, { uncapped: mode === 'uncapped' });
 try {
   await b.until('window.bdz && bdz.mode === "play"');
   await b.run(`bdz.settings.quality = '${quality}'; bdz.settings.autoScale = false; bdz.apply(); bdz.stats.frames.length = bdz.stats.script.length = 0;`);
