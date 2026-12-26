@@ -84,7 +84,7 @@ export class Menus {
     this.button(n, 'Training yard', () => this.host.play()); this.button(n, 'Settings', () => this.show('settings')); this.button(n, 'Credits', () => this.show('credits'));
     make('p', 'about', m, 'Take a contract, go in, and get out with what you find. If you die out there, you lose what you carried.');
     const k = make('dl', 'keys', this.root), S = this.s.keys, row = (a: string, b: string): void => { make('dt', '', k, a); make('dd', '', k, b); };
-    row([S.forward, S.left, S.back, S.right].map(keyName).join(' '), 'Move'); row(keyName(S.sprint), 'Sprint'); row(keyName(S.crouch), 'Crouch'); row(keyName(S.jump), 'Jump or vault'); row(`${keyName(S.leanLeft)} ${keyName(S.leanRight)}`, 'Lean'); row(keyName(S.aim), 'Aim'); row(keyName(S.reload), 'Reload'); row(keyName(S.check), 'Check magazine'); row(keyName(S.interact), 'Interact'); row(`${keyName(S.bandage)} ${keyName(S.medkit)}`, 'Bandage, medkit'); row(keyName(S.inventory), 'Inventory'); row(keyName(S.objective), 'Objectives and ways out');
+    row([S.forward, S.left, S.back, S.right].map(keyName).join(' '), 'Move'); row(keyName(S.sprint), 'Sprint'); row(keyName(S.crouch), 'Crouch'); row(keyName(S.jump), 'Jump or vault'); row(`${keyName(S.leanLeft)} ${keyName(S.leanRight)}`, 'Lean'); row(keyName(S.aim), 'Aim'); row(keyName(S.reload), 'Reload'); row(keyName(S.check), 'Check magazine'); row(keyName(S.interact), 'Interact'); row(`${keyName(S.bandage)} ${keyName(S.medkit)}`, 'Bandage, medkit'); row(keyName(S.inventory), 'Inventory'); row(keyName(S.torch), 'Flashlight'); row(keyName(S.objective), 'Objectives and ways out');
   }
 
   private pause(): void {

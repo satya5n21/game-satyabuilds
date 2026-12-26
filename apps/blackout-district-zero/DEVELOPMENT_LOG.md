@@ -2,7 +2,7 @@
 
 Newest state first. Read this and [GAME_SPEC.md](GAME_SPEC.md) to continue; nothing else is needed.
 
-## Where the project stands (25 December 2026)
+## Where the project stands (26 December 2026)
 
 | Milestone | State |
 |---|---|
@@ -87,7 +87,18 @@ Photographed surfaces and scanned props, tried on Downtown first. Source files c
 - **Checked with the new gun and cars:** 67 of 67 automated tests; `features.ts`, `loop.ts` and `crossing.ts` pass with real input. 1080p Medium: 60 fps in every zone, worst frame 33 ms (1 of 1,478 in Downtown); 45 s of Downtown fighting averaged 60 fps with one slow frame of 49 ms. The release build loads in 13.9 s.
 - **Fixed on the way:** a click while loading shotgun shells stopped the loading but did not fire. One click now does both. The old check passed by luck.
 - **Known:** the crashed car's open rear door reaches past its collider, so the player can walk through it.
-- **Next:** better models for the other three guns, then enemies, trees, sandbags and vans. Some unlit flats are almost black in overcast weather, as they were before.
+- **Next:** better models for the other three guns, then enemies, trees, sandbags and vans.
+
+## Readability and guidance (26 December 2026)
+
+From an audit against the game-studio checklist. Dev server and tools now use port 5190.
+
+- **Dark rooms:** a faint fill light (`uFill`, amounts in `FILL` in `src/render/world.ts`) keeps the shapes of unlit rooms by day. Much weaker at night and underground, so the flashlight still matters. Enemies do not see by it.
+- **First deployment:** `src/ui/coach.ts` gives one tip at a time: board, blast door, goal, flashlight, searching, medkit, leaving. Silent from the second deployment on.
+- **Calmer screen:** arriving shows only the main goal and its sign; Tab shows optional goals and every way out. The goal sign stays at the edge of the view when its place is out of sight.
+- **Inventory** no longer cuts off a pocket column at 1024×600. The flashlight key is in the title's list.
+- **Checked:** 73 of 73 automated tests; `playthrough`, `features`, `loop`, `district` and `built` pass; 60 fps with no frame over 20 ms in 45 s Downtown at 1080p Medium. `crossing.ts` not repeated. The searching tip was not seen in the running game. Whether the tips help is for a person to judge.
+- **Still open from the audit:** recorded sound, voices and music; enemy, tree, sandbag and vehicle models; controller support; first load of about 12 s; no human playtest.
 
 ## Placeholders
 

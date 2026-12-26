@@ -19,7 +19,7 @@ const POSES: Record<string, object[]> = {
     ? { reload: at(r.tactical.dur, [0.09, 0.18, 0.25, 0.33, 0.4, 0.5, 0.58, 0.65, 0.72, 0.85], { state: 'reload', seq: 'tactical' }), empty: at(r.empty.dur, [0.4, 0.55, 0.63, 0.7, 0.76, 0.82, 0.9], { state: 'reload', seq: 'empty' }), chamber: at(r.chamber, [0.1, 0.25, 0.4, 0.55, 0.8], { state: 'chamber' }) }
     : { reload: [...at(r.start, [0.4, 0.8], { state: 'shellStart' }), ...at(r.shell, [0.15, 0.3, 0.45, 0.55, 0.62, 0.75, 0.9], { state: 'shell' }), ...at(r.end, [0.4, 0.8], { state: 'shellEnd' })], pump: [0.1, 0.2, 0.3, 0.45].map((q) => ({ state: 'ready', pump: r.pump * q, sinceShot: 0.3 })) }),
 };
-const b = await Browser.open('http://localhost:5188/', { width: 1280, height: 720 });
+const b = await Browser.open('http://localhost:5190/', { width: 1280, height: 720 });
 try {
   await b.until('window.bdz && bdz.mode === "title" && !document.querySelector(".loading:not(.gone)")', 90);
   await b.run(`[...document.querySelectorAll('button')].find((x) => x.textContent === 'Training yard').click()`); await b.until('bdz.mode === "play"', 20);

@@ -7,7 +7,7 @@ export type LightSource = 'map' | 'vertex' | 'object' | 'instance';
 /** Values shared by every material in a level. */
 export interface Shared {
   uRange: IUniform<number>; uSunDir: IUniform<Vector3>; uFogTint: IUniform<Color>; uFogSun: IUniform<Color>; uFogDensity: IUniform<number>; /** Metres of clear air around the eye, inside buildings. */ uFogClear: IUniform<number>; uMacro: IUniform<Texture | null>; uFlash: IUniform<number>;
-  /** Tints for the outdoor layers of the baked light. */ uSkyTint: IUniform<Color>; uSunA: IUniform<Color>; uSunB: IUniform<Color>; /** Brightness of the far skyline. */ uFar: IUniform<number>; /** 0 dry to 1 raining. */ uWet: IUniform<number>;
+  /** Tints for the outdoor layers of the baked light. */ uSkyTint: IUniform<Color>; uSunA: IUniform<Color>; uSunB: IUniform<Color>; /** Brightness of the far skyline. */ uFar: IUniform<number>; /** 0 dry to 1 raining. */ uWet: IUniform<number>; /** Faint light everywhere, so unlit rooms keep their shapes. Only for the eye: enemies do not see by it. */ uFill: IUniform<number>;
 }
 
 export function sharedUniforms(level: LevelDef, macro: Texture, range: number): Shared {
@@ -15,7 +15,7 @@ export function sharedUniforms(level: LevelDef, macro: Texture, range: number): 
   return {
     uRange: { value: range }, uSunDir: { value: new Vector3(sun.dir.x, sun.dir.y, sun.dir.z) }, uFogTint: { value: new Color(...fog.color) },
     uFogSun: { value: new Color(...sun.color).multiplyScalar(0.95) }, uFogDensity: { value: fog.density }, uFogClear: { value: 0 }, uMacro: { value: macro }, uFlash: { value: 0 },
-    uSkyTint: { value: new Color(1, 1, 1) }, uSunA: { value: new Color(1, 1, 1) }, uSunB: { value: new Color(0, 0, 0) }, uFar: { value: 1 }, uWet: { value: 0 },
+    uSkyTint: { value: new Color(1, 1, 1) }, uSunA: { value: new Color(1, 1, 1) }, uSunB: { value: new Color(0, 0, 0) }, uFar: { value: 1 }, uWet: { value: 0 }, uFill: { value: 0 },
   };
 }
 
@@ -50,7 +50,7 @@ export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial
         ${o.detail ? (o.light === 'object' ? `vSpot = position * ${o.fog === false ? '5.5' : '2.4'}; vSpotN = normal;` : 'vSpot = vWorld * 0.9; vSpotN = vWorldN;') : ''}`);
     let f = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWorld; varying vec3 vWorldN; uniform float uRange; uniform sampler2D uMacro; uniform vec3 uBaked; uniform float uWet;
+        varying vec3 vWorld; varying vec3 vWorldN; uniform float uRange; uniform sampler2D uMacro; uniform vec3 uBaked; uniform float uWet; uniform float uFill;
         ${o.light === 'map' ? 'uniform sampler2D uSkyMap; uniform vec3 uSkyTint, uSunA, uSunB;' : ''}
         ${o.light === 'vertex' || o.light === 'instance' ? 'varying vec3 vBaked;' : ''}
         ${o.detail ? 'varying vec3 vSpot; varying vec3 vSpotN;' : ''}
@@ -62,6 +62,7 @@ export function lit(mat: MeshStandardMaterial, o: Options): MeshStandardMaterial
       : 'vec3 light = uBaked * mix(0.62, 1.3, vWorldN.y * 0.5 + 0.5);'}
         // Bumps shade ambient light a little, which flat baked light cannot do by itself.
         light *= mix(0.72, 1.08, clamp(dot(geometryNormal, normalize(vNormal)) * 2.0 - 1.0, 0.0, 1.0));
+        light += uFill * vec3(0.92, 1.0, 1.12) * mix(0.6, 1.25, vWorldN.y * 0.5 + 0.5);
         irradiance += light * PI;
         #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * min(1.4, dot(light, vec3(0.3, 0.6, 0.1)) * 1.7);

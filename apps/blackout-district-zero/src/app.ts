@@ -28,6 +28,7 @@ import { Bot } from './sim/bot.ts';
 import type { GameEvent } from './sim/events.ts';
 import { GameSim } from './sim/game.ts';
 import { PLAYER } from './data/balance.ts';
+import { Coach } from './ui/coach.ts';
 import { Hud } from './ui/hud.ts';
 import { Input } from './ui/input.ts';
 import { Menus } from './ui/menus.ts';
@@ -59,7 +60,7 @@ export class App {
   place: LevelId = 'district'; profile: Profile | null = null; private report: Report | null = null; private leaveT = -1; private queued: 'bandage' | 'medkit' | 'food' | null = null;
   private box = new SaveBox<Profile>(browserStore(), (v) => Profile.unpack(v, this.district.places!)); private storageOk = true; private icons!: Record<ItemId, string>; screens!: Screens;
   private world!: WorldView; private cast!: Cast; private effects!: Effects; private hands!: ViewModel; private post!: Post; private sound!: Sound; private hud!: Hud; private menus!: Menus; private input!: Input;
-  private last = 0; private time = 0; private deadT = 0; private exposure = 2; private dirty = true; private staleT = 0; private retry = 0; private cause: string[] = []; private wasLoadout: WeaponId[] = [];
+  private last = 0; private time = 0; private deadT = 0; private exposure = 2; private coach = new Coach(); private dirty = true; private staleT = 0; private retry = 0; private cause: string[] = []; private wasLoadout: WeaponId[] = [];
   private roll = spring(); private punch = spring(); private dip = spring();
   private auto = 1; private slowT = 0; private fastT = 0; private failed = 0; private avg = 1 / 60; private size = { w: 0, h: 0, samples: -1 };
   /** Frame times in milliseconds: whole frame interval and the part spent in script. */
@@ -222,7 +223,7 @@ export class App {
     if (!(await this.travel('hideout', 'Back to the shelter', () => this.fresh(false, { carry: p.carry })))) return;
     this.report = null; this.sim.stores = [p.stash];
     if (report) { this.openScreen('results', report); return; }
-    this.capture(); this.hud.showGoals(p.contract ? [{ text: `${p.contract.title}: leave through the blast door`, done: false, optional: false }] : [{ text: 'Choose a contract at the board', done: false, optional: false }], 9);
+    this.capture(); if (p.tally.deployments > 0) this.hud.showGoals(p.contract ? [{ text: `${p.contract.title}: leave through the blast door`, done: false, optional: false }] : [{ text: 'Choose a contract at the board', done: false, optional: false }], 9);
     if (note) this.hud.notice(note);
   }
 
@@ -232,7 +233,7 @@ export class App {
     // The deployment works on a copy. The save keeps what the player left with until it is over.
     const carry = unpackCarry(JSON.parse(JSON.stringify(packCarry(p.carry))));
     if (!(await this.travel('district', zone === 'downtown' ? 'Into Downtown' : `Into the ${ZONE_NAME[zone]}`, () => this.fresh(true, { carry, mission: plan }), plan.condition))) return;
-    this.report = null; this.capture(); this.hud.showObjective(this.sim, 12);
+    this.report = null; this.coach.reset(); this.capture(); this.hud.showObjective(this.sim, 12);
   }
 
   /** Books the deployment, once, and saves. */
@@ -341,7 +342,7 @@ export class App {
     const g = this.sim, p = g.player, w = p.hands.weapon, zoom = w?.def.handling.adsZoom ?? 1;
     const bot = this.bot, yaw = p.yaw, pitch = p.pitch, look = this.input.look(zoom, smooth(p.hands.ads)), input = bot ? bot.drive(g, dt) : this.input.frame(p, dt);
     if (bot) { look.x = yaw - p.yaw; look.y = p.pitch - pitch; } else p.look(look.x, look.y);
-    if (!bot) { if (this.input.hit('status')) { this.hud.showBody(5); this.hud.showWeapon(3); } if (this.input.hit('objective')) { if (this.place === 'hideout') this.hud.showGoals(this.profile?.contract ? [{ text: `${this.profile.contract.title}: leave through the blast door`, done: false, optional: false }] : [{ text: 'Choose a contract at the board', done: false, optional: false }], 5); else this.hud.showObjective(g, 7); }
+    if (!bot) { if (this.input.hit('status')) { this.hud.showBody(5); this.hud.showWeapon(3); } if (this.input.hit('objective')) { if (this.place === 'hideout') this.hud.showGoals(this.profile?.contract ? [{ text: `${this.profile.contract.title}: leave through the blast door`, done: false, optional: false }] : [{ text: 'Choose a contract at the board', done: false, optional: false }], 5); else this.hud.showObjective(g, 7, true); }
       if (this.mode === 'play' && this.input.hit('inventory')) { this.openScreen(this.place === 'hideout' && this.profile ? 'stash' : 'inventory'); } }
     if (this.queued) { input[this.queued] = true; this.queued = null; }
     this.input.endFrame();
@@ -424,6 +425,7 @@ export class App {
     const roof = g.world.raycast(eye, { x: 0, y: 1, z: 0 }, 5, SIGHT); this.world.shared.uFogClear.value = damp(this.world.shared.uFogClear.value, roof ? 13 : 0, 2.5, dt || 1);
     // Eyes adapt between daylight and dark rooms.
     const f = dirFrom(p.yaw, p.pitch), a = this.light.sample(eye), b = this.light.sample({ x: eye.x + f.x * 4, y: eye.y + f.y * 4, z: eye.z + f.z * 4 }), l = (a[0] + a[1] + a[2] + b[0] + b[1] + b[2]) / 6;
+    if (!this.bot && this.profile) this.hud.advise(this.mode !== 'play' ? null : this.place === 'hideout' ? this.coach.shelter(g, this.profile, S) : this.coach.field(g, this.profile, S, l, dt));
     // At night and underground the dark stays dark, and the torch earns its place.
     const want = 2 * Math.min(2.1, Math.max(0.85, (0.15 / Math.max(l, 0.006)) ** 0.5)); this.exposure = damp(this.exposure, want, want > this.exposure ? 3 : 2.2, dt || 1);
   }

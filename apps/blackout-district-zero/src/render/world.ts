@@ -321,7 +321,7 @@ export class WorldView {
     g.lifts.forEach((l, i) => { const v = this.lifts[i]; if (!v) return; v.platform.position.y = l.y; v.low.position.y = l.def.low + 1.3 + l.gates.low * 2.5; v.high.position.y = l.def.high + 1.3 + l.gates.high * 2.5; });
     for (const l of this.lamps) { const m = g.machines.find((x) => x.id === l.id), c = m?.lamp ?? 'off', blink = c === 'red' ? 0.4 + 0.6 * Number(Math.sin(time * 9) > 0) : 1; const [R, G2, B2] = ({ off: [0.05, 0.05, 0.05], green: [0.1, 0.9, 0.25], amber: [1, 0.55, 0.08], red: [1, 0.08, 0.04] } as const)[c]; l.mat.color.setRGB(R * blink, G2 * blink, B2 * blink); }
     const D = (this.deep = this.level.lifts ? clamp01((-1.4 - eye.y) / 3.2) : 0), k = this.condition, s = this.shared, power = k.sun ? k.direct.power : 0;
-    s.uFogTint.value.setRGB(...k.fog.color).lerp(DARK.color, D); s.uFogDensity.value = k.fog.density + (DARK.density - k.fog.density) * D; s.uFogSun.value.setRGB(...k.direct.color).multiplyScalar(0.95 * Math.min(1, power / 2.7) * (1 - D));
+    s.uFogTint.value.setRGB(...k.fog.color).lerp(DARK.color, D); s.uFogDensity.value = k.fog.density + (DARK.density - k.fog.density) * D; const fill = FILL.night + (FILL.day - FILL.night) * clamp01(k.ambient[1]); s.uFill.value = fill + (FILL.deep - fill) * D; s.uFogSun.value.setRGB(...k.direct.color).multiplyScalar(0.95 * Math.min(1, power / 2.7) * (1 - D));
     if (!this.warming) {
       // The street and the tunnels only see each other through the stairs and the lift shaft.
       const mouth = MOUTHS.some((m) => Math.hypot(eye.x - m.x, eye.z - m.z) < m.r), reach = 2.9 / (s.uFogDensity.value * 1.3) + s.uFogClear.value;
@@ -339,6 +339,9 @@ export class WorldView {
     this.torch.intensity = p.torch && !p.dead ? 26 : 0; this.torch.position.set(eye.x + r.x * 0.16, eye.y - 0.24, eye.z + r.z * 0.16); this.torch.target.position.set(eye.x + f.x * 9, eye.y + f.y * 9 - 0.1, eye.z + f.z * 9);
   }
 }
+
+/** How much an unlit room still shows, by day, at night and underground. */
+const FILL = { day: 0.014, night: 0.004, deep: 0.004 };
 
 function skyMaterial(macro: Texture): ShaderMaterial {
   const c = (): IUniform => ({ value: new Color() }), u: Record<string, IUniform> = { uSunDir: { value: new Vector3() }, uSun: c(), uZenith: c(), uHorizon: c(), uFogTint: c(), uPower: { value: 1 }, uClouds: { value: 1 }, uMacro: { value: macro }, uTime: { value: 0 } };

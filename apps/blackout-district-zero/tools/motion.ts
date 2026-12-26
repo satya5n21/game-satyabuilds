@@ -1,7 +1,7 @@
 /** Plays real reloads and healing with every simple weapon and reports how fast the hands move, to find jumps. `node tools/motion.ts [weapon,...]`; the dev server must be running. */
 import { Browser, sleep } from './browser.ts';
 
-const b = await Browser.open('http://localhost:5188/', { width: 960, height: 540 }), LIMIT = 9; let bad = 0;
+const b = await Browser.open('http://localhost:5190/', { width: 960, height: 540 }), LIMIT = 9; let bad = 0;
 try {
   await b.until('window.bdz && bdz.mode === "title" && !document.querySelector(".loading:not(.gone)")', 90);
   await b.run(`[...document.querySelectorAll('button')].find((x) => x.textContent === 'Training yard').click()`); await b.until('bdz.mode === "play"', 20);

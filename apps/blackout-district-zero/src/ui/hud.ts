@@ -9,6 +9,7 @@ import { type Camera, Vector3 } from 'three';
 import { FACTIONS } from '../data/factions.ts';
 import { ZONE_NAME, zoneAt } from '../levels/district.ts';
 import type { Goal } from '../sim/mission.ts';
+import type { Tip } from './coach.ts';
 import { type Settings, keyName } from './settings.ts';
 
 const el = (cls: string, parent: HTMLElement, tag = 'div'): HTMLElement => { const e = document.createElement(tag); e.className = cls; parent.append(e); return e; };
@@ -47,16 +48,25 @@ export class Hud {
     this.stamina = new Panel('stamina', this.root); this.staminaBar = el('fill', el('bar', this.stamina.root));
     this.stance = new Panel('stance', this.root); this.objective = new Panel('objective', this.root);
     this.fps = el('fps', this.root); this.exit = el('exit', this.root); this.exitName = el('exit-name', this.exit); this.exitLeft = el('exit-left', this.exit); this.marks = el('marks', this.root);
+    this.tip = el('tip', this.root); this.tipText = el('tip-text', this.tip); this.tip.setAttribute('aria-live', 'polite');
     this.signal = el('signal', this.root); el('signal-name', this.signal).textContent = 'Receiver'; this.signalBars = Array.from({ length: 8 }, () => el('tick', this.signal, 'i'));
   }
+  private tip!: HTMLElement; private tipText!: HTMLElement; private tipId = '';
   private signal: HTMLElement; private signalBars: HTMLElement[]; private zone = ''; private talk = 0; private calling = false;
-  private exit: HTMLElement; private exitName: HTMLElement; private exitLeft: HTMLElement; private marks: HTMLElement; private marksT = 0; private spots: { el: HTMLElement; dist: HTMLElement; pos: V3; w: number; h: number }[] = [];
+  private exit: HTMLElement; private exitName: HTMLElement; private exitLeft: HTMLElement; private marks: HTMLElement; private marksT = 0; private spots: { el: HTMLElement; dist: HTMLElement; pos: V3; w: number; h: number; /** Stays at the edge of the view when the place is out of sight. */ edge: boolean }[] = [];
 
   private set(e: HTMLElement, t: string): void { if (this.text.get(e) !== t) { this.text.set(e, t); e.textContent = t; } }
 
   reset(): void {
     for (const a of this.arcs) a.el.remove(); for (const l of this.lines) l.el.remove();
-    this.arcs = []; this.lines = []; this.notices.replaceChildren(); this.last = { stance: '', slot: -1, state: '', item: -1 }; for (const s of this.spots) s.el.remove(); this.spots = []; this.marksT = 0; this.exit.classList.remove('on'); this.weapon.hide(); this.body.hide(); this.objective.hide(); this.stance.hide(); this.markerT = 0; this.zone = ''; this.calling = false;
+    this.arcs = []; this.lines = []; this.notices.replaceChildren(); this.last = { stance: '', slot: -1, state: '', item: -1 }; for (const s of this.spots) s.el.remove(); this.spots = []; this.marksT = 0; this.exit.classList.remove('on'); this.weapon.hide(); this.body.hide(); this.objective.hide(); this.stance.hide(); this.markerT = 0; this.zone = ''; this.calling = false; this.advise(null);
+  }
+
+  /** Advice for a new player, with a sign where it points somewhere. */
+  advise(t: Tip | null): void {
+    const id = t?.id ?? ''; if (t) this.set(this.tipText, t.text); if (t?.at) this.marksT = 1;
+    if (id === this.tipId) return; this.tipId = id; this.tip.classList.toggle('on', !!t);
+    if (t?.at) { this.clearSigns(); this.sign(t.at.name, t.at.pos, 'goal', 0.5); }
   }
 
   notice(text: string): void {
@@ -76,16 +86,25 @@ export class Hud {
     this.objective.show(seconds);
   }
 
-  /** Goals, and signs in the world for the place and the open ways out. */
-  private showMission(g: GameSim, seconds: number): void {
-    const m = g.mission!; this.showGoals(m.goals(), seconds); this.marksT = seconds;
-    for (const s of this.spots) s.el.remove(); this.spots = [];
-    const put = (name: string, pos: V3, cls: string): void => { const e = el(`mark ${cls}`, this.marks); el('mark-name', e).textContent = name; const dist = el('mark-dist', e); dist.textContent = '000 m'; this.spots.push({ el: e, dist, pos: { x: pos.x, y: pos.y + 1.6, z: pos.z }, w: e.offsetWidth, h: e.offsetHeight }); };
-    if (!m.primaryDone()) put(m.place.name, m.place.centre, 'goal'); for (const w of m.ways()) {
+  /** Goals and signs in the world. In short, only the next thing to do; in full, optional goals and every way out. */
+  private showMission(g: GameSim, seconds: number, full: boolean): void {
+    const m = g.mission!, done = m.primaryDone(), goals = m.goals(), ways = m.ways(), put = (name: string, pos: V3, cls: string, edge = false): void => this.sign(name, pos, cls, 1.6, edge);
+    this.showGoals(full ? goals : goals.filter((q) => !q.optional), seconds); this.marksT = seconds; this.clearSigns();
+    if (!done) put(m.place.name, m.place.centre, 'goal');
+    if (!full) {
+      // Only what matters next: the goal, or the nearest open way out once it is done.
+      const near = ways.find((w) => w.open), extra = goals.filter((q) => q.optional && !q.done).length;
+      if (done && near) put(`Way out: ${near.exit.name}`, near.exit.pos, 'out', true);
+      el('more', this.objective.root).textContent = `${extra ? `${extra} optional goal${extra === 1 ? '' : 's'}. ` : ''}${keyName(this.s.keys.objective)} for ${extra ? 'these and ' : ''}every way out`; return;
+    }
+    for (const w of ways) {
       put(`${w.open ? 'Way out' : 'Closed way out'}: ${w.exit.name}`, w.exit.pos, w.open ? 'out' : 'out shut'); const n = w.exit.needs; if (!w.open && n!.kind === 'power') put(n!.label, n!.at, 'out');
       const l = el(`goal way${w.open ? '' : ' shut'}`, this.objective.root); l.textContent = w.text;
     }
   }
+
+  private clearSigns(): void { for (const s of this.spots) s.el.remove(); this.spots = []; }
+  private sign(name: string, pos: V3, cls: string, up = 1.6, edge = false): void { const e = el(`mark ${cls}`, this.marks); el('mark-name', e).textContent = name; const dist = el('mark-dist', e); dist.textContent = '000 m'; this.spots.push({ el: e, dist, pos: { x: pos.x, y: pos.y + up, z: pos.z }, w: e.offsetWidth, h: e.offsetHeight, edge: cls === 'goal' || edge }); }
 
   /** Moves the signs with the view. */
   place(g: GameSim, camera: Camera, dt: number): void {
@@ -93,7 +112,11 @@ export class Hud {
     const v = new Vector3(), p = g.player.pos, W = this.root.clientWidth, H = this.root.clientHeight, taken: [number, number, number, number][] = [];
     for (const s of this.spots) {
       v.set(s.pos.x, s.pos.y, s.pos.z).applyMatrix4(camera.matrixWorldInverse); const behind = v.z > -0.1; v.applyMatrix4(camera.projectionMatrix);
-      const off = behind || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02; s.el.classList.toggle('off', off);
+      const off = behind || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02; s.el.classList.toggle('off', off && !s.edge); s.el.classList.toggle('side', off && s.edge);
+      if (off && s.edge) {
+        const right = angleDelta(g.player.yaw, yawOf(sub(s.pos, p))) < 0; s.el.classList.toggle('right', right); s.el.style.setProperty('--lift', '0px'); s.el.style.top = '46%'; s.el.style.left = right ? `calc(100% - ${s.w / 2 + 40}px)` : `${s.w / 2 + 40}px`;
+        this.set(s.dist, `${Math.round(Math.hypot(s.pos.x - p.x, s.pos.z - p.z))} m`); continue;
+      }
       // Signs in the same direction stack upwards; each point stays where it is, on a thin stem.
       let lift = 0; if (!off) {
         const x = (v.x * 0.5 + 0.5) * W, y = (0.5 - v.y * 0.5) * H, hits = (): [number, number, number, number] | undefined => taken.find((r) => Math.abs(r[0] - x) < (r[2] + s.w) / 2 + 10 && y - lift > r[1] - r[3] && y - lift - s.h < r[1]);
@@ -105,8 +128,8 @@ export class Hud {
     }
   }
 
-  showObjective(g: GameSim, seconds = 5): void {
-    if (g.mission) { this.showMission(g, seconds); return; }
+  showObjective(g: GameSim, seconds = 5, full = false): void {
+    if (g.mission) { this.showMission(g, seconds, full); return; }
     if (g.level.safe) return;
     const n = g.aliveEnemies();
     this.set(this.objective.root, !g.enemies.length ? 'Pick a weapon, then start the exercise at the board' : n ? `Clear the yard: ${n} of ${g.enemies.length} hostiles left` : 'Yard clear. Start again at the board in the armoury');
@@ -134,7 +157,7 @@ export class Hud {
         if (this.lines.length > 4) this.lines.shift()!.el.remove();
         return;
       }
-      case 'objective': this.showMission(g, 8); this.notice(e.text); return;
+      case 'objective': this.showMission(g, 8, false); this.notice(e.text); return;
       case 'extract': if (e.phase === 'left') this.notice('You left the way out. The countdown starts over'); return;
       case 'alarm': {
         const near = Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z) < 60;

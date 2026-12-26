@@ -62,6 +62,10 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .objective .goal { padding-left: 1.4rem; position: relative; line-height: 1.5; }
 .objective .goal::before { content: ''; position: absolute; left: 0; top: 0.48em; width: 0.6rem; height: 0.6rem; border: 2px solid var(--ash); }
 .objective .goal.done::before { background: var(--ash); }
+.objective .more { padding-left: 1.4rem; font-size: 1.02rem; line-height: 1.5; color: var(--dim); }
+.tip { position: absolute; left: 0; right: 0; top: 8.6rem; text-align: center; opacity: 0; transition: opacity 0.3s; }
+.tip.on { opacity: 1; }
+.tip-text { display: inline-block; max-width: min(44rem, 64vw); padding: 0.5rem 1.1rem; line-height: 1.4; font-size: 1.15rem; background: rgb(8 10 12 / 0.66); }
 .objective .goal.extra { font-size: 1.02rem; color: var(--dim); }
 .exit { position: absolute; left: 0; right: 0; top: 14%; text-align: center; opacity: 0; transition: opacity 0.2s; }
 .exit.on { opacity: 1; }
@@ -74,6 +78,10 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .mark::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 0.55rem; height: 0.55rem; transform: translateX(-50%) rotate(45deg); background: var(--ash); }
 .mark.goal::after { background: var(--rust); }
 .mark.off { visibility: hidden; }
+.mark.side { padding-bottom: 0; }
+.mark.side::before { display: none; }
+.mark.side::after { left: -1.2rem; bottom: 50%; background: none; border: solid var(--rust); border-width: 0 0 3px 3px; transform: translateY(50%) rotate(45deg); }
+.mark.side.right::after { left: auto; right: -1.2rem; transform: translateY(50%) rotate(-135deg); }
 .mark-dist { color: var(--dim); font-size: 0.95rem; }
 
 /* Menus */
@@ -126,7 +134,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .settings footer button { border: 1px solid var(--line); }
 .settings footer .primary { background: var(--ash); color: var(--ink); }
 @media (max-width: 900px), (max-height: 640px) { .menu .keys { display: none; } .menu h1 { margin-bottom: 1.4rem; } .field { grid-template-columns: 1fr minmax(6rem, 10rem) 3.6rem; } }
-@media (prefers-reduced-motion: reduce) { .hud, .panel, .loading, .notice { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hud, .panel, .loading, .notice, .tip { transition: none; } }
 
 .menu .dim, .screen .dim { color: var(--dim); }
 .menu[data-screen='ask'] main { max-width: 36rem; }
@@ -134,7 +142,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .menu button:disabled, .screen button:disabled { opacity: 0.4; cursor: default; }
 
 /* Behind the inventory only warnings stay: damage, bleeding, notices. */
-.hud.under .objective, .hud.under .prompt, .hud.under .weapon, .hud.under .marks, .hud.under .cross, .hud.under .dot { visibility: hidden; }
+.hud.under .objective, .hud.under .prompt, .hud.under .weapon, .hud.under .marks, .hud.under .tip, .hud.under .cross, .hud.under .dot { visibility: hidden; }
 
 /* Screens over the game */
 .screen { position: absolute; inset: 0; display: none; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1rem; padding: 1.4rem 2rem; background: rgb(10 13 15 / 0.95); pointer-events: auto; font-size: 1.05rem; --c: clamp(26px, 2.75rem, 66px); }
@@ -161,7 +169,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .slot.can { border-color: var(--ash); background: rgb(220 214 198 / 0.16); }
 .slot.cannot { border-color: var(--rust); }
 .grid { position: relative; width: calc(var(--w) * var(--c)); height: calc(var(--h) * var(--c)); background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / var(--c) var(--c), linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / var(--c) var(--c), rgb(220 214 198 / 0.045); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 0.9rem; flex: none; }
-.carried { min-width: calc(6 * var(--c)); overflow-y: auto; }
+.cols .carried { min-width: calc(6 * var(--c) + 1.3rem); padding-right: 0.3rem; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgb(220 214 198 / 0.35) transparent; }
 .carried .load { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 1rem; margin-bottom: 0.9rem; font-variant-numeric: tabular-nums; }
 .carried .load .bar { grid-column: 1 / -1; }
 .open, .screen .stash { display: flex; flex-direction: column; align-items: flex-start; min-width: calc(6 * var(--c)); max-width: calc(10 * var(--c) + 1.4rem); }
