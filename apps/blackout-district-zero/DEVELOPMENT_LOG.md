@@ -204,3 +204,12 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 3. Milestone 5: the five stations with upgrades, attachments, condition and repair, economy, unlocks, reputation, unlocking zones, and the first half of the story.
 
 Scripts for checking: `tools/crossing.ts`, `district.ts`, `loop.ts`, `features.ts`, `playthrough.ts` (real input, dev server running), `deployments.ts` (bot, no screen), `perf.ts`, `hitches.ts`, `built.ts`.
+
+## Recorded sounds: waiting for the user's choices (26 December 2026)
+
+- The game still uses only generated sounds. Eleven free packs from OpenGameArt are in `assets-raw/sounds/` (not in Git); every sound is CC0 except some footstep sets, which are CC BY 3.0 and name their authors in `steps/x/footsteps/*/license.txt`.
+- `node tools/listen.ts` cuts candidates for 33 sounds and builds `http://localhost:5190/assets-raw/sounds/listen/index.html`, where the user compares them with the current sounds and copies their choices. The cuts were chosen by measuring, not by ear.
+- Gunshots come from The Free Firearm Sound Library: single shots at close range, plus the mid-distance microphones for shots heard from far away.
+- Next: put the chosen clips in the game as small compressed files, keep generated sounds for the rest, credit the authors in `ASSET_CREDITS.md` and the Credits page, then check loudness, load time and size.
+- The dev server stopped once while the page was being rebuilt, probably because it watched the raw files. It now ignores `assets-raw/`; two rebuilds with it running caused no trouble.
+- Still missing: enemy voices, music, wind, bullets flying past.

@@ -19,6 +19,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5190,
     strictPort: true,
+    // Raw downloads are large and rewritten by tools; watching them can stop the server.
+    watch: { ignored: ['**/assets-raw/**'] },
   },
   build: {
     outDir: 'dist',
