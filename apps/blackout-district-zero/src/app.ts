@@ -75,9 +75,9 @@ export class App {
   async load(ui: HTMLElement, progress: (part: number, text: string) => Promise<void>): Promise<void> {
     await progress(0.05, 'Making sounds');
     const photos = Promise.all([preparePhotos(this.renderer), prepareHands(this.renderer)]); photos.catch(() => {});
-    this.sound = new Sound(this.settings); this.post = new Post(this.renderer);
+    this.sound = new Sound(this.settings); const recorded = this.sound.load(); this.post = new Post(this.renderer);
     await progress(0.2, 'Building Downtown');
-    await photos; this.enter(await this.stage('district')); this.sim = this.fresh();
+    await photos; await recorded; this.enter(await this.stage('district')); this.sim = this.fresh();
     await progress(0.6, 'Preparing equipment');
     this.icons = drawIcons(this.renderer, this.world.environment, this.world.shared);
     this.input = new Input(this.settings, this.canvas); this.hud = new Hud(ui, this.settings);

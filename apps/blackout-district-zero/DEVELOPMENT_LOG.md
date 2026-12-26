@@ -205,11 +205,17 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 
 Scripts for checking: `tools/crossing.ts`, `district.ts`, `loop.ts`, `features.ts`, `playthrough.ts` (real input, dev server running), `deployments.ts` (bot, no screen), `perf.ts`, `hitches.ts`, `built.ts`.
 
-## Recorded sounds: waiting for the user's choices (26 December 2026)
+## Recorded sounds (26 December 2026)
 
-- The game still uses only generated sounds. Eleven free packs from OpenGameArt are in `assets-raw/sounds/` (not in Git); every sound is CC0 except some footstep sets, which are CC BY 3.0 and name their authors in `steps/x/footsteps/*/license.txt`.
-- `node tools/listen.ts` cuts candidates for 33 sounds and builds `http://localhost:5190/assets-raw/sounds/listen/index.html`, where the user compares them with the current sounds and copies their choices. The cuts were chosen by measuring, not by ear.
-- Gunshots come from The Free Firearm Sound Library: single shots at close range, plus the mid-distance microphones for shots heard from far away.
-- Next: put the chosen clips in the game as small compressed files, keep generated sounds for the rest, credit the authors in `ASSET_CREDITS.md` and the Credits page, then check loudness, load time and size.
-- The dev server stopped once while the page was being rebuilt, probably because it watched the raw files. It now ignores `assets-raw/`; two rebuilds with it running caused no trouble.
-- Still missing: enemy voices, music, wind, bullets flying past.
+**Implemented and tested**
+- The user compared 33 sounds on a listening page and chose recordings for 32; the generated alarm stays. The choices are `PICKS` in `tools/build-sounds.ts`, the cuts are in `tools/sound-cuts.ts`, and `tools/listen.ts` rebuilds the page (`http://localhost:5190/assets-raw/sounds/listen/index.html`).
+- `tools/build-sounds.ts` packs 96 clips into `public/assets/sounds.mp3` (1.7 MB). The file opens with a click that `src/audio/recorded.ts` finds, so decoders that add silence do no harm. If the file cannot be read, the game warns in the console and uses generated sounds.
+- Each shot is split into a crack and an echo. The echo plays fully in the open and faintly indoors, where the generated room echo takes over. Far shots carry their own echo.
+- Raw shots were up to 15 dB quieter than the generated ones, so their peaks are held down and their bodies raised. Measured through the game's mixer: automatic fire is 1 to 3 dB below the old level, single shots 2 to 4 dB.
+- 76 tests, `features`, `loop` and the release build pass. Release loads in 12.2 s. 45 s of Downtown at 1080p Medium: 60 fps; one 50 ms frame in each run where the bot died and restarted, none in the run without a restart.
+
+**Untested:** nobody has heard the result in the game. The holding-down of peaks happened after the user chose, so the guns are denser than on the listening page. Not run: `crossing.ts`, Firefox, Safari.
+
+**Notes**
+- The dev server stopped once while the page was being rebuilt, probably because it watched the raw files. It now ignores `assets-raw/`.
+- Still generated: enemy voices, wind, ricochets, bullets flying past, casings, alarm, interface. There is no music.

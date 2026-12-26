@@ -4,6 +4,8 @@ import { SURFACES, type SurfaceId } from '../data/surfaces.ts';
 import { SIGHT } from '../sim/collision.ts';
 import type { GameEvent } from '../sim/events.ts';
 import type { GameSim } from '../sim/game.ts';
+import { fetchAsset } from '../render/photo.ts';
+import { type ClipFile, cutClips } from './recorded.ts';
 import { type Bank, RATE, buildBank, impulse } from './synth.ts';
 
 export interface Volumes { master: number; effects: number; voices: number; ambience: number }
@@ -32,6 +34,15 @@ export class Sound {
   indoor = 0; private indoorGoal = 0; private probeT = 0; private breathT = 0; private heartT = 0; private muted = true; private broken = false;
 
   constructor(volumes: Volumes) { this.volumes = volumes; this.bank = buildBank(); }
+
+  /** Puts the recorded sounds in place of the generated ones. If they cannot be read, the generated ones stay. */
+  async load(): Promise<void> {
+    try {
+      const [file, data] = await Promise.all([fetchAsset('sounds.json').then((r) => r.json() as Promise<ClipFile>), fetchAsset('sounds.mp3').then((r) => r.arrayBuffer())]);
+      const all = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(data);
+      for (const [k, takes] of cutClips(file, all.getChannelData(0))) this.bank.set(k, takes);
+    } catch (e) { console.warn('Recorded sounds are unavailable, so generated ones are used', e); }
+  }
 
   /** Browsers only allow sound after a click or key press. */
   start(): void {
@@ -119,7 +130,8 @@ export class Sound {
         const d = dist(e.pos, this.eye), close = clamp01(1.25 - d / 48);
         if (close > 0) this.play(`shot:${e.weapon}`, e.pos, { gain: 1.15 * close, near: 13, send: 0.4 });
         this.play(`far:${e.weapon}`, e.pos, { gain: 0.35 + 0.65 * (1 - close), near: 26, send: 0.35 });
-        this.play(`tailOut:${e.weapon}`, e.pos, { gain: 0.6 * open + 0.15, near: 32, send: 0 });
+        // Far shots bring their own echo.
+        if (close > 0) this.play(`tailOut:${e.weapon}`, e.pos, { gain: (0.6 * open + 0.15) * close, near: 32, send: 0 });
         return;
       }
       case 'impact': {

@@ -17,6 +17,10 @@ const CREDITS: [what: string, who: string, licence: string, link: string][] = [
   ['Vesk-9, gloved arms and their movements', 'Cransh, with models by eNse7en and DJMaesen', 'CC BY 4.0', 'https://sketchfab.com/3d-models/smg-fps-animations-ca37ea9148dc4fcc9cc632175d311b23'],
   ['Abandoned sedan', 'Rashad Ibrahimli', 'CC BY 4.0', 'https://sketchfab.com/3d-models/abandoned-generic-sedan-1-game-ready-6a2169dafc254f399387a679305bb1bf'],
   ['Crashed car', 'Rashad Ibrahimli', 'CC BY 4.0', 'https://sketchfab.com/3d-models/crashed-abandoned-car-game-ready-66ef51a84c9843dda53bf0b4b9020011'],
+  ['Footsteps on concrete and earth', 'swuing, cut by congusbongus', 'CC BY 3.0', 'https://opengameart.org/content/footsteps-on-different-surfaces'],
+  ['Footsteps on metal', 'Eelke, cut by congusbongus', 'CC BY 3.0', 'https://opengameart.org/content/footsteps-on-different-surfaces'],
+  ['Gunshots', 'The Free Firearm Sound Library', 'CC0', 'https://opengameart.org/content/the-free-firearm-sound-library'],
+  ['Other recorded sounds', 'rubberduck, SpringySpringo, zer0_sol, Ylmir and Ali_6868', 'CC0', 'https://opengameart.org'],
   ['Photographed surfaces and scanned props', 'Poly Haven', 'CC0', 'https://polyhaven.com'],
   ['3D library', 'three.js', 'MIT', 'https://threejs.org'],
 ];
@@ -65,7 +69,7 @@ export class Menus {
   private credits(): void {
     const m = make('main', 'side', this.root); make('h2', '', m, 'Credits'); const l = make('ul', 'credits', m);
     for (const [what, who, licence, link] of CREDITS) { const i = make('li', '', l), a = make('a', '', i, what); a.href = link; a.target = '_blank'; a.rel = 'noopener'; make('span', '', i, `${who}, ${licence}`); }
-    make('p', '', m, 'The models and pictures were changed for this game: made smaller, recoloured, and cleared of brand names. The CC BY licence is at creativecommons.org/licenses/by/4.0.');
+    make('p', '', m, 'The models and pictures were made smaller, recoloured and cleared of brand names. The sounds were cut and levelled. The licences are at creativecommons.org/licenses/by/4.0 and by/3.0.');
     this.button(make('nav', '', m), 'Back', () => this.show('title'), 'primary');
   }
 
