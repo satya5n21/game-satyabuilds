@@ -98,7 +98,7 @@ Order: **terrain → sky and light → water → ground cover and grass → tree
 
 Finish each system before starting the next, then run the check (step 4). A finished system has no known flaws in the check, not "good enough for now".
 
-Recipes for every system, with tested code, are in `references/systems.md`. Use them as the base and adapt to the direction. Before writing a system from scratch:
+Recipes for every system, with tested code, are in `references/systems.md`. Use them as the base and adapt to the direction. Cliffs, boulders, snow, moss, waterfalls and flowers are in `references/realism.md`. Before writing a system from scratch:
 
 **Start from the kit** for an outdoor world: `node <skill-dir>/scripts/new-world.mjs <folder>` copies `templates/valley/` (a valley at golden hour with cameras on keys 1-5, vite + singlefile), the kit in `assets/lib/` (sky and time of day, fog, sun and shadows, terrain, grass, trees, water, post, camera director, loading screen) and the refs and capture scripts. Then change `src/world.js` for the place and `src/props.js` for what stands in it; `main.js` and the kit stay as they are. `assets/lib/README.md` lists every module and the rules for using them.
 
@@ -143,7 +143,7 @@ The numbers catch broken renders. Your eyes catch slop. You need both. Never cal
 
 ## 5. The slop list
 
-Check every screenshot against this. Any hit means the system is not done.
+Check every screenshot against this. Any hit means the system is not done. If a frame looks like a toy and you can't say why, use the table at the top of `references/realism.md`: it goes from what you see to what is missing.
 
 **Light**
 - Flat, even light with no clear sun direction
