@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#62b7fa" />
+    <title>Whisker Park</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas aria-label="Whisker Park. Move the orange cat with WASD, hold Shift to run and press Space to jump. Drag to orbit, right-drag while idle to pan and scroll to zoom."></canvas>
+    <header>
+      <h1>
+        <svg viewBox="0 0 52 50" aria-hidden="true" fill="#ff9f38" stroke="#fff" stroke-width="5" paint-order="stroke">
+          <path d="M26 42C19 42 13 49 8 42S11 30 16 24Q26 10 36 24C41 30 49 35 44 42S33 42 26 42Z"/>
+          <ellipse cx="7" cy="20" rx="5" ry="7" transform="rotate(-26 7 20)"/>
+          <ellipse cx="18.5" cy="9" rx="5.4" ry="7.5" transform="rotate(-11 18.5 9)"/>
+          <ellipse cx="33.5" cy="9" rx="5.4" ry="7.5" transform="rotate(11 33.5 9)"/>
+          <ellipse cx="45" cy="20" rx="5" ry="7" transform="rotate(26 45 20)"/>
+        </svg>
+        Whisker Park
+      </h1>
+      <div class="tools">
+        <button popovertarget="settings" class="round" title="Render settings" aria-label="Render settings">
+          <svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+        </button>
+        <button class="round" id="fullscreen" title="Fullscreen" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24" class="expand"><path d="M4 9V5q0-1 1-1h4m6 0h4q1 0 1 1v4m0 6v4q0 1-1 1h-4m-6 0H5q-1 0-1-1v-4"/></svg>
+          <svg viewBox="0 0 24 24" class="shrink"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg>
+        </button>
+      </div>
+    </header>
+    <div popover id="settings">
+      <label>Outlines <input id="lines" type="checkbox" checked /></label>
+      <label>Rim lighting <input id="rim" type="checkbox" checked /></label>
+      <label>Shadows <input id="shadows" type="checkbox" checked /></label>
+      <button id="reset">Reset view</button>
+    </div>
+    <footer>
+      <div class="presets" role="group" aria-label="Lighting">
+        <button data-light="day" aria-pressed="true">
+          <svg viewBox="0 0 28 28" stroke="#b65a13" fill="#fff6be">
+            <circle cx="14" cy="14" r="6.4"/><path d="M14 1v3m0 20v3M1 14h3m20 0h3M4.8 4.8 7 7m14 14 2.2 2.2m0-18.4L21 7M7 21l-2.2 2.2"/>
+          </svg>Day
+        </button>
+        <button data-light="sunset" aria-pressed="false">
+          <svg viewBox="0 0 28 28" stroke="#ed7854" fill="#ffbe66">
+            <path d="M6 18a8 8 0 0 1 16 0ZM2 18h24M6 22h16m-11 4h6M14 2v4M4.5 6.5 7 9m16.5-2.5L21 9M1 12l2 1m24-1-2 1"/>
+          </svg>Sunset
+        </button>
+        <button data-light="night" aria-pressed="false">
+          <svg viewBox="0 0 28 28" stroke="#7469b4" fill="#afa6f1">
+            <path d="M24 18A11 11 0 0 1 10 4a11 11 0 1 0 14 14Z"/><path d="M20 2q0 5-5 5 5 0 5 5 0-5 5-5-5 0-5-5" fill="#7469b4" stroke-width="1.5"/>
+          </svg>Night
+        </button>
+      </div>
+      <div class="hint">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+        <span><kbd>Shift</kbd> Run</span>
+        <span><kbd>Space</kbd> Jump</span>
+        <span title="Drag to orbit, scroll to zoom">
+          <svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>
+          Orbit
+        </span>
+      </div>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
