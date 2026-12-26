@@ -123,7 +123,7 @@ export class Menus {
     } else if (this.tab === 'Graphics') {
       this.choice(f, 'Quality', ['low', 'medium', 'high'], this.s.quality, (v) => { this.s.quality = v as Quality; }); this.slider(f, 'Resolution scale', 'scale', pct); this.toggle(f, 'Lower resolution when the frame rate drops', 'autoScale'); this.toggle(f, 'Show frame rate', 'showFps');
     } else if (this.tab === 'Save') this.saveTab(f);
-    else if (this.tab === 'Test') { this.toggle(f, 'Open every zone', 'openZones'); make('p', 'dim', f, 'The Industrial Zone and the Underground Facility stay closed until your progress opens them, and that part of the game is not built yet. This option opens their gates now, so you can play them. It takes effect at the next deployment.'); }
+    else if (this.tab === 'Test') { this.toggle(f, 'Open every zone', 'openZones'); make('p', 'dim', f, 'Story contracts open the Industrial Zone. The part that opens the Underground Facility is not built yet. This option opens both now, so you can play them. It takes effect at the next deployment.'); }
     else { this.slider(f, 'Everything', 'master', pct); this.slider(f, 'Weapons and world', 'effects', pct); this.slider(f, 'Voices', 'voices', pct); this.slider(f, 'Wind, rain and hum', 'ambience', pct); }
     const foot = make('footer', '', m); this.button(foot, 'Back', () => this.show(this.back), 'primary'); if (this.tab !== 'Save') this.button(foot, 'Reset this page', () => this.reset());
   }

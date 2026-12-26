@@ -2,6 +2,7 @@ import { PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { Sound } from './audio/sound.ts';
 import { DEG, clamp01, damp, dirFrom, lerp, ramp, rightOf, smooth, spring, stepSpring } from './core/math.ts';
 import { CONDITIONS, CONDITION_IDS, type ConditionId, lightMix } from './data/conditions.ts';
+import type { Fitted } from './data/attachments.ts';
 import { WEAPONS, type WeaponId } from './data/weapons.ts';
 import { LEVELS, type LevelId } from './levels/index.ts';
 import { ZONE_NAME, zoneAt } from './levels/district.ts';
@@ -10,7 +11,7 @@ import { type LightField, type LightSampler, ZonedLight } from './sim/light.ts';
 import { ALL_ZONES } from './sim/game.ts';
 import { SaveBox, seal, unseal } from './core/save.ts';
 import type { ItemId } from './data/items.ts';
-import { drawIcons } from './render/items.ts';
+import { drawIcons, drawWeapon } from './render/items.ts';
 import type { MissionPlan } from './sim/mission.ts';
 import { Profile, type Report } from './sim/profile.ts';
 import { type ScreenKind, Screens } from './ui/screens.ts';
@@ -83,7 +84,9 @@ export class App {
     this.input = new Input(this.settings, this.canvas); this.hud = new Hud(ui, this.settings);
     this.screens = new Screens(ui, this.settings, {
       sim: () => this.sim, profile: () => (this.place === 'hideout' ? this.profile : null), district: () => this.district, zones: () => this.zones(), docs: () => this.profile?.docs ?? [], go: (k) => { this.screens.show(k); }, icons: this.icons,
-      changed: () => { if (this.place === 'hideout') this.persist(); }, close: () => { this.closeScreen(); }, deploy: (e) => { void this.deploy(e); }, use: (k, id) => { this.sim.player.carry.meal = k === 'food' ? id : null; this.queued = k; this.closeScreen(); },
+      changed: () => { if (this.place === 'hideout') this.persist(); }, close: () => { this.closeScreen(); }, deploy: (e, c) => { void this.deploy(e, c); },
+      picture: (it, parts) => this.picture(it.weapon!.def.id, parts), board: (call) => { const p = this.profile!; if (call) { const why = p.callBoard(this.openPlaces()); if (!why) this.syncBoard(); return why; } p.refresh(this.openPlaces(), p.contract); return null; },
+      use: (k, id) => { const c = this.sim.player.carry; if (k === 'food') c.meal = id; else c.aid = id; this.queued = k; this.closeScreen(); },
       sound: (k) => { this.sound.start(); this.sound.ui(k); },
     });
     this.menus = new Menus(ui, this.settings, {
@@ -200,6 +203,14 @@ export class App {
     return true;
   }
 
+  private pictures = new Map<string, string>();
+  /** A weapon with its parts, drawn once and kept. */
+  private picture(id: WeaponId, parts: Fitted): string {
+    const key = `${id}:${Object.values(parts).sort().join()}`; let p = this.pictures.get(key);
+    if (!p) { this.pictures.set(key, (p = drawWeapon(this.renderer, this.world.environment, this.world.shared, id, parts))); this.dirty = true; }
+    return p;
+  }
+
   private inField(): boolean { return !!this.sim?.mission && !this.report && this.mode !== 'loading'; }
   private persist(): void {
     if (!this.profile) return;
@@ -227,9 +238,9 @@ export class App {
     if (note) this.hud.notice(note);
   }
 
-  async deploy(entry: string): Promise<void> {
+  async deploy(entry: string, sky?: ConditionId): Promise<void> {
     const p = this.profile; if (!p?.contract) return;
-    const plan = p.deploy(entry, this.zones())!, zone = this.district.entries!.find((e) => e.id === entry)?.zone ?? 'downtown'; this.persist();
+    const plan = p.deploy(entry, this.zones(), sky)!, zone = this.district.entries!.find((e) => e.id === entry)?.zone ?? 'downtown'; this.persist();
     // The deployment works on a copy. The save keeps what the player left with until it is over.
     const carry = unpackCarry(JSON.parse(JSON.stringify(packCarry(p.carry))));
     if (!(await this.travel('district', zone === 'downtown' ? 'Into Downtown' : `Into the ${ZONE_NAME[zone]}`, () => this.fresh(true, { carry, mission: plan }), plan.condition))) return;
@@ -381,7 +392,7 @@ export class App {
         if (e.kind === 'range') { this.persist(); void this.toYard(); } else if (e.kind === 'leave') { if (this.profile) void this.toHideout(); else this.toTitle(); } else this.openScreen(e.kind);
         return;
       case 'shot': if (e.actor === 0) {
-        const d = WEAPONS[e.weapon].recoil; this.hands.onShot(); this.effects.playerShot(this.hands.muzzle, e.dir, e.weapon);
+        const d = WEAPONS[e.weapon].recoil; this.hands.onShot(); this.effects.playerShot(this.hands.muzzle, e.dir, e.weapon, e.quiet);
         this.roll.v += (Math.random() - 0.5) * d.shake * 0.5 * S.shake; this.punch.v += d.shake * 0.16 * S.shake;
       } return;
       case 'casing': if (e.actor === 0) this.effects.eject(this.hands.eject, r, false, p.body.vel); return;

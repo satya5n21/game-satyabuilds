@@ -1,7 +1,8 @@
 import { type V3, clamp01, copy, dirFrom, dist, dist2d, dot, mad, norm, sub, yawOf } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
+import { isQuiet } from '../data/attachments.ts';
 import { NOISE } from '../data/balance.ts';
-import type { WeaponDef, WeaponId } from '../data/weapons.ts';
+import { WEAPONS, type WeaponDef, type WeaponId } from '../data/weapons.ts';
 import type { ContainerDef, DoorDef, GroupDef, LevelDef, StationDef, ZoneId } from '../levels/types.ts';
 import { Enemy, type Foe } from './ai/enemy.ts';
 import { ZONES } from '../data/contracts.ts';
@@ -389,7 +390,7 @@ export class GameSim {
         p.vel = { x: q.x * def.velocity, y: q.y * def.velocity, z: q.z * def.velocity };
       });
     }
-    this.emit({ type: 'shot', actor, weapon: def.id, pos: copy(from), dir: copy(dir), noise: def.noise });
+    this.emit({ type: 'shot', actor, weapon: def.id, pos: copy(from), dir: copy(dir), noise: def.noise, quiet: isQuiet(def, WEAPONS[def.id]) });
     if (def.kind !== 'shotgun') this.emit({ type: 'casing', actor, weapon: def.id, pos: copy(from) });
   }
 
@@ -430,7 +431,7 @@ export class GameSim {
     const grid = new Grid(6, 5), P = POCKET_LOOT[e.tier.id];
     if (e.title) grid.add(makeItem('dogTag'));
     if (e.key) grid.add(makeItem(e.key));
-    if (e.vest > 0) { const v = makeItem('patrolVest'); v.wear = Math.min(v.wear!, Math.round(e.vest)); grid.add(v); }
+    if (e.vest > 0) { const v = makeItem(e.tier.plate ? 'plateVest' : 'patrolVest'); v.wear = Math.min(v.wear!, Math.round(e.vest)); grid.add(v); }
     if (e.helmet > 0) { const v = makeItem('ridgeHelmet'); v.wear = Math.min(v.wear!, Math.round(e.helmet)); grid.add(v); }
     if (e.def.reload.type === 'tube') { if (e.mags > 0) grid.add(makeItem('12ga', e.mags * 3)); }
     else for (let i = 0; i < e.mags; i++) grid.add(magItem(makeMag(e.def.id)));
@@ -578,7 +579,7 @@ export class GameSim {
       consider(p.pos, 0.36, () => ({ kind: 'weapon', label: `Take ${ITEMS[p.item.id].name}${p.item.n > 1 ? ` (${p.item.n})` : ''}`, pickup: p }));
     }
     for (const s of this.level.stations) {
-      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise', missions: 'Look at the contracts', stash: 'Open the stash', supplier: 'Trade with the supplier', deploy: 'Leave for the district', range: 'Go to the training yard', leave: 'Leave the yard' }[s.kind];
+      const label = { ammo: 'Restock ammunition', medical: 'Take medical supplies', armour: 'Put on a fresh vest', board: this.enemies.length ? 'Restart the exercise' : 'Start the exercise', missions: 'Look at the contracts', stash: 'Open the stash', supplier: 'Trade with the supplier', deploy: 'Leave for the district', range: 'Go to the training yard', leave: 'Leave the yard', archive: 'Look through the archive', workshop: 'Work on weapons', clinic: 'Use the medical station' }[s.kind];
       consider(s.pos, 0.45, () => ({ kind: 'station', label, station: s }), false);
     }
     for (const m of this.machines) {
@@ -616,7 +617,7 @@ export class GameSim {
     const done = (text: string): void => { k.taken = true; this.pickups = this.pickups.filter((x) => !x.taken); this.player.mech('pickup', 3); this.player.notice(text); };
     if (!w) {
       const n = k.item.n;
-      if (c.take(k.item)) done(n > 1 ? `${name} (${n})` : name); else this.player.notice(`No room for the ${name.toLowerCase()}`);
+      if (c.take(k.item)) done(n > 1 ? `${name} (${n})` : name); else this.player.notice(`No room for the ${name.toLowerCase()}${k.item.id === this.mission?.contract.item ? '. Drop something from your bags first' : ''}`);
       return;
     }
     const def = w.def, free = def.slot === 'primary' ? [0, 1].find((i) => !h.slot(i)) : h.slot(2) ? undefined : 2;

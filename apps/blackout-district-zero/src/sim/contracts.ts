@@ -1,12 +1,16 @@
 import { Rng } from '../core/rng.ts';
-import { CONTRACT_TYPES, type ClientId, type ContractType, FIELDWORK, OBJECTIVE_ITEM, type OptionalType, REWARD, TEMPLATES, ZONES, maxDifficulty } from '../data/contracts.ts';
+import { CONTRACT_TYPES, type ClientId, type ContractType, FIELDWORK, OBJECTIVE_ITEM, type OptionalType, REWARD, TEMPLATES, ZONES } from '../data/contracts.ts';
 import type { ItemId } from '../data/items.ts';
+import { BOARD, STANDING, standingOf } from '../data/progress.ts';
+import { STORY, type StoryDef, type StoryId } from '../data/story.ts';
 import { FACTIONS } from '../data/factions.ts';
 import type { PlaceDef, ZoneId } from '../levels/types.ts';
 
 export interface OptionalGoal { type: OptionalType; n: number; money: number; xp: number }
 export interface Contract {
   id: string;
+  /** Set on hand-made contracts, which are done once. */
+  story?: StoryId;
   type: ContractType;
   client: ClientId;
   title: string;
@@ -23,7 +27,6 @@ export interface Contract {
   money: number; xp: number; rep: number;
 }
 
-const COUNT = 6;
 export const recordsOf = (p: PlaceDef): PlaceDef['items'] => p.records ?? p.items;
 /** How many spots of the place are used, and out of how many. */
 function spotsOf(type: ContractType, d: number, p: PlaceDef): [number, number] {
@@ -31,22 +34,24 @@ function spotsOf(type: ContractType, d: number, p: PlaceDef): [number, number] {
 }
 const round = (v: number): number => Math.round(v / 10) * 10;
 
-/** A fresh board: every objective type and every open zone is on it, and at least one contract suits a beginner. */
-export function generateContracts(seed: number, level: number, places: PlaceDef[], keep: Contract | null = null): Contract[] {
-  const rng = new Rng(seed), top = maxDifficulty(level), out: Contract[] = keep ? [keep] : [];
+/** A fresh board: every objective type and every open zone is on it, and at least one contract suits a beginner. Clients offer riskier work, and pay more, once they know the player. */
+export function generateContracts(seed: number, rep: Record<ClientId, number>, places: PlaceDef[], keep: Contract | null = null, count = BOARD.offers[0]): Contract[] {
+  const rng = new Rng(seed), offers = count, out: Contract[] = keep ? [keep] : [];
   const types = rng.shuffle<ContractType>([...CONTRACT_TYPES]), used = new Set(out.map((c) => c.title)), taken = new Set(out.map((c) => c.place));
   const missing = types.filter((t) => t !== keep?.type), zones = rng.shuffle([...new Set(places.map((p) => p.zone ?? 'downtown'))]);
   // The beginner's contract comes first and goes to a zone that has easy ones.
   zones.sort((a, b) => ZONES[a].difficulty[0] - ZONES[b].difficulty[0]);
-  for (let i = 0; out.length < COUNT; i++) {
+  for (let i = 0; out.length < offers; i++) {
     const type = missing[i] ?? rng.pick(types);
     const zone = zones[i] ?? rng.pick(zones), [lo, hi] = ZONES[zone].difficulty;
-    const d = (i === 0 && !out.some((c) => c.difficulty === 1) ? lo : rng.int(lo, Math.max(lo, Math.min(hi, top)))) as 1 | 2 | 3;
-    const suits = TEMPLATES.filter((t) => t.type === type && (!t.zones || t.zones.includes(zone))), fresh = suits.filter((t) => !used.has(t.title)), t = rng.pick(fresh.length ? fresh : suits);
+    // Whoever has offered the least so far goes first, so that every client has work.
+    const suits = TEMPLATES.filter((t) => t.type === type && (!t.zones || t.zones.includes(zone))), fresh = suits.filter((t) => !used.has(t.title)), pool0 = fresh.length ? fresh : suits, had = (t: { client: ClientId }): number => out.filter((c) => c.client === t.client).length;
+    const least = Math.min(...pool0.map(had)), t = rng.pick(pool0.filter((q) => had(q) === least)), standing = STANDING[standingOf(rep[t.client])];
+    const d = (i === 0 && !out.some((c) => c.difficulty === 1) ? lo : rng.int(lo, Math.max(lo, Math.min(hi, standing.risk)))) as 1 | 2 | 3;
     const able = places.filter((p) => (p.zone ?? 'downtown') === zone && (type === 'eliminate' ? !!p.officer : spotsOf(type, d, p)[1] >= spotsOf(type, d, p)[0])), open = able.filter((p) => !taken.has(p.id));
     const place = rng.pick(open.length ? open : able), target = type === 'eliminate' ? rng.pick(FACTIONS[ZONES[zone].faction].officers) : undefined, [count, from] = spotsOf(type, d, place);
     used.add(t.title); taken.add(place.id);
-    const money = round(REWARD.money[type][d] * ZONES[zone].pay * rng.range(0.9, 1.15));
+    const money = round(REWARD.money[type][d] * ZONES[zone].pay * standing.pay * rng.range(0.9, 1.15));
     const goals: OptionalGoal[] = [], pool: OptionalType[] = type === 'eliminate' ? ['value', 'healthy', 'containers'] : ['kills', 'value', 'healthy', 'containers'];
     const add = (o: OptionalType): void => { goals.push({ type: o, n: { kills: 2 + d * 2, value: 300 + d * 200, healthy: 60, tag: 1, containers: 3 + d * 2 }[o], money: round(money * REWARD.optional.money), xp: REWARD.optional.xp }); };
     if (type === 'eliminate') add('tag');
@@ -59,6 +64,14 @@ export function generateContracts(seed: number, level: number, places: PlaceDef[
   }
   return out;
 }
+
+/** A story contract as the board and the mission use it. */
+export function storyContract(s: StoryDef, places: PlaceDef[]): Contract | null {
+  const p = places.find((q) => q.id === s.place); if (!p) return null;
+  const extra = (type: OptionalType, n: number): OptionalGoal => ({ type, n, money: round(s.money * REWARD.optional.money), xp: REWARD.optional.xp });
+  return { id: `story:${s.id}`, story: s.id, type: s.type, client: s.client, title: s.title, brief: s.brief, zone: p.zone ?? 'downtown', difficulty: s.difficulty, place: s.place, spots: s.spots, item: OBJECTIVE_ITEM[s.type], target: s.target, optional: [extra('containers', 3 + s.difficulty * 2), extra('healthy', 60)], money: s.money, xp: s.xp, rep: s.rep };
+}
+export const storyOf = (id: StoryId | undefined): StoryDef | undefined => STORY.find((s) => s.id === id);
 
 export function describeGoal(g: OptionalGoal): string {
   switch (g.type) {

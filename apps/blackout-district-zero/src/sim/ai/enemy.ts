@@ -190,7 +190,7 @@ export class Enemy {
       if (!view.point) continue;
       // A torch gives its owner away, however dark it is.
       const torch = t === p && p.torch;
-      const score = fighting ? 1 / (d + 4) * (t === this.foe ? 1.6 : 1) : sightGain(this.tier, { eye, lookYaw: look, target: t.pose, targetSpeed: t.speed, fraction: view.fraction, light: torch ? 1 : this.g.lightAt(t.pos) }) * (torch ? 1.5 : 1);
+      const score = fighting ? 1 / (d + 4) * (t === this.foe ? 1.6 : 1) : sightGain(this.tier, { eye, lookYaw: look, target: t.pose, targetSpeed: t.speed, fraction: view.fraction, light: torch ? 1 : this.g.lightAt(t.pos) }) * (torch ? p.glare : 1);
       if (score > (best?.score ?? 0)) best = { foe: t, point: view.point, score, d };
     }
     if (best && fighting) { if (best.foe !== this.foe) { this.foe = best.foe; this.exposure = 0; } this.spot(best.point, step); }

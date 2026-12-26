@@ -37,8 +37,9 @@ function fetch(g: GameSim): void {
 }
 
 test('contract offers are always complete, valid and include an easy one', () => {
-  for (let seed = 1; seed <= 400; seed++) for (const lv of [1, 3, 8]) {
-    const c = generateContracts(seed, lv, places);
+  for (let seed = 1; seed <= 400; seed++) for (const lv of [0, 20, 60]) {
+    const c = generateContracts(seed, { halcyon: lv, relief: lv, desk: lv }, places);
+    assert.equal(new Set(c.map((x) => x.client)).size, 3, `seed ${seed}: every client has work`);
     assert.equal(new Set(c.map((x) => x.id)).size, c.length);
     assert.ok(c.length >= 5 && c.some((x) => x.difficulty === 1) && new Set(c.map((x) => x.type)).size === 5, `seed ${seed}`);
     for (const x of c) assert.ok(validContract(JSON.parse(JSON.stringify(x)), places), `seed ${seed} ${x.id}`);
@@ -47,7 +48,7 @@ test('contract offers are always complete, valid and include an easy one', () =>
 
 test('every deployment offers enough ways out, none next to the entry, and enemies away from the start', () => {
   for (let seed = 1; seed <= 24; seed++) for (const e of level.entries!) {
-    const c = generateContracts(seed, 1 + (seed % 8), places)[seed % 5], g = new GameSim(level, { seed, mission: { contract: c, entry: e.id } });
+    const c = generateContracts(seed, { halcyon: seed, relief: seed * 2, desk: seed * 3 }, places)[seed % 5], g = new GameSim(level, { seed, mission: { contract: c, entry: e.id } });
     assert.ok(g.mission!.exits.length >= 2);
     for (const x of g.mission!.exits) assert.ok(Math.hypot(x.pos.x - e.pos.x, x.pos.z - e.pos.z) > 25, `${e.id} to ${x.id}`);
     assert.ok(g.enemies.length >= 4 && g.enemies.length <= 16, `${g.enemies.length} enemies`);

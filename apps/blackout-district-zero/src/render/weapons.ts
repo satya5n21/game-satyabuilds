@@ -1,6 +1,8 @@
 import { type BufferGeometry, Group, Mesh, TorusGeometry, Vector3 } from 'three';
+import type { Fitted } from '../data/attachments.ts';
 import type { WeaponId } from '../data/weapons.ts';
 import type { HoldSpec, Solid } from './arms.ts';
+import { buildFittings } from './attachments.ts';
 import { type Finish, Kit } from './kit.ts';
 import { type Shared, finish } from './materials.ts';
 
@@ -9,7 +11,7 @@ export interface Holds { right: HoldSpec; left: HoldSpec; mag?: HoldSpec; bolt?:
 
 export interface WeaponModel {
   root: Group;
-  parts: Partial<Record<'mag' | 'bolt' | 'slide' | 'pump' | 'handle' | 'shell', Group>>;
+  parts: Partial<Record<'mag' | 'bolt' | 'slide' | 'pump' | 'handle' | 'shell' | 'irons', Group>>;
   muzzle: Vector3; eject: Vector3;
   /** Point the eye lines up with, and the eye's distance behind it. */
   sight: Vector3; relief: number;
@@ -89,9 +91,10 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     b.cyl('metal', STEEL, [-0.019, 0.006, 0.055], 0.006, 0.004, 12, [0, 0, Math.PI / 2]); b.box('metal', STEEL, [-0.0215, 0.006, 0.049], [0.003, 0.0045, 0.016]); b.box('metal', STEEL, [0.0185, -0.008, -0.022], [0.004, 0.012, 0.009]);
     b.box('matte', 0x08090a, [0.0184, 0.047, -0.025], [0.002, 0.02, 0.062]); b.bevel('metal', GUN2, [0.022, 0.048, 0.02], [0.007, 0.018, 0.016], 0.002);
     // Sights
-    for (const s of [-1, 1]) { b.box('metal', GUN, [s * 0.0135, 0.104, 0.052], [0.003, 0.034, 0.012]); b.box('metal', GUN, [s * 0.0135, 0.104, -0.366], [0.003, 0.036, 0.012]); }
-    b.box('metal', GUN, [0, 0.0885, 0.052], [0.03, 0.007, 0.016]); ring(b, 'metal', GUN, 0.052, 0.118, 0.0092, 0.0019); b.box('metal', GUN, [0, 0.1, 0.052], [0.0045, 0.018, 0.003]);
-    b.box('metal', GUN, [0, 0.0885, -0.366], [0.03, 0.007, 0.016]); b.box('metal', GUN2, [0, 0.105, -0.366], [0.0026, 0.026, 0.003]);
+    const i = k('irons');
+    for (const s of [-1, 1]) { i.box('metal', GUN, [s * 0.0135, 0.104, 0.052], [0.003, 0.034, 0.012]); i.box('metal', GUN, [s * 0.0135, 0.104, -0.366], [0.003, 0.036, 0.012]); }
+    i.box('metal', GUN, [0, 0.0885, 0.052], [0.03, 0.007, 0.016]); ring(i, 'metal', GUN, 0.052, 0.118, 0.0092, 0.0019); i.box('metal', GUN, [0, 0.1, 0.052], [0.0045, 0.018, 0.003]);
+    i.box('metal', GUN, [0, 0.0885, -0.366], [0.03, 0.007, 0.016]); i.box('metal', GUN2, [0, 0.105, -0.366], [0.0026, 0.026, 0.003]);
     b.box('paint', 0xb9b4a4, [-0.0166, 0.008, -0.068], [0.0006, 0.005, 0.034]);
     const bolt = k('bolt'); bolt.box('metal', 0x6b6f70, [0.0186, 0.048, -0.025], [0.002, 0.015, 0.058]);
     const handle = k('handle'); handle.box('metal', GUN2, [-0.03, 0.058, -0.052], [0.026, 0.009, 0.012]); handle.bevel('metal', STEEL, [-0.043, 0.058, -0.052], [0.009, 0.015, 0.02], 0.003);
@@ -111,8 +114,9 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     b.bevel('matte', POLY, [0, 0.018, 0.255], [0.034, 0.098, 0.013], 0.004); b.box('metal', GUN, [0, 0.03, 0.108], [0.034, 0.054, 0.012]);
     grip(b, 0.06, POLY, 0.22); guard(b, -0.052, 0.036, -0.048); screws(b, [[0, 0.07], [0.002, -0.02], [0.03, 0.085]], 0.02);
     b.cyl('metal', STEEL, [-0.02, 0.002, 0.045], 0.0055, 0.004, 12, [0, 0, Math.PI / 2]); b.box('matte', 0x08090a, [0.0204, 0.042, -0.03], [0.002, 0.017, 0.05]);
-    b.box('metal', GUN, [0, 0.079, 0.055], [0.024, 0.008, 0.014]); ring(b, 'metal', GUN, 0.055, 0.1, 0.0108, 0.0024); b.box('metal', GUN, [0, 0.086, 0.055], [0.005, 0.01, 0.004]);
-    ring(b, 'metal', GUN, -0.15, 0.1, 0.0135, 0.0022); b.box('metal', GUN, [0, 0.08, -0.15], [0.022, 0.012, 0.012]); b.box('metal', GUN2, [0, 0.092, -0.15], [0.0024, 0.0165, 0.003]);
+    const i = k('irons');
+    i.box('metal', GUN, [0, 0.079, 0.055], [0.024, 0.008, 0.014]); ring(i, 'metal', GUN, 0.055, 0.1, 0.0108, 0.0024); i.box('metal', GUN, [0, 0.086, 0.055], [0.005, 0.01, 0.004]);
+    ring(i, 'metal', GUN, -0.15, 0.1, 0.0135, 0.0022); i.box('metal', GUN, [0, 0.08, -0.15], [0.022, 0.012, 0.012]); i.box('metal', GUN2, [0, 0.092, -0.15], [0.0024, 0.0165, 0.003]);
     const bolt = k('bolt'); bolt.box('metal', 0x74787a, [0.0207, 0.042, -0.03], [0.002, 0.013, 0.046]);
     const handle = k('handle'); handle.box('metal', GUN, [-0.028, 0.05, -0.125], [0.02, 0.008, 0.01]); handle.ball('metal', STEEL, [-0.04, 0.05, -0.125], 0.0085);
     magazine(k('mag'), [[-0.098, -0.02], [-0.062, -0.02], [-0.063, -0.12], [-0.072, -0.215], [-0.108, -0.21], [-0.1, -0.12]], 0.022, 0x26282a);
@@ -128,7 +132,7 @@ const BUILD: Record<WeaponId, (k: (p: PartName) => Kit) => Omit<WeaponModel, 'ro
     // Shells in a side saddle
     b.box('matte', POLY, [-0.0235, 0.026, -0.015], [0.005, 0.03, 0.125]);
     for (let i = 0; i < 5; i++) { b.cyl('matte', 0x7c1f19, [-0.034, 0.03, -0.065 + i * 0.025], 0.0098, 0.046, 12); b.cyl('metal', BRASS, [-0.034, 0.001, -0.065 + i * 0.025], 0.0101, 0.012, 12); }
-    ring(b, 'metal', GUN, 0.05, 0.087, 0.0112, 0.0021); b.box('metal', GUN, [0, 0.071, 0.05], [0.02, 0.012, 0.014]); b.box('metal', GUN, [0, 0.064, -0.55], [0.007, 0.02, 0.02]); b.ball('paint', 0xc9c3ae, [0, 0.0795, -0.545], 0.0036);
+    const i = k('irons'); ring(i, 'metal', GUN, 0.05, 0.087, 0.0112, 0.0021); i.box('metal', GUN, [0, 0.071, 0.05], [0.02, 0.012, 0.014]); i.box('metal', GUN, [0, 0.064, -0.55], [0.007, 0.02, 0.02]); i.ball('paint', 0xc9c3ae, [0, 0.0795, -0.545], 0.0036);
     const bolt = k('bolt'); bolt.box('metal', 0x7c8082, [0.021, 0.038, -0.02], [0.002, 0.018, 0.07]);
     const pump = k('pump'); pump.side('matte', WOOD, [[-0.335, -0.004], [-0.185, -0.004], [-0.18, 0.03], [-0.34, 0.03]], 0.044, [0, 0, 0], 0.01, 3); for (let i = 0; i < 9; i++) pump.box('matte', 0x3f2716, [0, 0.013, -0.325 + i * 0.0165], [0.0465, 0.026, 0.006]);
     const shell = k('shell'); shell.tube('matte', 0x7c1f19, [0, 0, -0.012], 0.0098, 0.046, 12); shell.tube('metal', BRASS, [0, 0, 0.017], 0.0101, 0.012, 12);
@@ -161,10 +165,10 @@ type Built = { geo: [PartName, Map<Finish, BufferGeometry>][]; info: Omit<Weapon
 const built = new Map<string, Built>();
 
 /** Assembles a weapon. The world copy (`fog` on) is merged into one piece to save draw calls. */
-export function buildWeapon(id: WeaponId, shared: Shared, fog: boolean): WeaponModel {
+export function buildWeapon(id: WeaponId, shared: Shared, fog: boolean, fitted: Fitted = {}): WeaponModel {
   // Shapes are shared by every copy, so a dropped weapon costs nothing to show.
-  const key = `${id}:${fog}`; let b = built.get(key);
-  if (!b) built.set(key, (b = shape(id, fog)));
+  const bare = fog && !!fitted.sight, key = `${id}:${fog}:${bare}`; let b = built.get(key);
+  if (!b) built.set(key, (b = shape(id, fog, bare)));
   const { geo: shapes, info } = b, root = new Group(), parts: WeaponModel['parts'] = {}, mats = new Map<Finish, ReturnType<typeof finish>>();
   for (const [name, list] of shapes) {
     const g = new Group();
@@ -176,11 +180,13 @@ export function buildWeapon(id: WeaponId, shared: Shared, fog: boolean): WeaponM
     if (name !== 'body') parts[name] = g;
   }
   if (parts.shell) parts.shell.visible = false;
-  return { root, parts, ...info, holds: HOLDS[id], materials: [...mats.values()] };
+  const more = fog && Object.keys(fitted).length ? buildFittings(id, fitted, shared, false) : null; if (more) root.add(more.root);
+  return { root, parts, ...info, holds: HOLDS[id], materials: [...mats.values(), ...(more?.materials ?? [])] };
 }
 
-function shape(id: WeaponId, fog: boolean): Built {
+/** `bare` leaves the iron sights off, under another sight. */
+function shape(id: WeaponId, fog: boolean, bare: boolean): Built {
   const kits = new Map<PartName, Kit>();
-  const spare = new Kit(), info = BUILD[id]((name) => { if (fog && name === 'shell') return spare; const p = fog ? 'body' : name; if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; });
+  const spare = new Kit(), info = BUILD[id]((name) => { if ((fog && name === 'shell') || (bare && name === 'irons')) return spare; const p = fog ? 'body' : name; if (!kits.has(p)) kits.set(p, new Kit()); return kits.get(p)!; });
   return { geo: [...kits].map(([n, k]) => [n, k.build()]), info };
 }

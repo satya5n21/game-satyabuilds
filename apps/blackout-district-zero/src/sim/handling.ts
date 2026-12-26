@@ -1,9 +1,9 @@
 import { approach, clamp, clamp01, lerp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
-import { MEDICAL, NOISE } from '../data/balance.ts';
+import { LONG_RELOAD, MEDICAL, NOISE, WEAR } from '../data/balance.ts';
 import { ITEMS, type ItemId } from '../data/items.ts';
 import type { ReloadSeq, WeaponId } from '../data/weapons.ts';
-import { type Magazine, type WeaponItem, chamberNext, estimate, makeMag } from './armoury.ts';
+import { type Magazine, type WeaponItem, chamberNext, estimate, isLong, makeMag } from './armoury.ts';
 import type { MechSound } from './events.ts';
 import { Carry, Grid, type Item, type Spot, magItem, weaponItem } from './inventory.ts';
 
@@ -27,6 +27,7 @@ export interface HandHost {
   /** 0 in the open, 1 with the muzzle pressed against a wall. */
   obstruction: number;
   crouch: number;
+  health: number;
   speed: number;
   airborne: boolean;
   shoot(item: WeaponItem, spread: number): void;
@@ -84,7 +85,7 @@ export class Handling {
   get weapon(): WeaponItem | null { return this.slung ? null : this.slot(this.active); }
   get mags(): Magazine[] { return this.carry.mags().map((i) => i.mag!); }
   get shells(): number { return this.carry.count('12ga'); }
-  get supplies(): { bandage: number; medkit: number } { return { bandage: this.carry.count('bandage'), medkit: this.carry.count('medkit') }; }
+  get supplies(): { bandage: number; medkit: number } { const c = this.carry; return { bandage: c.count('bandage') + c.count('dressing'), medkit: c.count('medkit') + c.count('traumaKit') }; }
 
   give(item: WeaponItem | null, slot: number): void { this.carry.slots[SLOT_IDS[slot]] = item ? weaponItem(item) : null; }
 
@@ -166,11 +167,11 @@ export class Handling {
     }
     if (this.wish && (this.free() || this.state === 'empty')) {
       const kind = this.wish.kind; this.wish = null;
-      const id = kind === 'food' ? this.carry.food()?.id : this.carry.count(kind) > 0 ? kind : undefined;
+      const id = kind === 'food' ? this.carry.food()?.id : this.carry.remedy(kind, h.health); this.carry.aid = null;
       const why = !id ? (kind === 'food' ? 'Nothing to eat' : `No ${MEDICAL[kind].name.toLowerCase()} left`) : h.canUse(kind);
       if (why || !id) { h.notice(why!); return; }
       this.using = { kind, id };
-      this.set('use', kind === 'food' ? ITEMS[id].food!.time : MEDICAL[kind].time);
+      this.set('use', kind === 'food' ? ITEMS[id].food!.time : MEDICAL[id as keyof typeof MEDICAL].time);
       h.mech(kind === 'food' ? 'rustle' : kind, NOISE.reload * 0.5);
       return;
     }
@@ -201,7 +202,8 @@ export class Handling {
     if (!best || best.rounds <= 0) { h.notice(best && this.carry.count(w.def.ammo) ? 'All magazines are empty. Refill them in the inventory' : 'No magazines left'); return; }
     if (w.mag && best.rounds <= w.mag.rounds) { h.notice('No fuller magazine'); return; }
     this.empty = !w.chambered;
-    this.seq = this.empty ? r.empty : r.tactical;
+    const q = this.empty ? r.empty : r.tactical, slow = LONG_RELOAD;
+    this.seq = isLong(best) ? { dur: q.dur * slow, magOut: q.magOut * slow, magIn: q.magIn * slow, ...(q.bolt !== undefined && { bolt: q.bolt * slow }) } : q;
     this.set('reload', this.seq.dur);
     // Resume an interrupted reload where the old magazine already left.
     if (!w.mag) this.t = this.seq.magOut;
@@ -315,7 +317,7 @@ export class Handling {
     const s = w.def.spread, a = this.ads;
     let v = lerp(s.hip, s.ads, a) + s.move * clamp01(h.speed / 4) * lerp(1, 0.4, a) + this.bloom * lerp(1, 0.45, a);
     if (h.airborne) v += 3;
-    v *= lerp(1, 0.78, h.crouch) * (1 + (1 - w.condition) * 0.6);
+    v *= lerp(1, 0.78, h.crouch) * (1 + (1 - w.condition) * WEAR.spread);
     return v;
   }
 
@@ -335,7 +337,7 @@ export class Handling {
     h.shoot(w, this.spread(w, h));
     this.shots++;
     this.sinceShot = 0;
-    w.condition = Math.max(0, w.condition - 0.00012 * (w.def.pellets > 1 ? 4 : 1));
+    w.condition = Math.max(0, w.condition - (w.def.pellets > 1 ? WEAR.shell : WEAR.shot));
     w.chambered = false;
     if (mode === 'pump') { if (w.tube > 0) this.pump = 0; else this.pump = -1; }
     else if (!chamberNext(w)) h.mech('boltLock', 3);
@@ -348,7 +350,7 @@ export class Handling {
     const i = this.shotIndex < n ? this.shotIndex : r.loopFrom + ((this.shotIndex - r.loopFrom) % (n - r.loopFrom));
     this.shotIndex++;
     this.bloom = clamp(this.bloom + w.def.spread.perShot, 0, w.def.spread.max);
-    const m = lerp(r.hipMul, 1, this.ads) * lerp(1, r.crouchMul, h.crouch) * (1 + (1 - w.condition) * 0.4);
+    const m = lerp(r.hipMul, 1, this.ads) * lerp(1, r.crouchMul, h.crouch) * (1 + (1 - w.condition) * WEAR.recoil);
     const [x, y] = r.pattern[i];
     h.kick((x + h.rng.gauss() * r.random * 0.6) * m, (y + h.rng.gauss() * r.random * 0.4) * m);
   }

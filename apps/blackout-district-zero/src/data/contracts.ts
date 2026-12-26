@@ -65,8 +65,6 @@ export const XP = { kill: 30, head: 15, container: 6, extract: 120, partial: 0.4
 /** Total experience needed for each level, from level 1. */
 export const LEVELS = [0, 500, 1200, 2100, 3200, 4600, 6300, 8300, 10600, 13200, 16200, 19600, 23400, 27600, 32200, 37200, 42600, 48400, 54600, 61200];
 export const levelOf = (xp: number): number => { let l = 1; while (l < LEVELS.length && xp >= LEVELS[l]) l++; return l; };
-/** Hardest contract offered at a level. */
-export const maxDifficulty = (level: number): 1 | 2 | 3 => (level >= 5 ? 3 : level >= 2 ? 2 : 1);
 
 export const EXTRACT = { seconds: 10 };
 /** Things to inspect in a search, and seconds for each and for a recording. */

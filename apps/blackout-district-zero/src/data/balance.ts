@@ -21,7 +21,16 @@ export const ARMOUR = {
 export const MEDICAL = {
   bandage: { name: 'Bandage', time: 2.6 },
   medkit: { name: 'Medkit', time: 4.6, heal: 65 },
+  dressing: { name: 'Pressure dressing', time: 1.4, heal: 15 },
+  traumaKit: { name: 'Trauma kit', time: 6, heal: 100 },
 };
+
+/** Condition lost by each shot, and how much wider and harder a worn-out weapon shoots. */
+export const WEAR = { shot: 0.0003, shell: 0.001, spread: 0.6, recoil: 0.4 };
+/** Changing to a long magazine takes this much longer. */
+export const LONG_RELOAD = 1.15;
+/** How much sooner enemies notice a light: the one on the shoulder and the one on a weapon. */
+export const LIGHT_SEEN = { shoulder: 1.5, weapon: 2 };
 
 export const BLEEDING = { minDamage: 20, chance: 0.4, perSecond: 1.1 };
 

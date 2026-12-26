@@ -11,11 +11,11 @@ Newest state first. Read this and [GAME_SPEC.md](GAME_SPEC.md) to continue; noth
 | 2 Satisfying combat | Built and tested by machine. No playtest result has been reported |
 | 3 Extraction loop | Done, acceptance test passes with real input (`tools/loop.ts`) |
 | 4 Full District Zero | Done, acceptance test passes with real input (`tools/crossing.ts`, `tools/district.ts`) |
-| 5 Progression | Not started |
+| 5 Progression | Done. A bot opens the Industrial Zone from a new save by really playing (`tools/career.ts`); screens and stations pass with real input (`tools/progress.ts`) |
 
-Milestones 3 and 4 began because the user asked for them, without feedback on the gunplay or the loop. The playtest list below is still open and covers Milestones 2 to 4.
+Milestones 3 to 5 began because the user asked for them, without feedback on the gunplay or the loop. The playtest list below is still open and covers Milestones 2 to 5.
 
-The Industrial Zone and the Underground Facility are locked in a normal game. Settings, Test, "Open every zone" opens them until Milestone 5 adds the progress that will.
+Story contracts open the Industrial Zone. The Underground Facility stays locked until the second half of the story (Milestone 6); Settings, Test, "Open every zone" opens both.
 
 Branch `blackout-district-zero`. The game is marked `planned` in `experiment.json`, so the hub does not link to it, and it is not part of `build:static`.
 
@@ -61,11 +61,11 @@ These run without errors, but only a person can say whether they are good. They 
 - Firefox and Safari (only Edge was used), high-refresh monitors
 - Any computer other than this one
 - Export and import of saves through the real file dialogs (the format itself is tested)
-- Economy over many deployments
+- Economy past the opening of the Industrial Zone
 
 ## Incomplete by design
 
-Attachments, repair, unlocks, hideout upgrades, story contracts and unlocking zones by progress (Milestone 5), grenades, two more primaries, Elite tier and bosses (6). Reputation is counted and shown, but does not unlock anything yet.
+The second half of the story and the way into the Underground Facility, grenades, two more primaries, Elite tier, bosses, two objective types and achievements (Milestone 6).
 
 ## Realism trial (after Milestone 4)
 
@@ -199,11 +199,9 @@ Script time is 3.1 ms (median) per frame and memory about 165 MB. Without a fram
 
 ## Next
 
-1. The user plays a few deployments and reports on the playtest list above.
-2. Tune gunplay, difficulty and pay from that.
-3. Milestone 5: the five stations with upgrades, attachments, condition and repair, economy, unlocks, reputation, unlocking zones, and the first half of the story.
-
-Scripts for checking: `tools/crossing.ts`, `district.ts`, `loop.ts`, `features.ts`, `playthrough.ts` (real input, dev server running), `deployments.ts` (bot, no screen), `perf.ts`, `hitches.ts`, `built.ts`.
+1. The user's playtest: gunplay, the loop, sounds and progression.
+2. Better-looking enemies, trees, sandbags and vans; enemy voices.
+3. Milestone 6.
 
 ## Recorded sounds (26 December 2026)
 
@@ -219,3 +217,25 @@ Scripts for checking: `tools/crossing.ts`, `district.ts`, `loop.ts`, `features.t
 **Notes**
 - The dev server stopped once while the page was being rebuilt, probably because it watched the raw files. It now ignores `assets-raw/`.
 - Still generated: enemy voices, wind, ricochets, bullets flying past, casings, alarm, interface. There is no music.
+
+## Progression (26 December 2026)
+
+**Implemented and tested**
+- **Stations** (`src/data/progress.ts`): Operations, Intelligence, Storage, Workshop and Medical, each at its own place in the shelter with its own screen and two upgrades paid in marks and salvaged finds.
+- **Attachments** (`src/data/attachments.ts`): twelve parts in seven slots, each with a gain and a cost. Each weapon takes its own set. Fitted parts change the numbers, the model in hand, the line of sight, the muzzle, the picture in the inventory, and (suppressor) the sound and how far enemies hear it. The weapon light replaces the shoulder light while a weapon is up.
+- **Extended magazines** are items of their own, because magazines are counted one by one. They are used by reloading, not fitted at the workshop, and take 15% longer.
+- **Condition:** 0.03% per shot (0.1% for a shell). Worn weapons spread and kick more, and never jam. The workshop repairs weapons and armour to 80%, or 100% from level 2.
+- **Money, level, reputation:** level decides what the supplier sells, money pays, reputation gives better pay, lower prices and riskier contracts. Tests check that nothing can be bought, repaired or made and sold at a profit.
+- **Story:** six contracts. The fifth, The Harrow Gate, opens the Industrial Zone.
+- **Saves** are version 3. Version 2 saves load with the new parts empty.
+- 91 tests, `features`, `loop`, `progress` and the build pass. 45 s of Downtown at 1080p Medium: 60 fps, one 50 ms frame, bot restarted once.
+
+**Found by playing whole careers with the bot** (`tools/career.ts [seed]`), and changed
+- The free kit had no pack, so a contract's medical case could never be picked up. The kit now has a day pack, and the deployment screen warns when there is no room.
+- Losing a weapon led to a long run of pistol-only deaths. After two losses in a row, with no long gun in the stash, the free kit includes a borrowed, worn Vesk-9 that cannot be sold. The spec's free loadout is only a pistol; this goes beyond it on purpose.
+- Low-risk contracts had about 13 to 16 enemies on the map, now about 6 to 8. Medium risk has one squad less nearby. Two story contracts went from medium to low risk.
+- After these, ten of ten careers opened the zone, in 11 to 29 deployments and 12 to 31 minutes in the field. The bot rushes and dies more than a careful person would; a person's numbers are unknown. It also takes loot without the search delay.
+
+**Limits of the tests:** `tools/progress.ts` gives itself money and finds, sets the first four story contracts as done, and marks the target as down instead of fighting. The career bot covers those parts, without a screen.
+
+**Untested:** how any of it feels, whether prices and upgrade costs are fun, how suppressed shots sound. The Industrial Zone's economy was not simulated. Not run: `crossing.ts`, Firefox, Safari.

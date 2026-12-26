@@ -38,7 +38,7 @@ export interface LampDef { pos: V3; color: [number, number, number]; power: numb
 export interface DoorDef { id: string; hinge: V3; width: number; height: number; yaw: number; swing: number; mat: 'wood' | 'steel'; open: boolean }
 export interface PaneDef { id: string; x: number; y: number; z: number; hx: number; hy: number; yaw: number }
 
-export type StationKind = 'ammo' | 'medical' | 'armour' | 'board' | 'missions' | 'stash' | 'supplier' | 'deploy' | 'range' | 'leave';
+export type StationKind = 'ammo' | 'medical' | 'armour' | 'board' | 'missions' | 'stash' | 'supplier' | 'deploy' | 'range' | 'leave' | 'archive' | 'workshop' | 'clinic';
 export interface StationDef { id: string; kind: StationKind; pos: V3 }
 export interface WeaponSpot { weapon: WeaponId; pos: V3; yaw: number; spareMags: number }
 

@@ -1,13 +1,14 @@
+import { PARTS, type PartId } from './attachments.ts';
 import { type AmmoId, WEAPONS, type WeaponId } from './weapons.ts';
 
 /** Everything that can be carried, stored, bought or sold. Sizes are in grid cells, weights in kg, values in marks. */
 export type Rarity = 'common' | 'uncommon' | 'rare';
-export type ItemKind = 'weapon' | 'magazine' | 'ammo' | 'medical' | 'food' | 'armour' | 'helmet' | 'rig' | 'backpack' | 'valuable' | 'contract';
+export type ItemKind = 'weapon' | 'magazine' | 'ammo' | 'medical' | 'food' | 'armour' | 'helmet' | 'rig' | 'backpack' | 'valuable' | 'contract' | 'attachment';
 
 export type ItemId =
-  | WeaponId | 'mag:ar6' | 'mag:vesk9' | 'mag:tarnp9' | '5.6mm' | '9mm' | '12ga'
-  | 'bandage' | 'medkit' | 'ration' | 'peaches' | 'cola'
-  | 'patrolVest' | 'ridgeHelmet' | 'chestRig' | 'assaultRig' | 'dayPack' | 'fieldPack'
+  | WeaponId | PartId | 'long:ar6' | 'long:vesk9' | 'long:tarnp9' | 'mag:ar6' | 'mag:vesk9' | 'mag:tarnp9' | '5.6mm' | '9mm' | '12ga'
+  | 'bandage' | 'medkit' | 'dressing' | 'traumaKit' | 'ration' | 'peaches' | 'cola'
+  | 'patrolVest' | 'plateVest' | 'ridgeHelmet' | 'chestRig' | 'assaultRig' | 'dayPack' | 'fieldPack'
   | 'watch' | 'necklace' | 'coins' | 'lighter' | 'phone' | 'camera' | 'laptop' | 'drive' | 'copper' | 'tools' | 'radio' | 'pills' | 'battery' | 'silverware' | 'whisky' | 'cash'
   | 'dossier' | 'medCase' | 'dogTag' | 'keyHollow' | 'keyMeridian';
 
@@ -24,6 +25,9 @@ export interface ItemDef {
   text: string;
   weapon?: WeaponId;
   ammo?: AmmoId;
+  /** Rounds a magazine holds, when it is not the weapon's usual one. */
+  rounds?: number;
+  part?: PartId;
   /** Full durability of armour. */
   durability?: number;
   /** Storage inside rigs and backpacks. */
@@ -40,15 +44,21 @@ const list: ItemDef[] = [
   { id: 'mag:ar6', name: 'AR-6 magazine', kind: 'magazine', w: 1, h: 2, weight: 0.12, value: 40, rarity: 'common', stack: 1, weapon: 'ar6', text: 'Holds 30 rounds of 5.6mm.' },
   { id: 'mag:vesk9', name: 'Vesk-9 magazine', kind: 'magazine', w: 1, h: 2, weight: 0.12, value: 34, rarity: 'common', stack: 1, weapon: 'vesk9', text: 'Holds 32 rounds of 9mm.' },
   { id: 'mag:tarnp9', name: 'Tarn P9 magazine', kind: 'magazine', w: 1, h: 1, weight: 0.1, value: 20, rarity: 'common', stack: 1, weapon: 'tarnp9', text: 'Holds 15 rounds of 9mm.' },
+  { id: 'long:ar6', name: 'AR-6 long magazine', kind: 'magazine', w: 1, h: 2, weight: 0.24, value: 170, rarity: 'uncommon', stack: 1, weapon: 'ar6', rounds: 45, text: 'Holds 45 rounds of 5.6mm. Heavier, and slower to change.' },
+  { id: 'long:vesk9', name: 'Vesk-9 long magazine', kind: 'magazine', w: 1, h: 2, weight: 0.22, value: 140, rarity: 'uncommon', stack: 1, weapon: 'vesk9', rounds: 46, text: 'Holds 46 rounds of 9mm. Heavier, and slower to change.' },
+  { id: 'long:tarnp9', name: 'Tarn P9 long magazine', kind: 'magazine', w: 1, h: 2, weight: 0.16, value: 80, rarity: 'uncommon', stack: 1, weapon: 'tarnp9', rounds: 22, text: 'Holds 22 rounds of 9mm. Sticks out of the grip, and slower to change.' },
   { id: '5.6mm', name: '5.6mm rounds', kind: 'ammo', w: 1, h: 1, weight: 0.012, value: 3, rarity: 'common', stack: 60, ammo: '5.6mm', text: 'Rifle ammunition for the AR-6. Goes into magazines.' },
   { id: '9mm', name: '9mm rounds', kind: 'ammo', w: 1, h: 1, weight: 0.008, value: 2, rarity: 'common', stack: 60, ammo: '9mm', text: 'Fits Vesk-9 and Tarn P9 magazines.' },
   { id: '12ga', name: '12 gauge shells', kind: 'ammo', w: 1, h: 1, weight: 0.045, value: 7, rarity: 'common', stack: 20, ammo: '12ga', text: 'Buckshot for the Brack 12. Loaded straight from the pouch.' },
   { id: 'bandage', name: 'Bandage', kind: 'medical', w: 1, h: 1, weight: 0.05, value: 35, rarity: 'common', stack: 3, text: 'Stops bleeding. Does not restore health.' },
   { id: 'medkit', name: 'Medkit', kind: 'medical', w: 2, h: 1, weight: 0.6, value: 180, rarity: 'uncommon', stack: 1, text: 'Restores 65 health. Takes a few seconds, so find cover first.' },
+  { id: 'dressing', name: 'Pressure dressing', kind: 'medical', w: 1, h: 1, weight: 0.08, value: 80, rarity: 'uncommon', stack: 2, text: 'Stops bleeding in half the time of a bandage and restores 15 health.' },
+  { id: 'traumaKit', name: 'Trauma kit', kind: 'medical', w: 2, h: 1, weight: 0.9, value: 460, rarity: 'rare', stack: 1, text: 'Restores full health and stops bleeding. Takes longer than a medkit.' },
   { id: 'ration', name: 'Ration bar', kind: 'food', w: 1, h: 1, weight: 0.1, value: 25, rarity: 'common', stack: 2, food: { time: 2.4, lasts: 150, regen: 1.3, use: 0.85 }, text: 'Civil defence issue. Better stamina for two and a half minutes.' },
   { id: 'peaches', name: 'Tinned peaches', kind: 'food', w: 1, h: 1, weight: 0.45, value: 45, rarity: 'common', stack: 1, food: { time: 3.6, lasts: 300, regen: 1.45, use: 0.75 }, text: 'Heavy, sweet and worth it. Better stamina for five minutes.' },
   { id: 'cola', name: 'Tin of cola', kind: 'food', w: 1, h: 1, weight: 0.35, value: 30, rarity: 'common', stack: 1, food: { time: 1.8, lasts: 100, regen: 1.6, use: 0.8 }, text: 'Quick to drink. Much better stamina for a short while.' },
   { id: 'patrolVest', name: 'Patrol vest', kind: 'armour', w: 3, h: 3, weight: 4, value: 620, rarity: 'uncommon', stack: 1, durability: 90, text: 'Plates front and back. Halves torso damage until it is worn out.' },
+  { id: 'plateVest', name: 'Rampart plate carrier', kind: 'armour', w: 3, h: 3, weight: 7.5, value: 1500, rarity: 'rare', stack: 1, durability: 170, text: 'Contractor issue. Lasts nearly twice as long as a patrol vest, and you feel every kilo of it.' },
   { id: 'ridgeHelmet', name: 'Ridge helmet', kind: 'helmet', w: 2, h: 2, weight: 1.3, value: 380, rarity: 'uncommon', stack: 1, durability: 60, text: 'Army shell with the unit marks ground off. Can turn a fatal head hit into a bad one.' },
   { id: 'chestRig', name: 'Chest rig', kind: 'rig', w: 3, h: 2, weight: 0.6, value: 160, rarity: 'common', stack: 1, holds: [5, 2], text: 'Ten pouches across the chest.' },
   { id: 'assaultRig', name: 'Assault rig', kind: 'rig', w: 3, h: 2, weight: 1, value: 420, rarity: 'uncommon', stack: 1, holds: [6, 3], text: 'Eighteen pouches. Made for people who expect a long day.' },
@@ -75,13 +85,27 @@ const list: ItemDef[] = [
   { id: 'dogTag', name: 'Identity tag', kind: 'contract', w: 1, h: 1, weight: 0.02, value: 0, rarity: 'rare', stack: 1, text: 'Proof for the client. The unit number has been scratched out.' },
   { id: 'keyHollow', name: 'Grate key', kind: 'contract', w: 1, h: 1, weight: 0.05, value: 0, rarity: 'uncommon', stack: 1, text: 'Hollow Road paints its keys yellow. This one opens the culvert behind the relay mast.' },
   { id: 'keyMeridian', name: 'Meridian pass', kind: 'contract', w: 1, h: 1, weight: 0.02, value: 0, rarity: 'uncommon', stack: 1, text: 'Plastic card, no photograph. Opens the barrier at the guarded dock.' },
+  ...([
+    ['redDot', 'Pinlight red dot', 1, 1, 420, 'uncommon', 'A small tube with a dot in it. Put the dot on the problem.'],
+    ['holo', 'Halden holographic sight', 2, 1, 760, 'uncommon', 'Wide window with a ring and dot.'],
+    ['scope', 'Tern scope', 2, 1, 1250, 'rare', 'Hunting glass on a service mount. Three times magnification.'],
+    ['silencer56', '5.6mm suppressor', 2, 1, 980, 'rare', 'Screws on in place of the flash hider. Still loud, but not from far away.'],
+    ['silencer9', '9mm suppressor', 2, 1, 640, 'uncommon', 'Fits the Vesk-9 and the Tarn P9.'],
+    ['heavyBarrel', 'Heavy barrel', 3, 1, 1100, 'rare', 'Match barrel for the AR-6 with the maker\'s name filed off.'],
+    ['choke', 'Full choke', 1, 1, 420, 'uncommon', 'Threads into the Brack 12 and keeps the shot together for longer.'],
+    ['tubeExt', 'Tube extension', 2, 1, 480, 'uncommon', 'Two more shells under the barrel of the Brack 12.'],
+    ['foregrip', 'Angled foregrip', 1, 1, 360, 'uncommon', 'Something to pull against. Fits the AR-6.'],
+    ['heavyStock', 'Weighted stock', 2, 1, 620, 'uncommon', 'Cheek riser and a lead insert for the AR-6.'],
+    ['recoilPad', 'Recoil pad', 1, 1, 260, 'common', 'Thick rubber for the end of the Brack 12.'],
+    ['weaponLight', 'Weapon light', 1, 1, 300, 'uncommon', 'Clamps on any weapon. Uses the flashlight key.'],
+  ] as const).map(([id, name, w, h, value, rarity, text]): ItemDef => ({ id, name, kind: 'attachment', w, h, weight: PARTS[id].weight, value, rarity, stack: 1, part: id, text })),
 ];
 
 export const ITEMS = Object.fromEntries(list.map((d) => [d.id, d])) as Record<ItemId, ItemDef>;
 export const ITEM_IDS = list.map((d) => d.id);
 export const isItemId = (v: unknown): v is ItemId => typeof v === 'string' && Object.hasOwn(ITEMS, v);
 export const KIND_LABEL: Record<ItemKind, string> = {
-  weapon: 'Weapon', magazine: 'Magazine', ammo: 'Ammunition', medical: 'Medical', food: 'Food', armour: 'Body armour', helmet: 'Helmet', rig: 'Rig', backpack: 'Backpack', valuable: 'Valuable', contract: 'Contract item',
+  weapon: 'Weapon', magazine: 'Magazine', ammo: 'Ammunition', medical: 'Medical', food: 'Food', armour: 'Body armour', helmet: 'Helmet', rig: 'Rig', backpack: 'Backpack', valuable: 'Valuable', contract: 'Contract item', attachment: 'Attachment',
 };
 
 export type SlotId = 'primary1' | 'primary2' | 'sidearm' | 'helmet' | 'armour' | 'rig' | 'backpack';
@@ -99,10 +123,10 @@ export const SLOTS: { id: SlotId; label: string; takes: (d: ItemDef) => boolean 
 export const POCKETS: [number, number] = [6, 2];
 export const STASH: [number, number] = [10, 30];
 
-/** What the supplier in the hideout sells, and the share of an item's value paid and charged. The full economy comes later. */
+/** What the supplier in the hideout sells, and the share of an item's value paid and charged. `progress.ts` says from which level. */
 export const TRADE = {
   buy: 1.35, sell: 0.55,
-  stock: ['bandage', 'medkit', '9mm', '5.6mm', '12ga', 'mag:tarnp9', 'mag:vesk9', 'mag:ar6', 'tarnp9', 'brack12', 'vesk9', 'ar6', 'patrolVest', 'ridgeHelmet', 'chestRig', 'assaultRig', 'dayPack', 'fieldPack', 'ration'] as ItemId[],
+  stock: ['bandage', 'medkit', '9mm', '5.6mm', '12ga', 'mag:tarnp9', 'mag:vesk9', 'mag:ar6', 'tarnp9', 'brack12', 'vesk9', 'ar6', 'patrolVest', 'ridgeHelmet', 'chestRig', 'assaultRig', 'dayPack', 'fieldPack', 'ration', 'plateVest', 'redDot', 'holo', 'scope', 'silencer9', 'silencer56', 'foregrip', 'heavyStock', 'heavyBarrel', 'recoilPad', 'choke', 'tubeExt', 'weaponLight', 'long:tarnp9', 'long:vesk9', 'long:ar6'] as ItemId[],
   /** Ammunition is sold by the box. */
   bundle: { '9mm': 30, '5.6mm': 30, '12ga': 10 } as Partial<Record<ItemId, number>>,
 };

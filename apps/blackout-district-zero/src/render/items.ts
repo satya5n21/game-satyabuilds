@@ -1,5 +1,8 @@
 import { AmbientLight, type BufferGeometry, Color, DirectionalLight, Group, HemisphereLight, LinearSRGBColorSpace, Mesh, MeshStandardMaterial, OrthographicCamera, Scene, type Texture, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { type Fitted, PARTS, type PartId } from '../data/attachments.ts';
+import type { WeaponId } from '../data/weapons.ts';
 import { ITEMS, ITEM_IDS, type ItemId } from '../data/items.ts';
+import { partShape } from './attachments.ts';
 import { type Finish, Kit } from './kit.ts';
 import { type Shared, finish } from './materials.ts';
 import { buildWeapon } from './weapons.ts';
@@ -9,7 +12,13 @@ const LIE: Vec = [0, 0, Math.PI / 2];
 
 /** Models of everything that is not a weapon, lying on the ground at the origin. Front is +Z. */
 function model(id: ItemId, k: Kit): void {
+  if (Object.hasOwn(PARTS, id)) { k.push(0, 0.022, 0, id === 'recoilPad' ? 0 : Math.PI / 2); partShape(id as PartId, k); k.pop(); return; }
   switch (id) {
+    case 'long:ar6': for (let i = 0; i < 6; i++) k.box('matte', 0x2f3329, [0.004 * i * i * 0.5, 0.012, 0.115 - i * 0.046], [0.062, 0.024, 0.05], [0, -0.05 * i, 0]); k.cyl('metal', 0xb08a48, [0, 0.013, 0.143], 0.0055, 0.05, 10, LIE); break;
+    case 'long:vesk9': k.box('matte', 0x26292a, [0, 0.013, 0], [0.036, 0.024, 0.3]); k.box('matte', 0x6a5d3c, [0, 0.013, -0.156], [0.044, 0.03, 0.02]); k.cyl('metal', 0xb08a48, [0, 0.014, 0.156], 0.005, 0.03, 10, LIE); break;
+    case 'long:tarnp9': k.box('metal', 0x3a3d3f, [0, 0.012, 0], [0.034, 0.022, 0.15]); k.box('matte', 0x191b1c, [0, 0.012, -0.075], [0.046, 0.028, 0.05]); k.cyl('metal', 0xb08a48, [0, 0.013, 0.078], 0.005, 0.026, 10, LIE); break;
+    case 'dressing': k.bevel('matte', 0x5d6a4c, [0, 0.016, 0], [0.1, 0.03, 0.08], 0.006); k.box('matte', 0xd6d1c4, [0, 0.0315, 0], [0.055, 0.001, 0.016]); k.box('matte', 0xd6d1c4, [0, 0.0315, 0], [0.016, 0.001, 0.05]); break;
+    case 'traumaKit': k.bevel('matte', 0x2f3a33, [0, 0.055, 0], [0.27, 0.11, 0.17], 0.016); k.box('matte', 0xd6d1c4, [0, 0.1105, 0], [0.08, 0.002, 0.024]); k.box('matte', 0xd6d1c4, [0, 0.1105, 0], [0.024, 0.002, 0.08]); for (const x of [-0.09, 0.09]) k.box('matte', 0x171a18, [x, 0.056, 0], [0.024, 0.114, 0.176]); break;
     case 'mag:ar6': k.push(0, 0.012, 0); for (let i = 0; i < 4; i++) k.box('matte', 0x2a2d2b, [0.006 * i * i * 0.5, 0, 0.07 - i * 0.046], [0.062, 0.024, 0.05], [0, -0.07 * i, 0]); k.box('matte', 0x202322, [0.03, 0, -0.095], [0.07, 0.028, 0.012], [0, -0.25, 0]); k.box('metal', 0xb08a48, [0, 0.002, 0.099], [0.045, 0.012, 0.012]); k.pop(); break;
     case 'mag:vesk9': k.box('matte', 0x26292a, [0, 0.013, 0], [0.036, 0.024, 0.2]); k.box('matte', 0x1b1d1e, [0, 0.013, -0.104], [0.042, 0.028, 0.012]); k.cyl('metal', 0xb08a48, [0, 0.014, 0.106], 0.005, 0.022, 8, LIE); for (let i = 0; i < 4; i++) k.box('matte', 0x101112, [0, 0.0255, -0.06 + i * 0.04], [0.006, 0.001, 0.012]); break;
     case 'mag:tarnp9': k.box('metal', 0x3a3d3f, [0, 0.012, 0], [0.034, 0.022, 0.1], [0, 0.1, 0]); k.box('matte', 0x191b1c, [-0.005, 0.012, -0.053], [0.044, 0.026, 0.01], [0, 0.1, 0]); k.cyl('metal', 0xb08a48, [0.005, 0.014, 0.054], 0.005, 0.02, 8, LIE); break;
@@ -24,6 +33,9 @@ function model(id: ItemId, k: Kit): void {
     case 'ration': k.bevel('paint', 0x6f6a42, [0, 0.012, 0], [0.06, 0.022, 0.13], 0.006); k.box('matte', 0xc9c2a4, [0, 0.0235, 0], [0.045, 0.001, 0.07]); for (const z of [-0.068, 0.068]) k.box('paint', 0x8a8454, [0, 0.012, z], [0.062, 0.004, 0.012]); break;
     case 'peaches': k.cyl('metal', 0xa9aba6, [0, 0.055, 0], 0.042, 0.11, 22); k.cyl('matte', 0xc07a34, [0, 0.055, 0], 0.0425, 0.085, 22); k.box('matte', 0xe0c890, [0, 0.055, 0.0425], [0.045, 0.045, 0.002]); break;
     case 'cola': k.cyl('paint', 0x8a2420, [0, 0.055, 0], 0.031, 0.1, 22); k.cyl('metal', 0xb8bab6, [0, 0.109, 0], 0.031, 0.01, 22, [0, 0, 0], 0.026); k.box('matte', 0xd6d1c4, [0, 0.055, 0.0312], [0.018, 0.075, 0.001]); break;
+    case 'plateVest':
+      k.bevel('matte', 0x5b5f62, [0, 0.055, 0.02], [0.46, 0.1, 0.44], 0.03); k.bevel('matte', 0x3c4043, [0, 0.115, 0.03], [0.3, 0.03, 0.32], 0.01); for (const x of [-0.14, 0.14]) k.bevel('matte', 0x4c5053, [x, 0.055, -0.24], [0.1, 0.06, 0.16], 0.015); for (const x of [-0.26, 0.26]) k.bevel('matte', 0x4c5053, [x, 0.055, 0.06], [0.07, 0.08, 0.26], 0.012);
+      for (let i = 0; i < 5; i++) k.box('matte', 0x2c2f31, [0, 0.131, -0.07 + i * 0.05], [0.26, 0.003, 0.018]); break;
     case 'patrolVest':
       k.bevel('matte', 0x3f4637, [0, 0.05, 0.02], [0.44, 0.09, 0.42], 0.035); for (const x of [-0.13, 0.13]) k.bevel('matte', 0x363c30, [x, 0.05, -0.23], [0.09, 0.05, 0.16], 0.015); for (let i = 0; i < 4; i++) k.box('matte', 0x2a2f26, [0, 0.097, -0.06 + i * 0.055], [0.36, 0.004, 0.022]);
       for (const x of [-0.12, 0, 0.12]) k.bevel('matte', 0x474e3d, [x, 0.108, 0.17], [0.1, 0.05, 0.12], 0.012); break;
@@ -78,17 +90,21 @@ export function buildItem(id: ItemId, shared: Shared): { root: Group; materials:
 const STANDING = new Set<ItemId>(['peaches', 'cola', 'lighter', 'camera', 'radio', 'pills', 'battery', 'whisky', 'copper', 'laptop', 'ridgeHelmet']);
 
 /** Draws a picture of every item for the inventory. Returns image addresses by item. */
-export function drawIcons(renderer: WebGLRenderer, environment: Texture, shared: Shared): Record<ItemId, string> {
-  const CELL = 64, scene = new Scene(), cam = new OrthographicCamera(), out = {} as Record<ItemId, string>, key = new DirectionalLight(0xfff2de, 3.1), rim = new DirectionalLight(0xa8c4e0, 1.5);
+export const drawIcons = (renderer: WebGLRenderer, environment: Texture, shared: Shared): Record<ItemId, string> => draw(renderer, environment, shared, ITEM_IDS, 64, {});
+/** One weapon with what is fitted to it, larger. */
+export const drawWeapon = (renderer: WebGLRenderer, environment: Texture, shared: Shared, id: WeaponId, parts: Fitted): string => draw(renderer, environment, shared, [id], ITEMS[id].w > 3 ? 150 : 190, parts)[id];
+
+function draw(renderer: WebGLRenderer, environment: Texture, shared: Shared, ids: ItemId[], CELL: number, parts: Fitted): Record<ItemId, string> {
+  const scene = new Scene(), cam = new OrthographicCamera(), out = {} as Record<ItemId, string>, key = new DirectionalLight(0xfff2de, 3.1), rim = new DirectionalLight(0xa8c4e0, 1.5);
   scene.environment = environment; scene.environmentIntensity = 0.7;
   key.position.set(-2, 4, 3); rim.position.set(3, 2, -3); scene.add(key, rim, new AmbientLight(0xffffff, 0.5), new HemisphereLight(0xffffff, 0x404040, 0.6));
   const plain = (kind: string): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness: kind === 'metal' ? 0.42 : kind === 'paint' ? 0.5 : 0.85, metalness: kind === 'metal' ? 0.6 : 0 });
   const materials = { matte: plain('matte'), paint: plain('paint'), metal: plain('metal'), glow: plain('glow') }, canvas = document.createElement('canvas'), c2d = canvas.getContext('2d')!;
   const was = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), space: renderer.outputColorSpace, auto: renderer.shadowMap.enabled };
   renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = LinearSRGBColorSpace;
-  for (const id of ITEM_IDS) {
+  for (const id of ids) {
     const d = ITEMS[id], root = new Group(), w = d.w * CELL, h = d.h * CELL, dir = d.weapon && d.kind === 'weapon' ? new Vector3(1, 0.12, 0.05) : STANDING.has(id) ? new Vector3(0.42, 0.5, 1) : new Vector3(0.12, 1, 0.42);
-    if (d.kind === 'weapon') { const m = buildWeapon(d.weapon!, shared, true); m.root.traverse((o) => { if (o instanceof Mesh) { const metal = (o.material as MeshStandardMaterial).metalness > 0.4; o.material = metal ? materials.metal : materials.matte; } }); root.add(m.root); }
+    if (d.kind === 'weapon') { const m = buildWeapon(d.weapon!, shared, true, parts); m.root.traverse((o) => { if (o instanceof Mesh) { const metal = (o.material as MeshStandardMaterial).metalness > 0.4; o.material = metal ? materials.metal : materials.matte; } }); root.add(m.root); }
     else for (const [kind, geo] of shapes(id)) root.add(new Mesh(geo, materials[kind]));
     scene.add(root); root.updateMatrixWorld(true);
     // Fit the view to the shape as seen from here.

@@ -76,9 +76,9 @@ export class Effects {
   }
 
   /** Player's own shot: light, smoke and a casing. */
-  playerShot(muzzle: Vector3, dir: V3, weapon: WeaponId): void {
+  playerShot(muzzle: Vector3, dir: V3, weapon: WeaponId, quiet = false): void {
     const big = weapon === 'brack12' ? 1.7 : weapon === 'ar6' ? 1.1 : 0.75;
-    this.light(muzzle, 9 * big);
+    this.light(muzzle, 9 * big * (quiet ? 0.12 : 1));
     for (let i = 0; i < 3 * big; i++) this.bit({ p: muzzle.clone().add(rnd(0.02)), v: new Vector3(dir.x, dir.y, dir.z).multiplyScalar(1.6 + Math.random() * 2.4).add(rnd(0.35)), life: 0.5 + Math.random() * 0.5, size: 0.07 * big, grow: 0.62 * big, color: new Color(0.42, 0.4, 0.38), alpha: 0.1, drag: 4, gravity: -0.25, spin: Math.random() * 6 });
   }
 

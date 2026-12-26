@@ -10,7 +10,7 @@ import type { GameSim } from './game.ts';
 import { makeItem } from './inventory.ts';
 import type { Machine } from './machines.ts';
 
-export interface MissionPlan { contract: Contract; entry: string; condition?: ConditionId; zones?: ZoneId[] }
+export interface MissionPlan { contract: Contract; entry: string; condition?: ConditionId; zones?: ZoneId[]; /** Somebody keeps one more free way out open. */ informant?: boolean }
 export interface Goal { text: string; done: boolean; optional: boolean }
 /** A way out as the player knows it. */
 export interface Way { exit: ExtractionDef; open: boolean; text: string }
@@ -49,7 +49,7 @@ export class Mission {
     this.entry = L.entries!.find((e) => e.id === plan.entry) ?? L.entries![0];
     this.place = L.places!.find((p) => p.id === c.place)!; this.zone = this.place.zone ?? 'downtown';
     this.startValue = g.player.carry.value();
-    this.exits = this.chooseExits(L.extractions!);
+    this.exits = this.chooseExits(L.extractions!, !!plan.informant);
     for (const e of this.exits) if (e.needs) this.addLock(e);
     if (c.item) for (const i of c.spots) g.place(makeItem(c.item), this.place.items[i], g.rng.range(-0.5, 0.5));
     if (c.type === 'search') c.spots.forEach((i, k) => {
@@ -70,13 +70,14 @@ export class Mission {
   }
 
   /** Several ways out in the contract's zone, one in every open zone beside it and one where the player came in. At least one is free. */
-  private chooseExits(all: ExtractionDef[]): ExtractionDef[] {
+  private chooseExits(all: ExtractionDef[], informant: boolean): ExtractionDef[] {
     const { rng, zones } = this.g, away = (e: ExtractionDef): boolean => dist2d(e.pos, this.entry.pos) > 24, out: ExtractionDef[] = [], add = (e: ExtractionDef | undefined): void => { if (e && !out.includes(e)) out.push(e); };
     const of = (z: ZoneId, hard: boolean): ExtractionDef[] => rng.shuffle(all.filter((e) => (e.zone ?? 'downtown') === z && !!e.needs === hard && away(e)));
     const free = of(this.zone, false); add(free[0]); if (rng.chance(0.45)) add(free[1]);
     add(of(this.zone, true)[0]);
     for (const z of new Set<ZoneId>([this.entry.zone ?? this.zone, ...ZONES[this.zone].next])) if (z !== this.zone && zones.includes(z)) add(of(z, rng.chance(0.3))[0]);
     if (out.length < 2) add(free[1]);
+    if (informant) add(free.find((e) => !out.includes(e)));
     return out;
   }
 
@@ -103,13 +104,13 @@ export class Mission {
   groups(): GroupDef[] {
     const { rng, zones } = this.g, d = this.contract.difficulty, near = (q: GroupDef, p: { x: number; z: number }): number => Math.min(...q.routes.flat().map((r) => Math.hypot(r.x - p.x, r.z - p.z)));
     const open = this.g.level.groups.filter((q) => zones.includes(q.zone ?? 'downtown') && near(q, this.entry.pos) > 24), here = open.filter((q) => (q.zone ?? 'downtown') === this.zone), home = [...here].sort((a, b) => near(a, this.place.centre) - near(b, this.place.centre))[0];
-    const picked = [home, ...rng.shuffle(here.filter((q) => q !== home))].slice(0, d + (this.zone === 'forest' || this.zone === 'underground' ? 2 : 3));
-    const tier = (t: TierId): TierId => (t === 'soldier' && rng.chance(ZONES[this.zone].green / d ** 1.4) && (d === 1 || this.zone === 'forest') ? 'guard' : d === 3 && t === 'guard' && rng.chance(0.5) ? 'soldier' : t);
+    const picked = [home, ...rng.shuffle(here.filter((q) => q !== home))].slice(0, d === 1 ? 2 : d === 2 ? 4 : this.zone === 'forest' || this.zone === 'underground' ? 5 : 6);
+    const tier = (t: TierId): TierId => (t === 'soldier' && rng.chance(d === 1 ? 0.85 : ZONES[this.zone].green / d ** 1.4) && (d === 1 || this.zone === 'forest') ? 'guard' : d === 3 && t === 'guard' && rng.chance(0.5) ? 'soldier' : t);
     const out: GroupDef[] = picked.map((q) => ({ ...q, members: q.members.map((m) => ({ ...m, tier: tier(m.tier), weapon: undefined })) }));
     if (this.contract.type === 'eliminate') out.push({ squad: 'officer', zone: this.zone, faction: ZONES[this.zone].faction, members: [{ tier: 'soldier', weapon: this.zone === 'forest' ? 'vesk9' : 'ar6', name: this.contract.target }, { tier: d > 1 ? 'soldier' : 'guard' }], routes: this.place.officer! });
     // The other zones are inhabited too, most of all beside this one.
     let crowd = out.reduce((n, q) => n + q.members.length, 0);
-    for (const z of zones) if (z !== this.zone) for (const q of rng.shuffle(open.filter((x) => (x.zone ?? 'downtown') === z)).slice(0, ZONES[this.zone].next.includes(z) || z === this.entry.zone ? 3 : 1)) if (crowd + q.members.length <= CROWD) { out.push(q); crowd += q.members.length; }
+    for (const z of zones) if (z !== this.zone) for (const q of rng.shuffle(open.filter((x) => (x.zone ?? 'downtown') === z)).slice(0, d > 1 && (ZONES[this.zone].next.includes(z) || z === this.entry.zone) ? d : 1)) if (crowd + q.members.length <= CROWD) { out.push(q); crowd += q.members.length; }
     return out;
   }
   /** One member of every squad in a zone carries what its locked way out needs. */

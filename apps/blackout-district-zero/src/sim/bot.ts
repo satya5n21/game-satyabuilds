@@ -3,6 +3,7 @@ import type { ExtractionDef } from '../levels/types.ts';
 import { SIGHT } from './collision.ts';
 import type { GameSim } from './game.ts';
 import { type PlayerInput, idleInput } from './player.ts';
+import { ITEMS } from '../data/items.ts';
 
 /** What a deployment asks for next, and how close is close enough. */
 interface Errand { pos: V3; near: number; pick: boolean }
@@ -24,6 +25,9 @@ export class Bot {
   private out: ExtractionDef | null = null;
   /** Turning speed in radians per second. */
   skill = 5;
+  /** Plays like someone who wants to keep what they carry: breaks contact to heal and reload, waits in cover, and takes weapons and loot from the fallen. */
+  careful = false;
+  private hide: V3 | null = null; private wait = 0; private wait2 = 14; private side = -1; private poor = false; private tried = new Set<number | string>();
 
   drive(g: GameSim, dt: number): PlayerInput {
     const p = g.player, h = p.hands, i = idleInput();
@@ -36,11 +40,27 @@ export class Bot {
       const d = dist(e.pos, p.pos);
       if (d < fd && d < 60 && g.world.clear(eye, { x: e.pos.x, y: e.pos.y + (e.crouch > 0.5 ? 0.9 : 1.3), z: e.pos.z }, SIGHT)) { fd = d; foe = e; }
     }
-    if (h.weapon && h.active === 2 && h.slots[0]) i.slot = 0;
+    if (h.weapon && h.active === 2 && h.slots[0] && (h.slots[0].chambered || h.slots[0].tube || h.slots[0].mag?.rounds || h.spareRounds(h.slots[0]))) i.slot = 0;
     if (h.weapon && !h.weapon.chambered && h.spareRounds(h.weapon) === 0 && h.state === 'ready') i.slot = h.active === 0 && h.slots[1] ? 1 : 2;
 
     this.errand = g.mission ? this.next(g) : null;
     if ((g.mission?.leaving || g.working) && !foe) { this.path = []; return i; }
+    if (this.careful) {
+      const weak = p.health < 50 || p.bleeding || h.state === 'reload' || h.state === 'use' || (h.weapon?.mag ? h.weapon.mag.rounds === 0 && h.spareRounds(h.weapon) > 0 : false);
+      if (foe && weak && !this.hide) {
+        const at = { x: foe.pos.x, y: foe.pos.y + 1.5, z: foe.pos.z }, spots = g.nav.within(p.pos, 9, 1.5).map((n) => g.nav.pos(n)).filter((q) => !g.world.clear(at, { x: q.x, y: q.y + 1.3, z: q.z }, SIGHT)).sort((a, b) => dist2d(a, p.pos) - dist2d(b, p.pos));
+        if (spots[0]) { this.hide = spots[0]; this.path = g.nav.path(p.pos, spots[0]) ?? []; this.wait = 5; }
+      }
+      if (this.hide) {
+        this.wait -= dt; const there = dist2d(this.hide, p.pos) < 0.6, n = this.path[0];
+        if (n && !there) { if (dist2d(n, p.pos) < 0.45) this.path.shift(); const rel = wrapAngle(yawOf(sub(n, p.pos)) - p.yaw); i.forward = Math.cos(rel); i.right = -Math.sin(rel); }
+        if (this.wait <= 0 || (there && foe)) this.hide = null;
+        else if (!foe) {
+          if (h.state === 'ready') { if (p.bleeding && h.supplies.bandage) i.bandage = true; else if (p.health < 60 && h.supplies.medkit) i.medkit = true; else if (h.weapon && h.spareRounds(h.weapon) && (h.weapon.mag ? h.weapon.mag.rounds < h.weapon.def.capacity * 0.6 : h.weapon.tube < 4)) i.reload = true; else if (there) this.hide = null; }
+          i.crouch = there; return i;
+        }
+      }
+    }
     if (foe) {
       const aim = sub({ x: foe.pos.x, y: foe.pos.y + (foe.crouch > 0.5 ? 0.85 : 1.25), z: foe.pos.z }, eye);
       const dy = angleDelta(p.yaw, yawOf(aim)), dp = pitchOf(aim) - p.pitch, s = this.skill * dt;
@@ -92,6 +112,20 @@ export class Bot {
 
   private next(g: GameSim): Errand | null {
     const m = g.mission!, c = m.contract, p = g.player.pos;
+    if (this.careful) {
+      // One thing at a time, and never for long: something out of reach is left alone.
+      const h = g.player.hands, armed = !!(h.slots[0] || h.slots[1]);
+      if (g.time < 0.1) this.poor = !armed;
+      const gun = armed ? null : g.pickups.filter((q) => !q.taken && q.item.weapon?.def.slot === 'primary' && !this.tried.has(q.id) && dist2d(q.pos, p) < 25 && Math.abs(q.pos.y - p.y) < 1.5).sort((a, b) => dist2d(a.pos, p) - dist2d(b.pos, p))[0];
+      if (gun) {
+        if (this.side !== gun.id) { this.side = gun.id; this.wait2 = 14; }
+        this.wait2 -= 1 / 60; if (this.wait2 < 0) { this.tried.add(gun.id); this.goal = null; } else return { pos: gun.pos, near: 1.35, pick: true };
+      }
+      // What it passes close by is taken without the search, which is all the economy needs to know.
+      for (const q of g.stashes) if (!this.tried.has(q.id) && dist2d(q.pos, p) < 2.2 && Math.abs(q.pos.y - p.y) < 1.5) { this.tried.add(q.id); for (const it of [...q.grid.items]) if (['valuable', 'medical', 'attachment', 'food', 'magazine'].includes(ITEMS[it.id].kind) && ITEMS[it.id].w * ITEMS[it.id].h <= 2 && h.carry.weight() < 16 && h.carry.take(it)) q.grid.remove(it); }
+      // Came with a pistol and has a real weapon now: that is worth more than the contract.
+      if (this.poor && armed && !m.primaryDone()) { const out = this.out ??= m.exits.filter((e) => m.isOpen(e)).sort((a, b) => dist2d(a.pos, p) - dist2d(b.pos, p))[0]; return { pos: out.pos, near: 1, pick: false }; }
+    }
     if (!m.primaryDone()) {
       const work = c.type === 'search' ? g.machines.find((q) => q.id.startsWith('record:') && q.lamp === 'green') : c.type === 'signal' ? m.transmitter : null;
       if (work) return { pos: work.pos, near: 1.35, pick: !g.working };

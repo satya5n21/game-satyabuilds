@@ -19,7 +19,7 @@ export type Callout =
  * `noise` is the open-air distance in metres at which enemies notice it.
  */
 export type GameEvent = { noise?: number } & (
-  | { type: 'shot'; actor: ActorId; weapon: WeaponId; pos: V3; dir: V3 }
+  | { type: 'shot'; actor: ActorId; weapon: WeaponId; pos: V3; dir: V3; /** Fired through a suppressor. */ quiet?: boolean }
   | { type: 'impact'; pos: V3; normal: V3; dir: V3; surface: SurfaceId; exit: boolean; energy: number; dynamic: boolean }
   | { type: 'hit'; victim: ActorId; attacker: ActorId; zone: Zone; pos: V3; dir: V3; damage: number; armoured: boolean; killed: boolean; weapon: WeaponId }
   | { type: 'nearMiss'; pos: V3; dir: V3; distance: number; victim: ActorId }
@@ -36,7 +36,7 @@ export type GameEvent = { noise?: number } & (
   | { type: 'heal'; item: 'bandage' | 'medkit' }
   | { type: 'notice'; text: string }
   | { type: 'cleared' }
-  | { type: 'station'; kind: 'missions' | 'stash' | 'supplier' | 'deploy' | 'range' | 'leave' }
+  | { type: 'station'; kind: 'missions' | 'stash' | 'supplier' | 'deploy' | 'range' | 'leave' | 'archive' | 'workshop' | 'clinic' }
   | { type: 'opened'; name: string }
   | { type: 'objective'; text: string; done: boolean }
   | { type: 'extract'; phase: 'start' | 'tick' | 'left' | 'done'; name: string; left: number }

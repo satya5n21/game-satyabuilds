@@ -5,9 +5,11 @@ import { DEG, type Spring, type V3, clamp, clamp01, damp, lerp, ramp, smooth, sp
 import { type ConditionDef, SUNS } from '../data/conditions.ts';
 import type { WeaponId } from '../data/weapons.ts';
 import type { GameSim } from '../sim/game.ts';
+import type { WeaponItem } from '../sim/armoury.ts';
 import type { Supply } from '../sim/handling.ts';
 import { SIGHT } from '../sim/collision.ts';
 import { type Shared, finish } from './materials.ts';
+import { type Fittings, buildFittings } from './attachments.ts';
 import { type ArmsRig, type Grip, type HoldSpec, mixGrip, moveGrip } from './arms.ts';
 import { type Holds, type ViewWeapon, buildWeapon } from './weapons.ts';
 import { Kit } from './kit.ts';
@@ -38,6 +40,8 @@ export class ViewModel {
   private root = new Group(); private gun = new Group();
   private models = new Map<WeaponId, ViewWeapon>();
   private current: ViewWeapon | null = null;
+  /** What is fitted to each weapon as it was last seen, and the weapon's own measures. */
+  private fitted = new Map<WeaponId, { key: string; plain: ViewWeapon; now: Fittings }>();
   private arms: ArmsRig; private grips = new Map<WeaponId, { [K in keyof Holds]: Grip }>(); private loose: Record<keyof typeof LOOSE, Grip>;
   private mats: ReturnType<typeof finish>[] = [];
   private sun = new DirectionalLight(0xffffff, 1); private flashLight = new PointLight(0xffb066, 0, 2.5, 1.6);
@@ -47,7 +51,7 @@ export class ViewModel {
   private roll: Group; private wrap: Group; private injector: Group; private meals: { ration: Group; peaches: Group; cola: Group };
   private kickZ: Spring = spring(); private kickUp: Spring = spring(); private kickRoll: Spring = spring(); private bump: Spring = spring(); private dip: Spring = spring();
   private lagX: Spring = spring(); private lagY: Spring = spring();
-  private sprint = 0; private tilt = 0; private moving = 0; private shots = 0; private sunSeen = 1; private side = 0; private low = 0;
+  private dim = 1; private sprint = 0; private tilt = 0; private moving = 0; private shots = 0; private sunSeen = 1; private side = 0; private low = 0;
   private light = new Color(); private shared: Shared; private sunPower = 0; private sunDir: V3 = { x: 0, y: -1, z: 0 };
 
   constructor(shared: Shared) {
@@ -66,9 +70,18 @@ export class ViewModel {
     const solve = (h: HoldSpec, left: boolean): Grip => this.arms.shape.solve(h, left);
     this.loose = { roll: solve(LOOSE.roll, false), injector: solve(LOOSE.injector, false), bar: solve(LOOSE.bar, false), tin: solve(LOOSE.tin, false), down: solve(LOOSE.down, true), up: solve(LOOSE.up, true) };
     for (const id of ['ar6', 'vesk9', 'brack12', 'tarnp9'] as const) {
-      const m = id === 'vesk9' ? this.rig.model : buildWeapon(id, shared, false); m.root.visible = false; this.gun.add(m.root); this.models.set(id, m);
+      const m = id === 'vesk9' ? this.rig.model : buildWeapon(id, shared, false); m.root.visible = false; this.gun.add(m.root); this.models.set(id, m); this.fitted.set(id, { key: '', plain: { ...m }, now: { root: new Group(), materials: [] } });
       if (m.holds) { const h = m.holds; this.grips.set(id, { right: solve(h.right, false), left: solve(h.left, true), mag: h.mag && solve(h.mag, true), bolt: h.bolt && solve(h.bolt, true), shell: h.shell && solve(h.shell, true) }); }
     }
+  }
+
+  /** Hangs the right parts on a weapon, and moves its line of sight and muzzle to match. */
+  private refit(w: WeaponItem, m: ViewWeapon): void {
+    const f = this.fitted.get(w.def.id)!, key = Object.values(w.parts).join(); if (f.key === key) return;
+    const on = m === this.rig.model ? this.rig.mount : m.root; on.remove(f.now.root);
+    f.key = key; f.now = buildFittings(m === this.rig.model ? 'vesk9:hands' : w.def.id, w.parts, this.shared, true); on.add(f.now.root);
+    m.sight = f.now.sight ?? f.plain.sight; m.relief = f.now.relief ?? f.plain.relief; m.muzzle = f.now.muzzle ?? f.plain.muzzle; m.materials = [...f.plain.materials, ...f.now.materials];
+    if (m.parts.irons) m.parts.irons.visible = !f.now.sight;
   }
 
   /** Follows the weather the world is drawn with. */
@@ -82,7 +95,7 @@ export class ViewModel {
   }
   private item(fill: (k: Kit) => void): Group { const g = new Group(), k = new Kit(); fill(k); this.mesh(k.build(), g); g.visible = false; this.root.add(g); return g; }
 
-  onShot(): void { this.flashT = 0.045; this.flash.rotation.z = Math.random() * 6.28; this.flash.scale.setScalar(this.flashSize * (0.8 + Math.random() * 0.45) * (1 - this.aimed * 0.35)); }
+  onShot(): void { this.flashT = 0.045; this.flash.rotation.z = Math.random() * 6.28; this.flash.scale.setScalar(this.flashSize * this.dim * (0.8 + Math.random() * 0.45) * (1 - this.aimed * 0.35)); }
   /** Back to rest, for a new game. */
   reset(): void { this.shots = 0; this.flashT = 0; this.sprint = this.tilt = this.moving = this.low = 0; for (const s of [this.kickZ, this.kickUp, this.kickRoll, this.bump, this.dip, this.lagX, this.lagY]) s.x = s.v = 0; }
   /** Small knock used by reload clicks and landings. */
@@ -92,6 +105,7 @@ export class ViewModel {
   update(g: GameSim, world: Camera, worldFov: number, look: { x: number; y: number }, dt: number): void {
     const p = g.player, h = p.hands, w = h.weapon, t = h.t;
     const m = w ? this.models.get(w.def.id)! : null;
+    if (w && m) { this.refit(w, m); const far = this.fitted.get(w.def.id)!.now.far; if (far) far.visible = g.player.hands.ads < 0.55; } this.dim = w?.parts.muzzle ? 0.3 : 1;
     if (m !== this.current) { if (this.current) this.current.root.visible = false; if (m && w) { m.root.visible = true; this.flashSize = { rifle: 0.24, smg: 0.17, shotgun: 0.34, pistol: 0.17 }[w.def.kind]; } this.current = m; }
     const rigged = !!m && m === this.rig.model;
     this.root.quaternion.copy(world.quaternion); this.camera.quaternion.copy(world.quaternion);
@@ -150,7 +164,7 @@ export class ViewModel {
     // Flash
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !!m;
-    this.flashLight.intensity = this.flash.visible ? 1.1 : 0;
+    this.flashLight.intensity = this.flash.visible ? 1.1 * this.dim : 0;
     if (m) {
       const z = m.muzzle.clone().applyQuaternion(rot).add(pos);
       this.flash.position.copy(z); this.flashLight.position.copy(z).add(new Vector3(0, 0.05, 0.05));
@@ -163,7 +177,7 @@ export class ViewModel {
 
   /** Ambient light where the player stands, and whether the sun reaches them. */
   private relight(g: GameSim, dt: number): void {
-    const eye = g.player.eye(), [r, gg, b] = g.light ? g.light.sample(eye) : [0.3, 0.3, 0.3], glow = g.player.torch ? 0.035 : 0, k = 1 - Math.exp(-7 * dt), s = this.sunDir;
+    const eye = g.player.eye(), [r, gg, b] = g.light ? g.light.sample(eye) : [0.3, 0.3, 0.3], glow = g.player.torch && !g.player.beam ? 0.035 : 0, k = 1 - Math.exp(-7 * dt), s = this.sunDir;
     this.light.r += (r + glow - this.light.r) * k; this.light.g += (gg + glow - this.light.g) * k; this.light.b += (b + glow * 0.9 - this.light.b) * k;
     const back = { x: -s.x, y: -s.y, z: -s.z }, far = { x: eye.x + back.x * 80, y: eye.y + back.y * 80, z: eye.z + back.z * 80 };
     this.sunSeen = damp(this.sunSeen, g.world.clear(eye, far, SIGHT) ? 1 : 0, 9, dt);

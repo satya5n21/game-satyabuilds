@@ -29,12 +29,13 @@ function use(g: GameSim, id: string, seconds = 3): void {
   }
   assert.fail(`${id} cannot be reached or seen`);
 }
-const contract = (zone: ZoneId, type: Contract['type'] | null = null): Contract => { for (let s = 1; s < 900; s++) { const c = generateContracts(s, 8, places).find((x) => x.zone === zone && (!type || x.type === type)); if (c) return c; } throw new Error(`no ${type} in ${zone}`); };
+const KNOWN = { halcyon: 60, relief: 60, desk: 60 };
+const contract = (zone: ZoneId, type: Contract['type'] | null = null): Contract => { for (let s = 1; s < 900; s++) { const c = generateContracts(s, KNOWN, places).find((x) => x.zone === zone && (!type || x.type === type)); if (c) return c; } throw new Error(`no ${type} in ${zone}`); };
 const enemy = (g: GameSim, faction: 'hollow' | 'ashline' | 'meridian', tier: 'guard' | 'soldier' | 'heavy', pos: V3, yaw = 0, zone: ZoneId = 'downtown', squad = new Squad(`t${g.enemies.length}`, faction, zone)): Enemy => { const p = g.nav.pos(g.nav.nearest(pos)), e = new Enemy(g, g.newActor(), squad, { tier, pos: p, yaw, route: [p] }); g.enemies.push(e); if (!g.squads.includes(squad)) g.squads.push(squad); return e; };
 
 test('every open zone has a contract on the board, and closed zones have none', () => {
   for (let seed = 1; seed <= 200; seed++) for (const zones of [['forest', 'downtown'], ALL_ZONES] as ZoneId[][]) {
-    const c = generateContracts(seed, 1 + (seed % 8), places.filter((p) => zones.includes(p.zone!)));
+    const c = generateContracts(seed, { halcyon: seed % 60, relief: seed % 50, desk: seed % 70 }, places.filter((p) => zones.includes(p.zone!)));
     assert.deepEqual(new Set(c.map((x) => x.zone)), new Set(zones), `seed ${seed}`); assert.equal(new Set(c.map((x) => x.type)).size, 5); assert.ok(c.some((x) => x.difficulty === 1));
   }
 });

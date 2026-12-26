@@ -336,7 +336,7 @@ export class WorldView {
     this.sun.target.position.set(snap(eye.x), 0, snap(eye.z));
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, -70);
     const p = g.player, f = dirFrom(p.yaw + p.aimYaw * 0.6, p.pitch), r = rightOf(p.yaw);
-    this.torch.intensity = p.torch && !p.dead ? 26 : 0; this.torch.position.set(eye.x + r.x * 0.16, eye.y - 0.24, eye.z + r.z * 0.16); this.torch.target.position.set(eye.x + f.x * 9, eye.y + f.y * 9 - 0.1, eye.z + f.z * 9);
+    const beam = p.beam; this.torch.intensity = p.torch && !p.dead ? (beam ? 60 : 26) : 0; this.torch.distance = beam ? 55 : 34; this.torch.angle = beam ? 0.36 : 0.42; this.torch.position.set(eye.x + r.x * 0.16, eye.y - 0.24, eye.z + r.z * 0.16); this.torch.target.position.set(eye.x + f.x * 9, eye.y + f.y * 9 - 0.1, eye.z + f.z * 9);
   }
 }
 

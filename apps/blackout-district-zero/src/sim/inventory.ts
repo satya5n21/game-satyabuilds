@@ -1,6 +1,7 @@
 import { ITEMS, type ItemDef, type ItemId, POCKETS, SLOTS, type SlotId } from '../data/items.ts';
 import { WEAPONS, type WeaponId } from '../data/weapons.ts';
-import { type Magazine, type WeaponItem, makeMag, makeWeapon } from './armoury.ts';
+import { PARTS, type PartId, type PartSlot } from '../data/attachments.ts';
+import { type Magazine, type WeaponItem, fit, isLong, makeMag, makeWeapon } from './armoury.ts';
 
 /** One thing in the world, a grid or an equipment slot. */
 export interface Item {
@@ -24,21 +25,23 @@ let nextUid = 1;
 export function makeItem(id: ItemId, n = 1): Item {
   const d = ITEMS[id], it: Item = { uid: nextUid++, id, n: Math.min(n, d.stack), x: 0, y: 0, rot: false };
   if (d.kind === 'weapon') it.weapon = makeWeapon(d.weapon!);
-  if (d.kind === 'magazine') it.mag = makeMag(d.weapon!);
+  if (d.kind === 'magazine') it.mag = makeMag(d.weapon!, d.rounds, d.rounds);
   if (d.durability) it.wear = d.durability;
   if (d.holds) it.box = new Grid(...d.holds, d.kind === 'rig' ? 'pouch' : 'bag');
   return it;
 }
-export const magItem = (mag: Magazine): Item => ({ uid: nextUid++, id: `mag:${mag.weapon}` as ItemId, n: 1, x: 0, y: 0, rot: false, mag });
+export const magItem = (mag: Magazine): Item => ({ uid: nextUid++, id: `${isLong(mag) ? 'long' : 'mag'}:${mag.weapon}` as ItemId, n: 1, x: 0, y: 0, rot: false, mag });
 export const weaponItem = (weapon: WeaponItem): Item => ({ uid: nextUid++, id: weapon.def.id, n: 1, x: 0, y: 0, rot: false, weapon });
 export const def = (i: Item): ItemDef => ITEMS[i.id];
 export const sizeOf = (i: Item, rot = i.rot): [number, number] => (rot ? [def(i).h, def(i).w] : [def(i).w, def(i).h]);
 
+const magId = (m: Magazine): ItemId => `${isLong(m) ? 'long' : 'mag'}:${m.weapon}` as ItemId;
+export const partsOf = (w: WeaponItem): PartId[] => Object.values(w.parts);
 const ammoWeight = (weapon: WeaponId, n: number): number => ITEMS[WEAPONS[weapon].ammo].weight * n;
 
 export function weightOf(i: Item): number {
   let kg = def(i).weight * i.n;
-  if (i.weapon) kg += ammoWeight(i.weapon.def.id, (i.weapon.chambered ? 1 : 0) + (i.weapon.mag ? i.weapon.mag.rounds : i.weapon.tube)) + (i.weapon.mag ? 0.12 : 0);
+  if (i.weapon) kg += ammoWeight(i.weapon.def.id, (i.weapon.chambered ? 1 : 0) + (i.weapon.mag ? i.weapon.mag.rounds : i.weapon.tube)) + (i.weapon.mag ? ITEMS[magId(i.weapon.mag)].weight : 0) + partsOf(i.weapon).reduce((n, p) => n + PARTS[p].weight, 0);
   if (i.mag) kg += ammoWeight(i.mag.weapon, i.mag.rounds);
   if (i.box) kg += i.box.weight();
   return kg;
@@ -49,7 +52,7 @@ export function valueOf(i: Item): number {
   if (i.issued) return i.box ? i.box.value() : 0;
   const d = def(i);
   let v = d.value * i.n;
-  if (i.weapon) v = v * (0.35 + 0.65 * i.weapon.condition) + ammoValue(i.weapon.def.id, i.weapon.mag ? i.weapon.mag.rounds : i.weapon.tube);
+  if (i.weapon) v = v * (0.35 + 0.65 * i.weapon.condition) + ammoValue(i.weapon.def.id, i.weapon.mag ? i.weapon.mag.rounds : i.weapon.tube) + partsOf(i.weapon).reduce((n, p) => n + ITEMS[p].value, 0);
   if (i.mag) v += ammoValue(i.mag.weapon, i.mag.rounds);
   if (d.durability) v *= 0.15 + 0.85 * ((i.wear ?? 0) / d.durability);
   if (i.box) v += i.box.value();
@@ -64,7 +67,7 @@ export interface Spot { x: number; y: number; rot: boolean }
 
 /** Rectangular storage. Items never overlap and never stick out. */
 export class Grid {
-  readonly w: number; readonly h: number;
+  readonly w: number; h: number;
   readonly items: Item[] = [];
   /** Storage that never travels, so it may hold packed bags. */
   readonly fixed: boolean;
@@ -188,6 +191,13 @@ export class Carry {
   }
   /** What to eat next, when the player picked something. */
   meal: ItemId | null = null;
+  /** The dressing or kit picked on the inventory screen, for the next use. */
+  aid: ItemId | null = null;
+  /** What a healing key uses: the picked one, else the quick dressing first, and a trauma kit only when a medkit would not be enough. */
+  remedy(kind: 'bandage' | 'medkit', health: number): ItemId | null {
+    const both: ItemId[] = kind === 'bandage' ? ['dressing', 'bandage'] : health < 35 ? ['traumaKit', 'medkit'] : ['medkit', 'traumaKit'];
+    return (this.aid && both.includes(this.aid) && this.count(this.aid) ? this.aid : both.find((i) => this.count(i))) ?? null;
+  }
   food(): Item | null { const all = this.grids().flatMap((g) => g.items).filter((i) => def(i).kind === 'food'); return all.find((i) => i.id === this.meal) ?? all[0] ?? null; }
 }
 
@@ -281,23 +291,27 @@ export function unload(it: Item, into: (i: Item) => boolean): string | null {
 }
 
 /** The kit every operative can fall back on. Never worth anything. */
-export function issuedKit(carry: Carry): void {
+/** `loan` adds a worn submachine gun with one spare magazine, for someone who keeps losing. */
+export function issuedKit(carry: Carry, loan = false): void {
   const mark = (i: Item): Item => { i.issued = true; return i; };
   carry.slots.sidearm = mark(makeItem('tarnp9'));
+  // Without a pack the cases some contracts ask for would not fit anywhere.
+  carry.slots.backpack ??= mark(makeItem('dayPack'));
   for (let i = 0; i < 2; i++) carry.stow(mark(makeItem('mag:tarnp9')));
   carry.stow(mark(makeItem('bandage')));
+  if (loan) { const g = mark(makeItem('vesk9')); g.weapon!.condition = 0.5; carry.slots.primary1 = g; carry.stow(mark(makeItem('mag:vesk9'))); }
 }
 
 // ---- Saving -------------------------------------------------------------------------------------------------------
 
-export interface SavedItem { id: string; n?: number; x: number; y: number; r?: 1; w?: { c: 0 | 1; m: number | null; t: number; f: number; k: number }; m?: number; d?: number; b?: SavedItem[]; i?: 1 }
+export interface SavedItem { id: string; n?: number; x: number; y: number; r?: 1; w?: { c: 0 | 1; m: number | null; t: number; f: number; k: number; /** Fitted parts, and 1 with a long magazine in. */ p?: string[]; l?: 1 }; m?: number; d?: number; b?: SavedItem[]; i?: 1 }
 export interface SavedCarry { slots: Partial<Record<SlotId, SavedItem>>; pockets: SavedItem[] }
 
 export function packItem(i: Item): SavedItem {
   const s: SavedItem = { id: i.id, x: i.x, y: i.y };
   if (i.n !== 1) s.n = i.n;
   if (i.rot) s.r = 1;
-  if (i.weapon) s.w = { c: i.weapon.chambered ? 1 : 0, m: i.weapon.mag ? i.weapon.mag.rounds : null, t: i.weapon.tube, f: i.weapon.mode, k: Math.round(i.weapon.condition * 1e4) / 1e4 };
+  if (i.weapon) s.w = { c: i.weapon.chambered ? 1 : 0, m: i.weapon.mag ? i.weapon.mag.rounds : null, t: i.weapon.tube, f: i.weapon.mode, k: Math.round(i.weapon.condition * 1e4) / 1e4, ...(partsOf(i.weapon).length && { p: partsOf(i.weapon) }), ...(i.weapon.mag && isLong(i.weapon.mag) && { l: 1 as const }) };
   if (i.mag) s.m = i.mag.rounds;
   if (i.wear !== undefined) s.d = Math.round(i.wear * 10) / 10;
   if (i.box) s.b = i.box.items.map(packItem);
@@ -316,9 +330,10 @@ export function unpackItem(v: unknown): Item | null {
   it.n = int(s.n, 1, d.stack, 1); it.x = int(s.x, 0, 99, 0); it.y = int(s.y, 0, 99, 0); it.rot = s.r === 1;
   if (it.weapon) {
     const w = it.weapon, q = s.w;
+    if (Array.isArray(q?.p)) for (const id of q.p) if (Object.hasOwn(PARTS, id)) fit(w, PARTS[id as PartId].slot as PartSlot, id as PartId);
     w.chambered = q?.c === 1; w.condition = num(q?.k, 0, 1, 1); w.mode = int(q?.f, 0, w.def.modes.length - 1, 0);
     if (w.def.reload.type === 'tube') w.tube = int(q?.t, 0, w.def.capacity, 0);
-    else if (typeof q?.m === 'number') w.mag!.rounds = int(q.m, 0, w.def.capacity, 0); else w.mag = null;
+    else if (typeof q?.m === 'number') { const n = q.l === 1 ? ITEMS[`long:${w.def.id}` as ItemId].rounds! : w.def.capacity; w.mag = makeMag(w.def.id, int(q.m, 0, n, 0), n); } else w.mag = null;
   }
   if (it.mag) it.mag.rounds = int(s.m, 0, it.mag.capacity, 0);
   if (d.durability) it.wear = num(s.d, 0, d.durability, d.durability);

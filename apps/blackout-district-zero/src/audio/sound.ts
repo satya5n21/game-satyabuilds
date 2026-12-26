@@ -123,6 +123,8 @@ export class Sound {
       case 'shot': {
         const own = e.actor === 0, open = 1 - this.indoor;
         if (own) {
+          // A suppressor takes the crack and most of the echo away.
+          if (e.quiet) { this.play(`shot:${e.weapon}`, null, { gain: 0.42, send: 0.1, muffle: 2600, rate: 1.12 }); this.play(`tailIn:${e.weapon}`, null, { gain: this.indoor * 0.22, send: 0, muffle: 1800 }); return; }
           this.play(`shot:${e.weapon}`, null, { gain: 0.95, send: 0.22 });
           this.play(`tailOut:${e.weapon}`, null, { gain: 0.85 * open + 0.12, send: 0 }); this.play(`tailIn:${e.weapon}`, null, { gain: this.indoor, send: 0 });
           return;

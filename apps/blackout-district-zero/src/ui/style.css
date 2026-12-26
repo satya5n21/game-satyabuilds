@@ -273,3 +273,39 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .crews { display: grid; gap: 1.1rem; max-width: 44rem; align-content: start; }
 .crews p { line-height: 1.5; }
 @media (max-width: 1100px) { .archive { grid-template-columns: 14rem minmax(0, 1fr); gap: 1.4rem; } }
+
+/* Milestone 5 */
+.bench { display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 1.5fr) minmax(17rem, 1fr); gap: 2rem; min-height: 0; }
+.bench.clinic { grid-template-columns: minmax(0, 1.8fr) minmax(17rem, 1fr); }
+.bench .scroll { min-height: 0; padding-right: 0.8rem; }
+.bench h3.big { font-size: 1.7rem; margin: 0; }
+.bench h4, .stock h4 { font-size: 1.05rem; font-weight: 600; margin: 1rem 0 0.1rem; }
+.preview { display: block; width: 100%; height: clamp(7rem, 27vh, 18rem); object-fit: contain; }
+.ware.part { padding-left: 0.4rem; }
+.ware.part.on { background: rgb(220 214 198 / 0.1); }
+.ware.shut { opacity: 0.6; }
+.stats { grid-template-columns: auto 1fr; font-variant-numeric: tabular-nums; }
+.stats dd { display: flex; flex-wrap: wrap; gap: 0 0.9rem; }
+.stats .better { color: #a9cf9a; }
+.stats .worse { color: #f0997f; }
+.upgrade { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.8rem; }
+.upgrade p { line-height: 1.45; margin: 0.2rem 0 0.5rem; max-width: 34rem; }
+.needs { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }
+.need { display: inline-flex; align-items: center; gap: 0.4rem; }
+.need img { width: 2.4rem; height: 1.8rem; object-fit: contain; }
+.need.short { color: #f0997f; }
+.ware.recipe { padding: 0.8rem 0.6rem 0.8rem 0; }
+.offers .mark.story { color: #d9b45c; }
+.client .bar { grid-column: 1 / -1; margin: 0.3rem 0; }
+.map circle.paper-spot { fill: #d8d1bf; }
+.results section { overflow-y: auto; }
+.results section h3 { margin-top: 1rem; }
+.reveal { line-height: 1.5; max-width: 40rem; }
+.opened { color: #d9b45c; font-size: 1.25rem; margin-top: 0.5rem; }
+.past { list-style: none; padding: 0; }
+.past li { display: grid; grid-template-columns: 1.2fr 1.6fr 0.8fr 0.7fr; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 1100px) { .bench { grid-template-columns: 12rem minmax(0, 1fr) 15rem; gap: 1.1rem; } .bench.clinic { grid-template-columns: minmax(0, 1fr) 15rem; } .ware { grid-template-columns: 3.4rem minmax(0, 1fr) auto; } .ware img { width: 3.4rem; } }
+.worn > .upgrade { grid-column: 1 / -1; }
+.board aside { padding-right: 0.9rem; }
+.cols .worn { overflow: hidden auto; max-height: 100%; scrollbar-width: thin; scrollbar-color: rgb(220 214 198 / 0.35) transparent; }
+.stats dd span { white-space: nowrap; }

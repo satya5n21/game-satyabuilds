@@ -45,8 +45,11 @@ export function reloadKeys(s: { dur: number; magOut: number; magIn: number; bolt
 
 export class HandsRig {
   readonly model: ViewWeapon;
+  /** Follows the gun through every movement. What hangs on it is placed in weapon space. */
+  readonly mount = new Group();
   private group = new Group(); private bones: Bone[] = []; private clips = new Map<string, Clip>(); private file: HandsFile; private bin: ArrayBuffer;
   private T: Float32Array; private R: Float32Array; private T2: Float32Array; private R2: Float32Array; private fromT: Float32Array; private fromR: Float32Array;
+  private carrier = new Group();
   private clip = ''; private fade = 0; private fadeTime = 0.1; private hadMag = true;
   private body: number; private mag: number; private bolt: number; private bodyInverse: Matrix4; private atRest = new Matrix4();
 
@@ -62,6 +65,7 @@ export class HandsRig {
     parts.forEach((p, i) => { const m = new SkinnedMesh(p.geometry, materials[i]); m.frustumCulled = false; m.bind(skeleton, new Matrix4()); this.group.add(m); });
     const find = (name: string): number => file.bones.findIndex((b) => b.name === name); this.body = find('PBody'); this.mag = find('Pmag'); this.bolt = find('Rif'); this.bodyInverse = skeleton.boneInverses[this.body];
     this.sample('idle', 0, this.T, this.R); this.apply(this.T, this.R); this.atRest.copy(this.frame());
+    const held = new Group(); held.quaternion.copy(PIN); held.add(this.mount); this.carrier.matrixAutoUpdate = false; this.carrier.add(held); this.carrier.matrix.copy(this.atRest); this.group.add(this.carrier);
     const root = new Group(); root.add(this.group); const at = (x: number, y: number, z: number): Vector3 => new Vector3(-x, y, -z);
     this.model = {
       root, parts: {}, materials,
@@ -111,6 +115,7 @@ export class HandsRig {
     this.apply(this.T, this.R);
     const inHand = h.state === 'reload' && (at > GONE || this.hadMag); this.bones[this.mag].scale.setScalar(w.mag || inHand ? 1 : 0.0001); this.bones[this.mag].updateMatrix();
 
+    this.carrier.matrix.copy(this.frame()); this.carrier.matrixWorldNeedsUpdate = true;
     // Keeps the gun itself still while aiming and firing; the kick comes from the view model's own springs.
     const turn = new Quaternion(), pos = new Vector3(), s = new Vector3(), fixed = new Quaternion(), fpos = new Vector3(); new Matrix4().copy(this.atRest).invert().decompose(fpos, fixed, s);
     new Matrix4().copy(this.frame()).invert().decompose(pos, turn, s); turn.slerp(fixed, 1 - pin); pos.lerp(fpos, 1 - pin);

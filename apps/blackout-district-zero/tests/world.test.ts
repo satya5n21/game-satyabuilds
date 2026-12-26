@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildYard } from '../src/levels/yard.ts';
+import { buildHideout } from '../src/levels/hideout.ts';
 import { BULLET, CollisionWorld, MOVE, SIGHT } from '../src/sim/collision.ts';
 import { GameSim } from '../src/sim/game.ts';
 import { idleInput } from '../src/sim/player.ts';
@@ -57,6 +58,14 @@ test('every patrol point, station and weapon in the yard is reachable from the s
     assert.ok(Math.hypot(q.x - s.x, q.z - s.z) < 1.5, `station out of reach at ${JSON.stringify(s)}`);
   }
   assert.ok(g.nav.cover.length > 300, `only ${g.nav.cover.length} cover spots`);
+});
+
+test('every station in the shelter can be walked to and looked at', () => {
+  const level = buildHideout(), g = new GameSim(level, { seed: 1, enemies: false });
+  for (const s of level.stations) {
+    const n = g.nav.nearest({ x: s.pos.x, y: 0.05, z: s.pos.z }), q = g.nav.pos(n); assert.ok(g.nav.path(level.spawn.pos, q), s.id);
+    assert.ok(Math.hypot(q.x - s.pos.x, q.z - s.pos.z) < 1.7, `${s.id} out of reach`);
+  }
 });
 
 test('the player starts on open floor and can walk, crouch, sprint and tire', () => {

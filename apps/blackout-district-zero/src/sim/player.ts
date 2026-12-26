@@ -1,5 +1,5 @@
 import { type V3, DEG, approach, clamp, clamp01, copy, damp, dirFrom, lerp, rightOf, smooth, v3 } from '../core/math.ts';
-import { ARMOUR, BLEEDING, MEDICAL, NOISE, PLAYER, SUPPRESSION } from '../data/balance.ts';
+import { ARMOUR, BLEEDING, LIGHT_SEEN, MEDICAL, NOISE, PLAYER, SUPPRESSION } from '../data/balance.ts';
 import { SURFACES } from '../data/surfaces.ts';
 import type { MechSound, Zone } from './events.ts';
 import type { WeaponItem } from './armoury.ts';
@@ -43,6 +43,10 @@ export class Player implements HandHost {
   dead = false;
   /** The light on the shoulder strap. Everybody can see it. */
   torch = false;
+  /** Whether the light on the weapon in hand is used instead, which is brighter and easier to see. */
+  get beam(): boolean { return this.torch && !!this.hands.weapon?.parts.light && this.hands.state !== 'use' && !this.sprinting; }
+  /** How much sooner a lit player is noticed. */
+  get glare(): number { return !this.torch ? 1 : this.beam ? LIGHT_SEEN.weapon : LIGHT_SEEN.shoulder; }
   vault: Vault | null = null;
   sprinting = false;
   walking = false;
@@ -335,8 +339,9 @@ export class Player implements HandHost {
   }
   used(kind: Supply, id: ItemId): void {
     if (kind === 'food') { const f = ITEMS[id].food!; this.meal = { left: f.lasts, regen: f.regen, use: f.use }; this.notice('You feel stronger'); return; }
-    if (kind === 'bandage') { this.bleeding = false; this.g.emit({ type: 'bleed', started: false }); }
-    else this.health = Math.min(PLAYER.health, this.health + MEDICAL.medkit.heal);
+    const m = MEDICAL[id as keyof typeof MEDICAL];
+    if (kind === 'bandage' || id === 'traumaKit') { if (this.bleeding) this.g.emit({ type: 'bleed', started: false }); this.bleeding = false; }
+    if ('heal' in m) this.health = Math.min(PLAYER.health, this.health + m.heal);
     this.g.emit({ type: 'heal', item: kind });
   }
   spill(item: Item): void { this.g.drop(item); }
