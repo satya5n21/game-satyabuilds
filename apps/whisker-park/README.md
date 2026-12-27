@@ -1,10 +1,10 @@
 # Whisker Park
 
-Phase 5 adds six wandering cats to the procedurally generated WebGL 2 park. Run these commands in the app directory using Node 22.12+ and npm.
+Phase 5 adds six wandering cats to the procedurally generated WebGL 2 park. Run these commands from the repository root using Node 22.12+ and npm.
 
 ```sh
-npm ci
-npm run dev
+npm install
+npm run dev:whisker-park
 ```
 
 Open [the development preview](http://127.0.0.1:5192/).
@@ -29,11 +29,11 @@ Pip (tuxedo) and Maple (calico) start near the opening path. Look for Mist (silv
 - `src/entities/Movement.ts` handles acceleration, steering, gravity and landing. Jump input is buffered for 120 ms and remains valid for 85 ms after stepping off an edge.
 - Collision uses simplified shapes around solid equipment, tree trunks, benches, the sign and fences. Foliage stays passable. The free orbit camera can still pass behind objects.
 
-Run `npm test` to check movement, jumping, collision and wandering without starting the game.
+Run `npm test -w apps/whisker-park` to check movement, jumping, collision and wandering without starting the game.
 
 ## Static build
 
-`npm run build` type-checks the project and writes the static site to `dist/` using relative asset URLs. To set an explicit hosting path, run `npm run build -- --base=/whisker-park/`. Serve the output over HTTP using `npm run preview` or a static host.
+`npm run build:whisker-park` type-checks the project and writes the static site to `dist/` using relative asset URLs. To set an explicit hosting path, run `npm run build:whisker-park -- --base=/whisker-park/`. Serve the output over HTTP using `npm run preview -w apps/whisker-park` or a static host.
 
 ## Rendering
 

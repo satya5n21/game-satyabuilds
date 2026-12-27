@@ -135,6 +135,17 @@
         "apps/blackout-district-zero"
       ],
       "port": 5190
+    },
+    {
+      "name": "whisker-park",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/whisker-park/node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/whisker-park/vite.config.ts",
+        "apps/whisker-park"
+      ],
+      "port": 5192
     }
   ]
 }

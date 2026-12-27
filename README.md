@@ -29,6 +29,7 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | 9 | [Afterglow](apps/afterglow/): a sunset glider flight over a sea of clouds and floating islands (Three.js + Vite) | `/afterglow/` | `npm run dev:afterglow` (port 5187) |
 | 10 | [Metropolis](apps/metropolis/): a walkable living city with errands to run and paper cranes to find, one self-contained `index.html` (Three.js from a CDN) | `/metropolis/` | `npm run dev:metropolis` (port 5188) |
 | 12 | [Pulse Drive](apps/pulse-drive/): a rhythm game in a glass tube round a space station, where catching the notes plays the melody (Three.js + Vite) | `/pulse-drive/` | `npm run dev:pulse-drive` (port 5191) |
+| 13 | [Whisker Park](apps/whisker-park/): a cartoon playground to explore as a small orange cat, with six other cats wandering about (Three.js + Vite) | `/whisker-park/` | `npm run dev:whisker-park` (port 5192) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 

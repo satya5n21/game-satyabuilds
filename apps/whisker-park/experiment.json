@@ -1,0 +1,29 @@
+{
+  "id": "whisker-park",
+  "number": 13,
+  "order": 130,
+  "title": "Whisker Park",
+  "category": "A sunny playground run by cats",
+  "description": "Pad around a cartoon park as a small orange cat. Hop onto benches, climb the playground tower, whoosh down the slide and meet six wandering cats, by day, at sunset or at night.",
+  "tag": "Cozy cat park",
+  "cta": "Play",
+  "accent": "#ff9f38",
+  "status": "prototype",
+  "date": "2026-12-26",
+  "route": "/whisker-park/",
+  "output": "dist",
+  "media": [
+    "webgl"
+  ],
+  "input": [
+    "keyboard",
+    "pointer"
+  ],
+  "capture": {
+    "waitMs": 6000,
+    "hide": [
+      "header",
+      "footer"
+    ]
+  }
+}
