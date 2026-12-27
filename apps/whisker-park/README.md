@@ -7,7 +7,7 @@ npm ci
 npm run dev
 ```
 
-Open [the development preview](http://127.0.0.1:5187/).
+Open [the development preview](http://127.0.0.1:5192/).
 
 - Walk with **WASD** relative to the camera. Hold **Shift** to run.
 - Tap **Space** to jump. Steer in the air with **WASD**. Try jumping onto a bench or walking up the playground stairs and down the slide.
