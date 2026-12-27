@@ -31,6 +31,7 @@ A small monorepo for independent browser games, served at game.satyabuilds.
 | 11 | [Blackout: District Zero](apps/blackout-district-zero/): a tactical extraction shooter in an evacuated district with three armed factions (Three.js + Vite) | `/blackout-district-zero/` | `npm run dev:blackout-district-zero` (port 5190) |
 | 12 | [Pulse Drive](apps/pulse-drive/): a rhythm game in a glass tube round a space station, where catching the notes plays the melody (Three.js + Vite) | `/pulse-drive/` | `npm run dev:pulse-drive` (port 5191) |
 | 13 | [Whisker Park](apps/whisker-park/): a cartoon playground to explore as a small orange cat, with six other cats wandering about (Three.js + Vite) | `/whisker-park/` | `npm run dev:whisker-park` (port 5192) |
+| 14 | [Small Repairs](apps/small-repairs/): a boss fight on a mirror lake, a tiny kettle robot against a star-eating stone giant (Three.js + Vite) | `/small-repairs/` | `npm run dev:small-repairs` (port 5193) |
 
 See `apps/_template/README.md` for the manifest fields and how to add another.
 

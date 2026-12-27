@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Small Repairs</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23c98a2e'/%3E%3Ccircle cx='8' cy='7' r='3' fill='%23ffe1a0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="scene" aria-label="Small Repairs, a boss fight"></canvas>
+  <div id="hud" hidden>
+    <div id="boss">
+      <span>Vorrok the Unlit</span>
+      <div class="bar"><i id="bossHp"></i><b style="left:33.33%"></b><b style="left:66.66%"></b></div>
+      <div class="bar thin"><i id="poise"></i></div>
+    </div>
+    <div id="pim">
+      <div><span>Steam</span><span id="steam" class="pips"></span></div>
+      <div><span>Charge</span><span id="charge" class="pips"></span></div>
+      <div id="gadget"></div>
+    </div>
+    <p id="hint" role="status"></p>
+    <button id="soundButton"></button>
+    <button id="pauseButton" aria-label="Pause">II</button>
+  </div>
+  <div id="touch" hidden>
+    <div id="stick"><i></i></div>
+    <button data-act="gadget">Gadget</button>
+    <button data-act="swap">Switch</button>
+    <button data-act="counter">Counter</button>
+    <button data-act="dodge">Dodge</button>
+    <button data-act="swing">Swing</button>
+  </div>
+  <main id="panel">
+    <h1 id="title">Small Repairs</h1>
+    <p id="text">Something broke the sky. You brought a spanner.</p>
+    <p id="touchKeys">Dodge pink danger. Counter amber flashes. Hold Swing for a heavy hit. Gadgets cost charge, which you earn by fighting well.</p>
+    <dl id="keys">
+      <div><dt>WASD</dt><dd>Move</dd></div>
+      <div><dt>J / click</dt><dd>Swing, hold for a heavy hit</dd></div>
+      <div><dt>Space</dt><dd>Dodge pink danger</dd></div>
+      <div><dt>K / right click</dt><dd>Counter amber flashes</dd></div>
+      <div><dt>L, Q</dt><dd>Use gadget, switch gadget</dd></div>
+      <div><dt>P, R, M</dt><dd>Pause, restart, mute</dd></div>
+    </dl>
+    <button id="start">Start repairs</button>
+    <small>Best with sound on.</small>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

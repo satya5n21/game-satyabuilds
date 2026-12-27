@@ -13,7 +13,8 @@
         "apps/afterglow",
         "apps/pulse-drive",
         "apps/blackout-district-zero",
-        "apps/whisker-park"
+        "apps/whisker-park",
+        "apps/small-repairs"
     ],
     "scripts": {
         "capture": "node scripts/capture-stills.mjs",
@@ -31,6 +32,7 @@
         "dev:pulse-drive": "npm run dev -w apps/pulse-drive",
         "dev:blackout-district-zero": "npm run dev -w apps/blackout-district-zero",
         "dev:whisker-park": "npm run dev -w apps/whisker-park",
+        "dev:small-repairs": "npm run dev -w apps/small-repairs",
         "build:still-water": "npm run build -w apps/still-water",
         "build:lantern-drift": "npm run build -w apps/lantern-drift",
         "build:the-stars-remain": "npm run build -w apps/the-stars-remain",
@@ -43,8 +45,9 @@
         "build:pulse-drive": "npm run build -w apps/pulse-drive",
         "build:blackout-district-zero": "npm run build -w apps/blackout-district-zero",
         "build:whisker-park": "npm run build -w apps/whisker-park",
+        "build:small-repairs": "npm run build -w apps/small-repairs",
         "build:site": "node scripts/build-hub.mjs",
-        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:skybreak && npm run build:docking-bay-7 && npm run build:afterglow && npm run build:blackout-district-zero && npm run build:pulse-drive && npm run build:whisker-park && npm run build:site && node scripts/build-static.mjs",
+        "build:static": "npm run build:still-water && npm run build:lantern-drift && npm run build:the-stars-remain && npm run build:dont-look && npm run build:space-racer && npm run build:northbound && npm run build:skybreak && npm run build:docking-bay-7 && npm run build:afterglow && npm run build:blackout-district-zero && npm run build:pulse-drive && npm run build:whisker-park && npm run build:small-repairs && npm run build:site && node scripts/build-static.mjs",
         "build": "npm run build:static",
         "preview": "npm run build:static && wrangler dev",
         "deploy": "npm run build:static && wrangler deploy",

@@ -1,0 +1,54 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: #1c1b33; color: #f3eadb; font: 500 15px/1.4 system-ui, sans-serif; }
+body { user-select: none; -webkit-user-select: none; touch-action: none; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; padding: max(14px, env(safe-area-inset-top)) 18px 18px; text-shadow: 0 1px 3px #000a; }
+#boss { width: min(560px, 74vw); margin: 0 auto; text-align: center; }
+.bar { position: relative; height: 10px; margin-top: 5px; background: #0b0a18cc; border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 100%; background: #f3eadb; transform-origin: left; }
+.bar b { position: absolute; top: 0; width: 2px; height: 100%; background: #0b0a18; }
+.thin { height: 5px; }
+.thin i { background: #ffae3d; }
+#pim { position: absolute; left: 18px; bottom: 18px; display: grid; gap: 5px; }
+#pim > div { display: flex; gap: 10px; align-items: center; }
+#pim span:first-child { width: 52px; }
+.pips { display: flex; gap: 5px; }
+.pips i { width: 16px; height: 10px; border-radius: 2px; background: #0b0a18cc; }
+.pips i.on { background: #f3eadb; }
+#charge i.on { background: #ffae3d; }
+#hint { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: 86vw; padding: 7px 16px; border-radius: 6px; background: #0b0a18cc; font-size: 17px; text-align: center; transition: opacity .2s; }
+#hint:empty { opacity: 0; }
+button { font: inherit; font-weight: 650; color: #1c1b33; background: #ffae3d; border: 0; border-radius: 8px; padding: 12px 24px; cursor: pointer; }
+button:hover { background: #ffc266; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#pauseButton { position: absolute; right: 16px; top: max(12px, env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; pointer-events: auto; background: #0b0a18aa; color: #f3eadb; }
+#soundButton { position: absolute; right: 68px; top: max(12px, env(safe-area-inset-top)); height: 44px; padding: 0 12px; font-size: 13px; pointer-events: auto; background: #0b0a18aa; color: #f3eadb; }
+#panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 92vw); max-height: 96vh; overflow: auto; padding: 26px 28px; background: #14132aee; border-radius: 12px; display: grid; gap: 14px; }
+#panel h1 { font-size: 34px; line-height: 1.1; letter-spacing: -.01em; }
+#keys { display: grid; gap: 4px; }
+#keys div { display: grid; grid-template-columns: 120px 1fr; }
+#keys dt { color: #ffae3d; }
+#panel small { opacity: .75; }
+#touchKeys, .touch #keys, body:has(#panel:not([hidden])) #touch { display: none; }
+.touch #panel:has(#keys:not([hidden])) #touchKeys { display: block; }
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#touch button { position: absolute; width: 74px; height: 74px; padding: 0; border-radius: 50%; font-size: 13px; pointer-events: auto; touch-action: none; background: #f3eadbd0; }
+#touch [data-act=swing] { right: 18px; bottom: 26px; width: 88px; height: 88px; background: #ffae3de0; }
+#touch [data-act=dodge] { right: 116px; bottom: 18px; }
+#touch [data-act=counter] { right: 22px; bottom: 124px; }
+#touch [data-act=gadget] { right: 106px; bottom: 102px; width: 64px; height: 64px; }
+#touch [data-act=swap] { right: 104px; bottom: 174px; width: 52px; height: 52px; font-size: 11px; }
+#stick { position: absolute; left: 22px; bottom: 26px; width: 124px; height: 124px; border-radius: 50%; background: #f3eadb30; border: 2px solid #f3eadb70; pointer-events: auto; touch-action: none; }
+#stick i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: #f3eadbc0; }
+.touch #pim { bottom: auto; top: 74px; font-size: 13px; }
+.touch #hint { bottom: auto; top: 150px; font-size: 15px; }
+@media (max-width: 1000px) { #boss { width: min(560px, 48vw); margin: 0 auto 0 0; } #pauseButton:hover, #soundButton:hover { background: #0b0a18; } }
+@media (max-height: 480px) {
+  #panel { padding: 14px 22px; gap: 8px; width: min(620px, 92vw); }
+  #panel h1 { font-size: 24px; }
+  #keys { grid-template-columns: 1fr 1fr; font-size: 13px; }
+  #keys div { grid-template-columns: 92px 1fr; }
+}
+.bare #panel, .bare #hud, .bare #touch { display: none !important; }
+@media (max-width: 600px) { #soundButton { right: 16px; top: calc(max(12px, env(safe-area-inset-top)) + 52px); } #boss { width: calc(100vw - 100px); } }

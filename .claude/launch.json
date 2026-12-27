@@ -146,6 +146,12 @@
         "apps/whisker-park"
       ],
       "port": 5192
+    },
+    {
+      "name": "small-repairs",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:small-repairs"],
+      "port": 5193
     }
   ]
 }

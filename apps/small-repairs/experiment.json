@@ -1,0 +1,23 @@
+{
+  "id": "small-repairs",
+  "number": 14,
+  "order": 140,
+  "title": "Small Repairs",
+  "category": "A boss fight on a mirror lake",
+  "description": "You are Pim, a knee-high kettle robot with a spanner, sent to fix the sky. Dodge, counter and pull gadgets from your toolbox to bring down Vorrok, the stone giant that ate the stars.",
+  "tag": "Tiny robot, huge boss",
+  "cta": "Play",
+  "accent": "#ffae3d",
+  "status": "prototype",
+  "date": "2026-12-27",
+  "route": "/small-repairs/",
+  "output": "dist",
+  "media": ["webgl", "audio"],
+  "input": ["keyboard", "pointer", "touch"],
+  "capture": {
+    "waitMs": 3500,
+    "click": ["#start"],
+    "afterClickMs": 900,
+    "hide": ["#hud", "#panel", "#touch"]
+  }
+}
