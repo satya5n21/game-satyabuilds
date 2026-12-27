@@ -5,7 +5,7 @@ export default defineConfig({
   base: './',
   server: {
     host: '127.0.0.1',
-    port: 5189,
+    port: 5191,
     strictPort: true,
   },
   build: {

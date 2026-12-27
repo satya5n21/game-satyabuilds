@@ -1,0 +1,11 @@
+{
+  "hero": ["above clouds sunset airplane", "sea of clouds sunset", "clouds sunset from airplane"],
+  "wide": ["sea of clouds mountain peaks sunset", "cloud inversion mountains golden hour", "sea of clouds"],
+  "near": ["sailplane in flight clouds", "glider aircraft flight", "motor glider in flight"],
+  "away": ["above clouds blue sky airplane window", "cumulus clouds evening light", "clouds from airplane evening"],
+  "bluehour": ["twilight above clouds airplane", "blue hour clouds horizon", "dusk sky clouds airplane"],
+  "night": ["milky way above clouds", "starry sky sea of clouds", "night sky stars clouds mountain"],
+  "storm": ["cumulonimbus thunderstorm", "lightning storm clouds", "rain shaft thunderstorm"],
+  "islands": ["Zhangjiajie pillars mist", "sea stack grass top cliff", "Meteora rocks mist"],
+  "beacon": ["lighthouse beam night", "lighthouse at dusk light"]
+}
