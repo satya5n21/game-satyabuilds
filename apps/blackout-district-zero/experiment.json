@@ -6,6 +6,16 @@
   "category": "Tactical extraction",
   "description": "An evacuated district, a communications blackout nobody explained, and three armed factions. Go in on contract, take what matters and get out alive.",
   "tag": "Extraction FPS",
+  "cta": "Play",
   "accent": "#d98a3d",
-  "status": "planned"
+  "status": "prototype",
+  "date": "2026-12-27",
+  "route": "/blackout-district-zero/",
+  "output": "dist",
+  "media": ["webgl", "audio"],
+  "input": ["keyboard", "pointer"],
+  "capture": {
+    "waitMs": 9000,
+    "hide": ["#ui"]
+  }
 }
