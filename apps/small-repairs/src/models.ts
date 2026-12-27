@@ -1,68 +1,8 @@
 import * as THREE from 'three'
-import { random } from './world'
+import { basalt, column, heat, join, quality, random, rock } from './stone'
 
 export const AMBER = 0xffae3d
 export const BONE = 0xf3eadb
-
-/** Shared by every stone: how hot the cracks glow, and a brief flash when struck. */
-export const heat = { uHeat: { value: 0.3 }, uHit: { value: 0 }, uTime: { value: 0 } }
-
-export function basalt(color: number) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.08, flatShading: true, vertexColors: true })
-  m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, heat)
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float seed; varying vec3 vStone;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = position + seed;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        varying vec3 vStone; uniform float uHeat, uHit, uTime;
-        float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-        float n3(vec3 p) {
-          vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-            mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
-        }`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= .6 + .5 * n3(vStone * 7.) + .35 * n3(vStone * 19.);')
-      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
-        float vein = n3(vStone * 1.15) + .45 * n3(vStone * 2.9) + .3 * n3(vStone * 8.);
-        float crack = 1. - smoothstep(.0, .03, abs(vein - .86));
-        float open = smoothstep(.62 - uHeat * .3, .72 - uHeat * .3, n3(vStone * .8 + 5.));
-        totalEmissiveRadiance += vec3(1., .2, .025) * crack * open * (1.3 + uHeat * 2.6) * (.8 + .2 * sin(uTime * 3. + vStone.y * 2.));
-        totalEmissiveRadiance += vec3(.9, .72, .55) * uHit;`)
-  }
-  return m
-}
-
-let seeds = 0
-/** A broken block: a box with worn corners, uneven faces and salt dust on top. */
-export function rock(w: number, h: number, d: number, material: THREE.Material, x = 0, y = 0, z = 0, taper = 0) {
-  const seed = ++seeds * 3.7
-  const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4).toNonIndexed()
-  const p = g.attributes.position
-  const v = new THREE.Vector3(), round = new THREE.Vector3()
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i)
-    round.copy(v).normalize().multiplyScalar(0.66)
-    v.lerp(round, 0.26)
-    const n = Math.sin(v.x * 6.1 + seed) * Math.sin(v.y * 5.3 + seed * 1.7) + 0.6 * Math.sin(v.z * 7.7 + seed * 0.6 + v.x * 4)
-    v.multiplyScalar(1 + n * 0.075)
-    const k = 1 - taper * (v.y + 0.5)
-    p.setXYZ(i, v.x * w * k, v.y * h, v.z * d * k)
-  }
-  g.computeVertexNormals()
-  const normal = g.attributes.normal, colors = new Float32Array(p.count * 3), tag = new Float32Array(p.count).fill(seed)
-  for (let i = 0; i < p.count; i++) {
-    const dust = Math.max(0, normal.getY(i) - 0.55) * 1.5
-    colors.set([1 + dust * 2.2, 1 + dust * 1.9, 1 + dust * 1.9], i * 3)
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  g.setAttribute('seed', new THREE.BufferAttribute(tag, 1))
-  const mesh = new THREE.Mesh(g, material)
-  mesh.position.set(x, y, z)
-  mesh.castShadow = mesh.receiveShadow = true
-  return mesh
-}
 
 export function halo(map: THREE.Texture, color: number, size: number, opacity: number) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, blending: THREE.AdditiveBlending, depthWrite: false, opacity, fog: false }))
@@ -136,6 +76,16 @@ export function createPim(glow: THREE.Texture) {
   add(box, new THREE.TorusGeometry(0.11, 0.018, 6, 14, Math.PI), iron, 0, 0.26)
   for (const x of [-0.2, 0.2]) add(box, new THREE.BoxGeometry(0.07, 0.12, 0.03), steel, x, 0.1, -0.14)
   add(box, new THREE.BoxGeometry(0.69, 0.025, 0.29), iron, 0, 0.13)
+  // Tools that never quite fit, and a pressure gauge that is always a bit high.
+  const wood = new THREE.MeshStandardMaterial({ color: 0xd59a45, roughness: 0.8 })
+  add(box, new THREE.CylinderGeometry(0.035, 0.045, 0.24, 8), wood, 0.2, 0.36, 0.02).rotation.z = -0.3
+  add(box, new THREE.CylinderGeometry(0.014, 0.014, 0.3, 6), steel, 0.13, 0.2, 0.02).rotation.z = -0.3
+  add(box, new THREE.BoxGeometry(0.06, 0.42, 0.015), wood, -0.2, 0.32, 0.03).rotation.z = 0.22
+  const dial = add(box, new THREE.CylinderGeometry(0.1, 0.1, 0.03, 20), copper, 0, -0.05, -0.15)
+  dial.rotation.x = Math.PI / 2
+  const face = add(box, new THREE.CircleGeometry(0.08, 20), new THREE.MeshStandardMaterial({ color: 0xfff0d2, emissive: 0xffc98a, emissiveIntensity: 0.7 }), 0, -0.05, -0.168)
+  face.rotation.y = Math.PI
+  add(box, new THREE.BoxGeometry(0.012, 0.07, 0.01), new THREE.MeshBasicMaterial({ color: 0xc0322a }), 0.018, -0.03, -0.174).rotation.z = 0.6
   kettle.add(box)
   const legs = [-0.2, 0.2].map(x => {
     const leg = new THREE.Group()
@@ -169,63 +119,152 @@ export function createPim(glow: THREE.Texture) {
   return { pim, kettle, lid, legs, grip, umbrella, eye, eyeGlow }
 }
 
-export function createVorrok(glow: THREE.Texture) {
-  const dark = basalt(0x3a3848), pale = basalt(0x57515f)
-  const boss = new THREE.Group(), torso = new THREE.Group(), head = new THREE.Group()
-  const loose = [
-    rock(3.9, 2, 2.5, dark, 0, 5.6, 0, -0.12), rock(2.8, 1.35, 2, pale, 0, 3.95, 0.05), rock(2.2, 1.1, 1.7, dark, 0, 2.7, 0),
-    rock(1.9, 1, 1.9, pale, -2.45, 6.55, 0, 0.15), rock(1.7, 0.85, 1.7, pale, 2.45, 6.4, 0, 0.15),
-  ]
-  // Tall slabs stand behind the head like a collar it chose for itself.
-  const collar = [
-    rock(1.25, 4.4, 0.6, dark, 0, 7.9, -1.5, 0.45), rock(1, 3.4, 0.55, pale, -1.45, 7.5, -1.3, 0.5), rock(0.95, 3, 0.55, dark, 1.4, 7.3, -1.3, 0.5),
-  ]
-  collar[1].rotation.z = 0.28
-  collar[2].rotation.z = -0.3
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.24, 3.4, 9), new THREE.MeshBasicMaterial({ color: 0xff7a30 }))
-  core.position.y = 4.2
-  const coreGlow = halo(glow, 0xff6a2a, 5.5, 0.5)
-  coreGlow.position.set(0, 4.3, 0.6)
+/** A disc of light that always faces the viewer, with flames licking off its edge. */
+function corona(size: number) {
+  const uniforms = { uTime: heat.uTime, uPower: { value: 1 }, uSize: { value: size } }
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uSize; varying vec2 vAt;
+      void main() { vAt = position.xy; vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); gl_Position = projectionMatrix * (c + vec4(position.xy * uSize, .5, 0.)); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uPower; varying vec2 vAt;
+      float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        float r = length(vAt); if (r > 1.) discard;
+        vec2 dir = vAt / max(r, .001);
+        float tongues = n(dir * 3.2 + vec2(uTime * .4, -uTime * .3) + r * 1.5) * .6 + n(dir * 9. - uTime * .7 + r * 4.) * .4;
+        float flame = smoothstep(.2 + tongues * .55, .2, r) * smoothstep(.17, .25, r);
+        float air = pow(1. - r, 3.) * .22;
+        gl_FragColor = vec4((vec3(1.7, .5, .08) * flame * flame + vec3(1., .3, .08) * air) * uPower, 1.);
+      }`,
+  }))
+  mesh.frustumCulled = false
+  return { mesh, uniforms }
+}
 
-  head.position.y = 7.9
+export function createVorrok() {
+  const dark = basalt(), pale = basalt({ dark: 0x23212b, light: 0x8a8492, lava: 0.8 })
+  const boss = new THREE.Group(), torso = new THREE.Group(), head = new THREE.Group()
+  const tilt = (m: THREE.Mesh, x = 0, y = 0, z = 0) => { m.rotation.set(x, y, z); return m }
+  const roll = random(8)
+
+  // The chest is a cracked keystone with two breastplates hanging in front of the fire.
+  const chest = join([
+    rock(3.3, 1.9, 1.9, dark, 0, 5.75, -0.35, -0.18, 16),
+    tilt(rock(1.75, 1.7, 0.75, pale, -0.98, 5.75, 0.8, 0.1), 0.12, -0.24, 0.1), tilt(rock(1.75, 1.7, 0.75, dark, 0.98, 5.7, 0.8, 0.1), 0.12, 0.24, -0.1),
+    tilt(rock(0.9, 0.62, 0.6, pale, -1.15, 6.75, 0.55), 0, 0, 0.3), tilt(rock(0.9, 0.62, 0.6, dark, 1.15, 6.72, 0.55), 0, 0, -0.3),
+  ], dark)
+  // The waist is only small stones held around a molten spine.
+  const waist = join(Array.from({ length: 9 }, (_, i) => {
+    const a = i / 9 * 6.283, low = i % 2
+    return tilt(rock(0.85, 0.72, 0.6, low ? dark : pale, Math.sin(a) * (0.95 - low * 0.12), 4.3 - low * 0.62, Math.cos(a) * 0.72, 0.1, 9), 0, a, 0)
+  }), pale)
+  const hips = join([
+    rock(2.3, 0.95, 1.5, dark, 0, 2.95, 0, 0.12), tilt(rock(0.9, 1.35, 0.42, pale, 0, 2.5, 0.78, -0.45), -0.1),
+    tilt(rock(0.75, 1.05, 0.4, dark, -0.92, 2.6, 0.62, -0.35), -0.1, -0.4, 0.12), tilt(rock(0.75, 1.05, 0.4, pale, 0.92, 2.6, 0.62, -0.35), -0.1, 0.4, -0.12),
+  ], dark)
+  // Shoulders are bundles of basalt columns, broken off at different heights.
+  const shoulder = (side: number) => join([
+    rock(2.1, 1.05, 1.9, dark, side * 2.45, 6.35, 0, 0.12, 15),
+    ...[[0, 0, 1.5], [0.46, 0.1, 1.05], [-0.42, 0.2, 1.15], [0.2, -0.46, 0.85], [-0.28, -0.42, 1.3], [0.72, -0.35, 0.6]].map(([x, z, h]) =>
+      tilt(column(0.27, h, dark, side * (2.55 + x), 6.85 + h * 0.3, z, 0.5), 0, 0, -side * 0.32)),
+  ], pale)
+  const loose: THREE.Object3D[] = [chest, waist, hips, shoulder(-1), shoulder(1)]
+
+  // A fan of tall columns stands behind the head: a throne it carries around.
+  const collar = [0, -1, 1, -2, 2, -3, 3].map(i => {
+    const h = 4.7 - Math.abs(i) * 0.72, g = new THREE.Group()
+    g.add(join([column(0.36, h, dark, 0, h / 2, 0, 0.9), column(0.25, h * 0.72, dark, 0.4, h * 0.36, 0.14, 0.9), column(0.22, h * 0.5, dark, -0.36, h * 0.25, 0.18, 0.7)], i % 2 ? pale : dark))
+    g.position.set(i * 0.52, 6 - Math.abs(i) * 0.12, -1.35 + Math.abs(i) * 0.1)
+    g.rotation.z = -i * 0.21
+    g.rotation.x = -0.1
+    return g
+  })
+
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.26, 3.2, 12, 6), new THREE.MeshBasicMaterial({ color: 0xff7a30 }))
+  core.position.y = 4.1
+  const coreFire = corona(2.6)
+  coreFire.mesh.position.set(0, 4.15, 0)
+
+  head.position.y = 8.2
   const ring = new THREE.Group()
-  for (let i = 0; i < 9; i++) {
-    const a = i / 11 * Math.PI * 2
-    const part = rock(0.78 + (i % 3) * 0.1, 0.62, 0.7, i % 2 ? pale : dark, Math.cos(a) * 1.2, Math.sin(a) * 1.2, 0)
-    part.rotation.z = a + Math.PI / 2
-    ring.add(part)
+  const teeth: THREE.Mesh[] = []
+  for (let i = 0; i < 12; i++) {
+    const a = i / 14 * Math.PI * 2, long = 0.75 + roll() * 0.6 + (i % 3 === 0 ? 0.5 : 0)
+    // Each splinter points out from the sun, so the ring reads as a broken crown.
+    const part = rock(0.62, long, 0.62, dark, Math.cos(a) * (1.02 + long / 2), Math.sin(a) * (1.02 + long / 2), 0, 0.32, 9)
+    part.rotation.z = a - Math.PI / 2
+    teeth.push(part)
   }
+  ring.add(join(teeth, dark))
   ring.rotation.z = 0.9
   const sunUniforms = { uTime: heat.uTime, uPower: { value: 1 } }
-  const falseSun = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 5), new THREE.ShaderMaterial({
+  const falseSun = new THREE.Mesh(new THREE.IcosahedronGeometry(0.78, 6), new THREE.ShaderMaterial({
     uniforms: sunUniforms,
     vertexShader: 'varying vec3 vP, vN, vV; void main() { vP = position; vN = normalMatrix * normal; vec4 m = modelViewMatrix * vec4(position, 1.); vV = -m.xyz; gl_Position = projectionMatrix * m; }',
     fragmentShader: /* glsl */ `
       uniform float uTime, uPower; varying vec3 vP, vN, vV;
+      float h(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float n(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
       void main() {
-        vec3 p = vP * 5.;
-        float n = sin(p.x + uTime + 2. * sin(p.y * 1.3 - uTime * .7)) * sin(p.z * 1.4 - uTime * .5 + sin(p.x * 1.7));
-        n += .5 * sin(p.y * 3.1 + uTime * 1.6) * sin(p.x * 2.7 - uTime);
-        float edge = pow(1. - max(0., dot(normalize(vN), normalize(vV))), 2.);
-        vec3 col = mix(vec3(.75, .13, .02), vec3(1.5, .72, .2), smoothstep(-.7, .8, n)) + edge * vec3(.9, .4, .1);
+        vec3 p = vP * 4.;
+        vec3 q = p + 1.6 * vec3(n(p + uTime * .3), n(p.yzx - uTime * .25), n(p.zxy + 4.)) ;
+        float f = abs(n(q * 1.3) * 2. - 1.) * .6 + abs(n(q * 3.1 + uTime * .2) * 2. - 1.) * .4;
+        float face = max(0., dot(normalize(vN), normalize(vV)));
+        // Dark crust drifts over white-hot seams.
+        vec3 col = mix(vec3(2.6, 1.15, .28), vec3(.95, .2, .02), smoothstep(.04, .34, f));
+        col = mix(col, vec3(.16, .014, .004), smoothstep(.36, .72, f));
+        col += vec3(1.3, .4, .06) * pow(1. - face, 2.6);
         gl_FragColor = vec4(col * uPower, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   }))
-  const sunGlow = halo(glow, 0xff8a3a, 6, 0.75)
-  sunGlow.position.z = 0.3
-  head.add(ring, falseSun, sunGlow)
-  torso.add(...loose, ...collar, core, coreGlow, head)
-  boss.add(torso, rock(1.35, 1.8, 1.9, dark, -1.15, 0.8, 0, 0.12), rock(1.35, 1.8, 1.9, dark, 1.15, 0.8, 0, 0.12))
+  const sunFire = corona(3.4)
+  const light = new THREE.PointLight(0xff7a30, 42, 14, 1.7)
+  light.position.z = 1.3
+  head.add(ring, falseSun, sunFire.mesh, light)
+  torso.add(...loose, ...collar, core, coreFire.mesh, head)
+  const leg = (side: number) => join([
+    tilt(rock(1.05, 1.15, 1.1, pale, side * 0.95, 2.1, 0, 0.05), 0, 0, side * 0.12),
+    tilt(rock(1.3, 1.25, 1.35, dark, side * 1.2, 1.05, 0.02, 0.2, 15), 0, side * 0.2, 0),
+    rock(1.65, 0.62, 2.1, dark, side * 1.25, 0.26, 0.3, 0.2, 15),
+    ...[-0.5, 0, 0.5].map(x => rock(0.46, 0.42, 0.7, pale, side * 1.25 + x, 0.18, 1.35, 0.15, 7)),
+  ], dark)
+  boss.add(torso, leg(-1), leg(1))
 
   const arms = [-1, 1].map(side => {
-    const fist = new THREE.Group()
-    fist.add(rock(1.75, 1.45, 1.7, dark))
-    for (let i = 0; i < 3; i++) fist.add(rock(0.52, 0.62, 0.75, pale, -0.56 + i * 0.56, -0.3, 0.92))
-    fist.add(rock(0.5, 0.55, 0.9, pale, -side * 0.95, -0.15, 0.35))
-    const parts: THREE.Object3D[] = [rock(1.05, 1.3, 1.05, pale), rock(1.2, 1.5, 1.2, dark, 0, 0, 0, -0.2), fist]
+    const upper = join([rock(1, 1.35, 1, dark, 0, 0, 0, 0.05), tilt(rock(0.5, 0.9, 0.5, pale, side * 0.62, 0.1, 0.1, 0.2, 8), 0, 0, side * 0.2)], dark)
+    // The forearm carries a broken sheaf of columns, like a gauntlet.
+    const fore = join([
+      rock(1.15, 1.5, 1.15, dark, 0, 0, 0, -0.22, 15),
+      ...[[0.62, 0, 1.7], [0.45, 0.42, 1.25], [0.45, -0.42, 1.4], [0.85, 0.25, 0.95]].map(([x, z, h]) => column(0.21, h, dark, side * x, 0.25, z, 0.7)),
+    ], pale)
+    const fist = join([
+      rock(1.7, 1.25, 1.35, dark, 0, 0.08, -0.12, 0.05, 16),
+      ...[0, 1, 2, 3].flatMap(i => [
+        rock(0.42, 0.62, 0.62, dark, -0.63 + i * 0.42, 0.1, 0.78, 0, 8), rock(0.4, 0.5, 0.55, dark, -0.63 + i * 0.42, -0.42, 0.72, 0, 8),
+      ]),
+      tilt(rock(0.48, 0.52, 1, pale, -side * 0.95, -0.2, 0.35, 0.1, 8), 0, side * 0.4),
+      tilt(rock(1.5, 0.45, 0.5, pale, 0, 0.6, 0.55, 0.1, 9), 0.4),
+    ], dark)
+    const parts: THREE.Object3D[] = [upper, fore, fist]
     return { side, parts, at: new THREE.Vector3(side * 3, 2.4, 0) }
   })
-  return { boss, torso, head, ring, falseSun, sunUniforms, sunGlow, core, coreGlow, loose, collar, arms }
+
+  // Rubble that cannot get away from it.
+  const count = quality.small ? 14 : 30
+  const bit = rock(1, 0.8, 0.7, dark, 0, 0, 0, 0.2, 9)
+  const rubble = new THREE.InstancedMesh(bit.geometry, dark, count)
+  rubble.castShadow = true
+  rubble.frustumCulled = false
+  const orbits = Array.from({ length: count }, () => ({
+    r: 2.6 + roll() * 2.4, y: 1.8 + roll() * 7.4, a: roll() * 6.28, speed: 0.12 + roll() * 0.3, size: 0.1 + roll() ** 2 * 0.34, tip: roll() * 6, now: undefined as number | undefined,
+  }))
+  return { boss, torso, head, ring, falseSun, sunUniforms, sunFire, core, coreFire, light, loose, collar, arms, rubble, orbits }
 }

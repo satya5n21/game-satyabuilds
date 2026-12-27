@@ -1,3 +1,4 @@
+import '@fontsource-variable/fredoka'
 import { BOSS_HP, GADGETS, PIM_HP, STEP, TOPPLE_AT, grade, newGame, step, type State } from './rules'
 import { createAudio } from './audio'
 import { createInput } from './input'
@@ -34,6 +35,9 @@ const GADGET_TEXT = { boots: 'Spring boots', magnet: 'Magnet', umbrella: 'Umbrel
 const touchUi = () => document.body.classList.contains('touch')
 const key = (name: string, k: string) => touchUi() ? name : `${name} (${k})`
 
+const STAGES = ['', 'Cracking', 'Coming apart']
+const tools = document.querySelectorAll<SVGElement>('#tools svg')
+let lag = BOSS_HP
 function pips(el: HTMLElement, value: number, max: number) {
   while (el.children.length < max) el.append(document.createElement('i'))
   ;[...el.children].forEach((pip, i) => pip.classList.toggle('on', i < value))
@@ -67,9 +71,14 @@ function hud(dt: number) {
   const { pim: p, boss: b } = state
   $('bossHp').style.transform = `scaleX(${b.hp / BOSS_HP})`
   $('poise').style.transform = `scaleX(${b.mode === 'toppled' ? b.t / b.length : b.poise / TOPPLE_AT})`
+  lag = b.hp > lag || state.time < 0.1 ? b.hp : Math.max(b.hp, lag - Math.max(60, (lag - b.hp) * 1.6) * dt)
+  $('bossLag').style.transform = `scaleX(${lag / BOSS_HP})`
+  if ($('stage').textContent !== STAGES[b.stage - 1]) $('stage').textContent = STAGES[b.stage - 1]
+  $('hurt').style.opacity = String(p.action === 'hurt' ? 1 - p.t : p.hp === 1 && state.phase === 'playing' ? 0.45 : 0)
+  for (const tool of tools) tool.classList.toggle('on', tool.dataset.tool === GADGETS[p.gadget])
   pips($('steam'), p.hp, PIM_HP)
   pips($('charge'), p.charge, 3)
-  const text = `${GADGET_TEXT[GADGETS[p.gadget]]}${touchUi() ? '' : ' (L to use, Q to switch)'}`
+  const text = `${GADGET_TEXT[GADGETS[p.gadget]]}${touchUi() ? '' : ' · L to use, Q to switch'}`
   if ($('gadget').textContent !== text) $('gadget').textContent = text
   if (!paused) hint.t -= dt
   const shown = hint.t > 0 ? hint.text : ''
@@ -81,6 +90,7 @@ function panel(title: string, text: string, button: string, keys = false) {
   $('text').textContent = text
   $('start').textContent = button
   $('keys').hidden = !keys
+  $('panel').className = ''
   $('panel').hidden = false
   $('start').focus()
 }

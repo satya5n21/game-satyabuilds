@@ -10,14 +10,20 @@
 <body>
   <canvas id="scene" aria-label="Small Repairs, a boss fight"></canvas>
   <div id="hud" hidden>
+    <div id="hurt"></div>
     <div id="boss">
-      <span>Vorrok the Unlit</span>
-      <div class="bar"><i id="bossHp"></i><b style="left:33.33%"></b><b style="left:66.66%"></b></div>
+      <div id="bossName"><span>Vorrok <em>the Unlit</em></span><span id="stage"></span></div>
+      <div class="bar"><u id="bossLag"></u><i id="bossHp"></i><b style="left:33.33%"></b><b style="left:66.66%"></b></div>
       <div class="bar thin"><i id="poise"></i></div>
     </div>
     <div id="pim">
-      <div><span>Steam</span><span id="steam" class="pips"></span></div>
-      <div><span>Charge</span><span id="charge" class="pips"></span></div>
+      <div class="row"><span>Steam</span><span id="steam" class="pips"></span></div>
+      <div class="row"><span>Charge</span><span id="charge" class="pips"></span></div>
+      <div id="tools">
+        <svg data-tool="boots" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 3h9v11l8 4v5H8V14z"/><path d="M9 26h17M11 29h13" fill="none"/></svg>
+        <svg data-tool="magnet" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4h7v13a4 4 0 0 0 8 0V4h7v13a11 11 0 0 1-22 0z"/><path d="M5 10h7M20 10h7" fill="none" class="cut"/></svg>
+        <svg data-tool="umbrella" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17a13 13 0 0 1 26 0q-3-3-6.500 0-3.500-3-6.500 0-3-3-6.500 0-3.500-3-6.500 0z"/><path d="M16 17v8a3 3 0 0 0 6 0" fill="none"/></svg>
+      </div>
       <div id="gadget"></div>
     </div>
     <p id="hint" role="status"></p>
@@ -32,17 +38,17 @@
     <button data-act="dodge">Dodge</button>
     <button data-act="swing">Swing</button>
   </div>
-  <main id="panel">
+  <main id="panel" class="home">
     <h1 id="title">Small Repairs</h1>
     <p id="text">Something broke the sky. You brought a spanner.</p>
     <p id="touchKeys">Dodge pink danger. Counter amber flashes. Hold Swing for a heavy hit. Gadgets cost charge, which you earn by fighting well.</p>
     <dl id="keys">
-      <div><dt>WASD</dt><dd>Move</dd></div>
-      <div><dt>J / click</dt><dd>Swing, hold for a heavy hit</dd></div>
-      <div><dt>Space</dt><dd>Dodge pink danger</dd></div>
-      <div><dt>K / right click</dt><dd>Counter amber flashes</dd></div>
-      <div><dt>L, Q</dt><dd>Use gadget, switch gadget</dd></div>
-      <div><dt>P, R, M</dt><dd>Pause, restart, mute</dd></div>
+      <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+      <div><dt><kbd>J</kbd> or click</dt><dd>Swing, hold for a heavy hit</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Dodge <b class="pink">pink</b> danger</dd></div>
+      <div><dt><kbd>K</kbd> or right click</dt><dd>Counter <b class="amber">amber</b> flashes</dd></div>
+      <div><dt><kbd>L</kbd><kbd>Q</kbd></dt><dd>Use gadget, switch gadget</dd></div>
+      <div><dt><kbd>P</kbd><kbd>R</kbd><kbd>M</kbd></dt><dd>Pause, restart, mute</dd></div>
     </dl>
     <button id="start">Start repairs</button>
     <small>Best with sound on.</small>

@@ -1,6 +1,12 @@
 import * as THREE from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SLAB_HANG, canCounter, turn, type Fx, type State } from './rules'
-import { AMBER, BONE, basalt, createPim, createVorrok, halo, heat, rock } from './models'
+import { createSparks, popTexture, slash, wall, warning } from './effects'
+import { AMBER, BONE, createPim, createVorrok, halo } from './models'
+import { basalt, heat, quality, rock } from './stone'
 import { createWorld } from './world'
 
 const DANGER = 0xff5f8f
@@ -11,9 +17,10 @@ const clear = (color: number, opacity: number) =>
 
 export function createView(canvas: HTMLCanvasElement) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
   const small = matchMedia('(pointer: coarse)').matches
-  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.75 : 2))
+  quality.small = small
+  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -21,52 +28,54 @@ export function createView(canvas: HTMLCanvasElement) {
   const scene = new THREE.Scene()
   renderer.debug.checkShaderErrors = import.meta.env.DEV
   const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 700)
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
+  composer.addPass(new RenderPass(scene, camera))
+  // Only things brighter than white bloom: fire, stars, sparks and the crack in the sky.
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.55, 1.05))
+  composer.addPass(new OutputPass())
   const world = createWorld(scene, renderer, small)
   const { pim, kettle, lid, legs, grip, umbrella, eyeGlow } = createPim(world.glow)
   const guard = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.02, 40), clear(AMBER, 0.95))
   guard.position.set(0, 0.8, 0.8)
-  const arc = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.75, 40, 1, 0, 2.4), clear(0xffe2b0, 0.5))
+  const flatSlash = slash(), highSlash = slash()
+  const arc = flatSlash.mesh, upArc = highSlash.mesh
   arc.rotation.x = -Math.PI / 2
-  arc.position.y = 0.75
-  const upArc = new THREE.Mesh(arc.geometry, arc.material)
-  upArc.rotation.set(0, -Math.PI / 2, -0.5)
-  upArc.position.set(0.3, 0.7, 0)
+  arc.position.y = 0.95
+  upArc.position.set(0.3, 0.9, 0)
   pim.add(guard, arc, upArc)
   // A small warm lamp rides behind Pim, so the hero never sinks into shadow.
   const lamp = new THREE.PointLight(0xffd9b0, 9, 5, 1.6)
   lamp.position.set(0.5, 2, -1.9)
   pim.add(lamp)
   scene.add(pim)
-  const vorrok = createVorrok(world.glow)
+  const vorrok = createVorrok()
   const { boss, torso, head, ring, falseSun, loose, collar, arms } = vorrok
-  scene.add(boss, ...arms.flatMap(a => a.parts))
+  scene.add(boss, vorrok.rubble, ...arms.flatMap(a => a.parts))
+  const sparks = createSparks(scene)
+  const pops = Array.from({ length: 5 }, () => { const s = halo(popTexture(), 0xffe0b0, 1, 1); s.material.color.multiplyScalar(2.2); s.visible = false; scene.add(s); return { s, t: 1, size: 1 } })
+  let nextPop = 0
 
   // Warnings on the ground.
-  const slamMark = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), clear(DANGER, 0.3))
-  const slamFill = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), clear(DANGER, 0.5))
-  const sweepMark = new THREE.Mesh(new THREE.RingGeometry(3, 9.5, 40, 1, Math.PI / 2 - 1.4, 2.8), clear(AMBER, 0.3))
-  const marks = [slamMark, slamFill, sweepMark]
-  for (const mark of marks) { mark.rotation.x = -Math.PI / 2; mark.position.y = 0.04 }
-  slamFill.position.y = 0.05
+  const slam = warning(DANGER, 2.6), sweep = warning(AMBER, 9.5, 3, 1.4)
+  const slamMark = slam.mesh
+  slamMark.position.y = 0.05
   const sweepHolder = new THREE.Group()
-  sweepHolder.add(sweepMark)
-  sweepMark.rotation.z = Math.PI
-  scene.add(slamMark, slamFill, sweepHolder)
-  const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: AMBER, fog: false, toneMapped: false }))
-  const flashGlow = halo(world.glow, AMBER, 5, 0.6)
+  sweep.mesh.position.y = 0.05
+  sweepHolder.add(sweep.mesh)
+  scene.add(slamMark, sweepHolder)
+  const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshBasicMaterial({ color: AMBER, fog: false, toneMapped: false }))
+  const flashGlow = halo(popTexture(), 0xffc050, 6.5, 1)
+  flashGlow.material.color.multiplyScalar(2)
+  flashGlow.material.depthTest = false
   flash.add(flashGlow)
   scene.add(flash)
 
-  const hotStone = basalt(0x8a4a34)
-  hotStone.emissive.set(0xff6a1a)
-  hotStone.emissiveIntensity = 0.75
+  const hotStone = basalt({ dark: 0x5a1c0a, light: 0xff7a2a, lava: 2.2 })
+  hotStone.emissive.set(0xff5a14)
+  hotStone.emissiveIntensity = 0.55
   const pool = <T extends THREE.Object3D>(n: number, make: () => T) =>
     Array.from({ length: n }, () => { const o = make(); o.visible = false; scene.add(o); return o })
-  const waves = pool(6, () => {
-    const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 6, 80), new THREE.MeshBasicMaterial({ color: DANGER }))
-    m.rotation.x = -Math.PI / 2
-    return m
-  })
+  const waves = Array.from({ length: 6 }, () => { const w = wall(); w.mesh.visible = false; scene.add(w.mesh); return w })
   const slabs = pool(6, () => {
     const g = new THREE.Group()
     g.add(rock(1.7, 1.2, 0.8, hotStone), halo(world.glow, 0xff8a3a, 5.5, 0.9))
@@ -74,15 +83,15 @@ export function createView(canvas: HTMLCanvasElement) {
   })
   const stars = pool(12, () => {
     const g = new THREE.Group()
-    const mark = new THREE.Mesh(new THREE.CircleGeometry(1.9, 28), clear(DANGER, 0.42))
-    mark.rotation.x = -Math.PI / 2
-    mark.position.y = 0.06
+    const mark = warning(DANGER, 1.9)
+    mark.mesh.position.y = 0.06
+    g.userData.mark = mark.uniforms
     const star = new THREE.Group()
     const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 6, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc98a, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }))
     tail.position.set(0.85, 2.9, 0)
     tail.rotation.z = -0.29
     star.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({ color: 0xfff1d0, fog: false })), tail, halo(world.glow, 0xffc98a, 4, 0.9))
-    g.add(mark, star)
+    g.add(mark.mesh, star)
     return g
   })
   const rings = pool(12, () => {
@@ -91,21 +100,28 @@ export function createView(canvas: HTMLCanvasElement) {
     m.position.y = 0.08
     return m
   }).map(mesh => ({ mesh, t: 1, size: 1 }))
-  const chipShape = new THREE.TetrahedronGeometry(0.17)
+  const chipShape = new THREE.DodecahedronGeometry(0.13)
   const puffs = pool(40, () => new THREE.Sprite(new THREE.SpriteMaterial({ map: world.glow, transparent: true, depthWrite: false, fog: false })))
     .map(mesh => ({ mesh, t: 0, life: 1, size: 1, v: new THREE.Vector3() }))
   // Stolen stars, on their way home.
   const homeward = pool(70, () => halo(world.glow, 0xffe2b0, 1, 1)).map(mesh => ({ mesh, t: 0, spin: 0 }))
-  const chips = pool(110, () => new THREE.Mesh(chipShape, new THREE.MeshStandardMaterial({ emissiveIntensity: 0.6, flatShading: true }))).map(mesh => ({ mesh, t: 0, v: new THREE.Vector3() }))
+  const chips = pool(110, () => new THREE.Mesh(chipShape, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }))).map(mesh => ({ mesh, t: 0, v: new THREE.Vector3() }))
   let nextPuff = 0, steamT = 0, stepT = 0, nextRing = 0, nextChip = 0, shake = 0, hiss = 0, hitGlow = 0, angle = Math.PI, clock = 0, stoneShown = 5
   const look = new THREE.Vector3(0, 2.5, 5)
   const goal = new THREE.Vector3(), shoulder = new THREE.Vector3(), v = new THREE.Vector3()
 
+  function pop(x: number, y: number, z: number, size: number) {
+    const p = pops[nextPop++ % pops.length]
+    p.s.position.set(x, y, z)
+    p.s.material.rotation = Math.random() * 6
+    p.s.visible = true
+    p.t = 0; p.size = size
+  }
   function burst(x: number, y: number, z: number, count: number, color: number, power: number) {
     for (let i = 0; i < count; i++) {
       const chip = chips[nextChip++ % chips.length]
       const material = chip.mesh.material as THREE.MeshStandardMaterial
-      material.color.set(color); material.emissive.set(color)
+      material.color.set(color)
       chip.mesh.position.set(x, y, z)
       chip.mesh.visible = true
       chip.t = 0.5 + Math.random() * 0.4
@@ -145,18 +161,20 @@ export function createView(canvas: HTMLCanvasElement) {
 
   function react(e: Fx) {
     const jolt = (n: number) => { shake = Math.max(shake, n) }
-    if (e.type === 'hit') { burst(e.x, 1.4, e.z, 5, BONE, 7); hitGlow = 0.5 }
-    else if (e.type === 'heavy') { burst(e.x, 1.6, e.z, 12, AMBER, 10); hitGlow = 1; jolt(0.2) }
-    else if (e.type === 'counter') { burst(e.x, 1.4, e.z, 20, AMBER, 13); ringAt(e.x, e.z, 5, AMBER); jolt(0.35) }
+    if (e.type === 'hit') { sparks.burst(e.x, 1.5, e.z, 12, 0xffa040, 11); burst(e.x, 1.4, e.z, 4, 0x34323e, 6); pop(e.x, 1.5, e.z, 1.7); hitGlow = 0.5 }
+    else if (e.type === 'heavy') { sparks.burst(e.x, 1.7, e.z, 30, 0xff8a30, 16); burst(e.x, 1.6, e.z, 9, 0x34323e, 9); pop(e.x, 1.7, e.z, 3); hitGlow = 1; jolt(0.2) }
+    else if (e.type === 'counter') { sparks.burst(e.x, 1.4, e.z, 46, 0xffc060, 20); pop(e.x, 1.5, e.z, 4.6); world.ripple(e.x, e.z, 1.4); ringAt(e.x, e.z, 5, AMBER); jolt(0.35) }
     else if (e.type === 'hurt') { burst(e.x, 1, e.z, 10, 0xe0a044, 8); hiss = 14; world.ripple(e.x, e.z, 0.8); jolt(0.45) }
-    else if (e.type === 'slam') { world.ripple(e.x, e.z, 1.6); dust(e.x, e.z, 7, 2); burst(e.x, 0.3, e.z, 14, BONE, 9); jolt(0.35) }
-    else if (e.type === 'star') { world.ripple(e.x, e.z, 0.9); burst(e.x, 0.3, e.z, 7, 0xffe2b0, 7) }
+    else if (e.type === 'slam') { world.ripple(e.x, e.z, 1.6); dust(e.x, e.z, 7, 2); burst(e.x, 0.3, e.z, 16, 0xc8c4cc, 9); jolt(0.35) }
+    else if (e.type === 'star') { world.ripple(e.x, e.z, 0.9); sparks.burst(e.x, 0.4, e.z, 16, 0xffd090, 12); pop(e.x, 0.7, e.z, 2.6) }
     else if (e.type === 'block') burst(e.x, 2.4, e.z, 7, TEAL, 7)
     else if (e.type === 'wave') { world.ripple(e.x, e.z, 2.2); dust(e.x, e.z, 8, 2.4); jolt(0.4) }
     else if (e.type === 'topple' || e.type === 'shed' || e.type === 'won') {
       world.ripple(e.x, e.z, 2.6)
       dust(e.x, e.z, 10, 3)
-      burst(e.x, 5, e.z, 40, e.type === 'shed' ? 0x57515f : 0xff8a3a, 15)
+      burst(e.x, 5, e.z, 44, 0x34323e, 15)
+      sparks.burst(e.x, 5, e.z, 70, 0xff7a28, 20)
+      pop(e.x, 5.5, e.z, 9)
       jolt(0.6)
       if (e.type === 'won') homeward.forEach((h, i) => { h.t = -i * 0.035; h.spin = i * 2.4; h.mesh.position.set(e.x, 1, e.z) })
     } else if (e.type === 'gadget') ringAt(e.x, e.z, 2, TEAL)
@@ -165,6 +183,8 @@ export function createView(canvas: HTMLCanvasElement) {
   function resize() {
     const w = innerWidth, h = innerHeight
     renderer.setSize(w, h, false)
+    composer.setPixelRatio(renderer.getPixelRatio())
+    composer.setSize(w, h)
     camera.aspect = w / h
     camera.fov = w < h ? 74 : 55
     camera.updateProjectionMatrix()
@@ -210,8 +230,12 @@ export function createView(canvas: HTMLCanvasElement) {
     const overhead = p.action === 'heavy' || p.combo === 2
     arc.visible = cut < 1 && !overhead
     upArc.visible = cut < 1 && overhead
-    arc.material.opacity = Math.max(0, 0.55 * (1 - cut))
-    arc.rotation.z = -Math.PI / 2 - 1.2 + (p.combo % 2 ? -1 : 1) * (cut * 1.6 - 0.8)
+    flatSlash.uniforms.uAge.value = highSlash.uniforms.uAge.value = Math.min(1, cut)
+    const strong = p.action === 'heavy' ? 1.7 : 1
+    highSlash.uniforms.uTint.value.setRGB(strong, 0.7 * strong, 0.35)
+    arc.scale.y = p.combo % 2 ? -1 : 1
+    arc.rotation.z = -Math.PI / 2 - (p.combo % 2 ? -1.35 : 1.35) + (p.combo % 2 ? -1 : 1) * (cut * 0.9 - 0.45)
+    upArc.rotation.set(0, -Math.PI / 2, 0.9 - cut * 1.1)
     guard.visible = p.action === 'counter' && p.t < 0.32
     pim.visible = p.invuln <= 0 || p.action === 'none' && p.invuln < 0.3 || Math.floor(clock * 14) % 2 === 0
   }
@@ -231,21 +255,30 @@ export function createView(canvas: HTMLCanvasElement) {
     const keep = 6 - b.stage
     if (keep !== stoneShown) { stoneShown = keep; 
       loose.forEach((o, i) => { o.visible = i < keep || i < 3 })
-      collar.forEach((o, i) => { o.visible = i < 4 - b.stage })
+      collar.forEach((o, i) => { o.visible = i < 9 - b.stage * 2 })
     }
     head.rotation.y = Math.sin(clock * 0.7) * 0.2
     ring.rotation.z += dt * (0.2 + b.stage * 0.35)
     const sunSize = s.phase === 'won' ? Math.max(0.01, falseSun.scale.x - dt) : 1 + Math.sin(clock * 5) * 0.05 + (b.attack === 'rain' ? windup * 0.8 : 0)
     falseSun.scale.setScalar(sunSize)
-    vorrok.sunGlow.scale.setScalar(sunSize * (down ? 7.5 : 6))
-    vorrok.sunUniforms.uPower.value = 0.9 + b.poise / 160 + (down ? 0.5 : 0)
+    vorrok.sunFire.uniforms.uSize.value = sunSize * (down ? 3 : 3.4)
+    vorrok.sunFire.uniforms.uPower.value = down ? 0.7 : 0.9
+    vorrok.light.intensity = 42 * sunSize * (down ? 0.7 : 1)
+    vorrok.sunUniforms.uPower.value = 0.9 + b.poise / 160 - (down ? 0.25 : 0)
     hitGlow = Math.max(0, hitGlow - dt * 5)
-    heat.uHit.value = hitGlow * 0.22
+    heat.uHit.value = hitGlow * 0.1
     heat.uTime.value = clock
-    const warm = s.phase === 'won' ? 0 : 0.2 + (b.stage - 1) * 0.28 + b.poise / 260
+    const warm = s.phase === 'won' ? 0 : 0.32 + (b.stage - 1) * 0.24 + b.poise / 260
     heat.uHeat.value += (warm - heat.uHeat.value) * Math.min(1, dt * 3)
-    vorrok.coreGlow.material.opacity = heat.uHeat.value * 0.9
-    vorrok.core.material.color.setRGB(1, 0.42, 0.14).multiplyScalar(0.25 + heat.uHeat.value * 1.3)
+    vorrok.coreFire.uniforms.uPower.value = 0.25 + heat.uHeat.value * 0.9
+    vorrok.core.material.color.setRGB(1, 0.42, 0.14).multiplyScalar(0.35 + heat.uHeat.value * 1.7)
+    vorrok.orbits.forEach((o, i) => {
+      const a = o.a + clock * o.speed * (0.6 + b.stage * 0.5), lift = down ? 0.15 : o.y + Math.sin(clock * 0.9 + o.a) * 0.25
+      o.now = (o.now ?? o.y) + (lift - (o.now ?? o.y)) * ease
+      rubbleSize.setScalar(o.size)
+      vorrok.rubble.setMatrixAt(i, rubbleMatrix.compose(v.set(b.x + Math.sin(a) * o.r, o.now, b.z + Math.cos(a) * o.r), rubbleTurn.setFromEuler(rubbleAngle.set(o.tip + clock * o.speed, a, 0)), rubbleSize))
+    })
+    vorrok.rubble.instanceMatrix.needsUpdate = true
 
     const sin = Math.sin(b.face), cos = Math.cos(b.face)
     for (const arm of arms) {
@@ -289,14 +322,13 @@ export function createView(canvas: HTMLCanvasElement) {
       })
     }
 
-    slamMark.visible = slamFill.visible = b.mode === 'windup' && b.attack === 'slam'
-    slamMark.position.set(b.tx, 0.04, b.tz)
-    slamFill.position.set(b.tx, 0.05, b.tz)
-    slamFill.scale.setScalar(Math.max(0.01, windup))
+    slamMark.visible = b.mode === 'windup' && b.attack === 'slam'
+    slamMark.position.set(b.tx, 0.05, b.tz)
+    slam.uniforms.uFill.value = sweep.uniforms.uFill.value = windup
+    slam.uniforms.uTime.value = sweep.uniforms.uTime.value = clock
     sweepHolder.visible = b.mode === 'windup' && b.attack === 'sweep'
     sweepHolder.position.set(b.x, 0, b.z)
     sweepHolder.rotation.y = b.face
-    ;(sweepMark.material as THREE.MeshBasicMaterial).opacity = 0.12 + windup * 0.4
     // The flash marks the moment to press counter.
     flash.visible = b.mode === 'windup' && canCounter(b.attack) && b.attack === 'sweep' && b.t < 0.32
     flash.position.set(b.x + sin * 2.4, 6.2, b.z + cos * 2.4)
@@ -304,12 +336,14 @@ export function createView(canvas: HTMLCanvasElement) {
     flash.rotation.y = clock * 10
   }
   const goalArm = new THREE.Vector3()
+  const rubbleMatrix = new THREE.Matrix4(), rubbleTurn = new THREE.Quaternion(), rubbleAngle = new THREE.Euler(), rubbleSize = new THREE.Vector3()
 
   function drawObjects(s: State) {
     waves.forEach((m, i) => {
       const w = s.waves[i]
-      m.visible = !!w && w.r > 0
-      if (w) { m.position.set(w.x, 0.15, w.z); m.scale.set(Math.max(0.01, w.r), Math.max(0.01, w.r), 9) }
+      m.mesh.visible = !!w && w.r > 0
+      m.uniforms.uTime.value = clock
+      if (w) { m.mesh.position.set(w.x, 0.7, w.z); m.mesh.scale.set(Math.max(0.01, w.r), 1.4, Math.max(0.01, w.r)) }
     })
     slabs.forEach((m, i) => {
       const o = s.slabs[i]
@@ -325,12 +359,21 @@ export function createView(canvas: HTMLCanvasElement) {
       g.visible = !!o
       if (!o) return
       g.position.set(o.x, 0, o.z)
-      g.children[0].scale.setScalar(1 - o.t * 0.6)
+      g.userData.mark.uFill.value = 1 - o.t
+      g.userData.mark.uTime.value = clock
       g.children[1].position.set(o.t * 5, 0.4 + o.t * 17, 0)
     })
   }
 
   function drawFx(dt: number) {
+    sparks.update(dt)
+    for (const p of pops) {
+      if (!p.s.visible) continue
+      p.t += dt * 6.5
+      p.s.scale.setScalar(p.size * (0.5 + p.t * 0.8))
+      p.s.material.opacity = Math.max(0, 1 - p.t)
+      if (p.t >= 1) p.s.visible = false
+    }
     for (const p of puffs) {
       if (!p.mesh.visible) continue
       p.t += dt / p.life
@@ -373,6 +416,14 @@ export function createView(canvas: HTMLCanvasElement) {
 
   function drawCamera(s: State, dt: number) {
     const p = s.pim, b = s.boss
+    if (s.phase === 'ready') {
+      // The opening shot: Pim close, Vorrok beyond, and the title in the empty side of the frame.
+      const tall = innerWidth < innerHeight, sway = Math.sin(clock * 0.22)
+      camera.position.set(p.x + (tall ? -1.1 : -2.3) + sway * 0.5, 1.35 + Math.sin(clock * 0.31) * 0.12, p.z + (tall ? 6.4 : 4.9))
+      look.set(p.x + (tall ? 0 : -2.3) + sway * 0.2, tall ? 1.6 : 3.7, 3)
+      camera.lookAt(look)
+      return
+    }
     const want = Math.atan2(b.x - p.x, b.z - p.z)
     const d = Math.hypot(b.x - p.x, b.z - p.z)
     angle += turn(angle, want) * (1 - Math.exp(-dt * 4))
@@ -387,7 +438,7 @@ export function createView(canvas: HTMLCanvasElement) {
     camera.lookAt(look.x + Math.sin(clock * 71) * jitter, look.y + Math.sin(clock * 83) * jitter, look.z)
   }
 
-  let free = false
+  let free = false, started = false
   return {
     camera,
     /** Fixed cameras for the visual check. */
@@ -396,7 +447,11 @@ export function createView(canvas: HTMLCanvasElement) {
     get cameraAngle() { return angle },
     reset(s: State) {
       angle = Math.atan2(s.boss.x - s.pim.x, s.boss.z - s.pim.z)
-      camera.position.set(s.pim.x - Math.sin(angle) * 8, 4.4, s.pim.z - Math.cos(angle) * 8)
+      // From the title the camera swoops in; on a retry it is already in place.
+      if (started) camera.position.set(s.pim.x - Math.sin(angle) * 8, 4.4, s.pim.z - Math.cos(angle) * 8)
+      started = s.phase === 'playing'
+      sparks.clear()
+      for (const p of pops) p.s.visible = false
       shake = 0
       falseSun.scale.setScalar(1)
       for (const c of [...chips, ...puffs, ...homeward]) c.mesh.visible = false
@@ -412,7 +467,7 @@ export function createView(canvas: HTMLCanvasElement) {
       drawFx(dt)
       world.update(dt, s.phase === 'won' ? 1 : 0.22)
       if (!free) drawCamera(s, dt)
-      renderer.render(scene, camera)
+      composer.render()
     },
   }
 }
