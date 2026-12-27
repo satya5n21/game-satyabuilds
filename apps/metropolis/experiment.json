@@ -1,0 +1,29 @@
+{
+  "id": "metropolis",
+  "number": 10,
+  "order": 100,
+  "title": "Metropolis",
+  "category": "A small living city you can walk anywhere in",
+  "description": "Wander a living city at your own pace. Run errands for the people you meet, find twelve hidden paper cranes, and step inside a café, corner shop and bookshop as day turns to night.",
+  "tag": "Open-world walk",
+  "cta": "Explore",
+  "accent": "#ffc27a",
+  "status": "prototype",
+  "date": "2026-12-04",
+  "route": "/metropolis/",
+  "output": "site",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "pointer-lock",
+    "keyboard"
+  ],
+  "capture": {
+    "waitMs": 9000,
+    "hide": [
+      "#start"
+    ]
+  }
+}
