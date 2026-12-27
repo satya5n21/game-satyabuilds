@@ -55,6 +55,14 @@ if (!Object.keys(plan).length) {
   console.error('usage: node refs.mjs --plan refs-plan.json | --shot <name> "<search>" ["<search>" ...]');
   process.exit(2);
 }
+// A shot name becomes a folder whose old photos are deleted, so it must be one plain name inside --out:
+// "../photos" or "C:\\photos" would empty somebody else's folder.
+for (const name of Object.keys(plan)) {
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) {
+    console.error(`refs: bad shot name ${JSON.stringify(name)}. Use letters, digits, - and _ only.`);
+    process.exit(2);
+  }
+}
 
 // ---------- licences ----------
 // Accept only what can be used as a reference (and shown in a README) with credit. NC and ND are refused,
