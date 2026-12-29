@@ -1,0 +1,18 @@
+{
+  "id": "ringrise-valley",
+  "number": 15,
+  "order": 150,
+  "title": "Ringrise Valley",
+  "category": "An open valley to walk or fly, under a ringed planet",
+  "description": "Wander a farmland valley at violet dusk. Follow the river to the lake, cross vineyards and lamplit villages, and find seven drifting lights.",
+  "tag": "Open-world walk",
+  "cta": "Explore",
+  "accent": "#b98cf0",
+  "status": "prototype",
+  "date": "2026-12-29",
+  "route": "/ringrise-valley/",
+  "output": "site",
+  "media": ["webgl", "audio"],
+  "input": ["pointer-lock", "keyboard", "touch"],
+  "capture": { "waitMs": 12000, "hide": ["#intro"] }
+}

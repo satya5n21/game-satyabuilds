@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ringrise valley</title>
+<meta name="description" content="Walk or fly through a farmland valley at violet dusk, under a huge ringed planet. Follow the river to the lake and find seven drifting lights.">
+<meta property="og:title" content="Ringrise valley">
+<meta property="og:description" content="Walk or fly through a farmland valley under a ringed planet.">
+<meta name="theme-color" content="#1b1440">
+<link rel="icon" href="./favicon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gilda+Display&display=swap">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view of the valley. Use W A S D to move and drag to look around."></canvas>
+<section id="intro">
+  <h1>Ringrise valley</h1>
+  <p>Walk or fly through the hills below the ringed planet. Seven violet lights are drifting out there. See if you can find them.</p>
+  <div id="load"><span id="step">Loading the 3D engine</span><i><b id="bar"></b></i></div>
+  <button id="go" hidden>Start exploring</button>
+</section>
+<div id="top" aria-live="polite">Violet lights: <span id="count">0</span> of 7</div>
+<div id="say" aria-live="polite"></div>
+<div id="stick"><i></i></div>
+<div id="hud">
+  <div id="keys"></div>
+  <div><button id="fly" aria-pressed="false">Fly</button><button id="home">Return to hilltop</button><button id="snd" aria-pressed="true">Sound</button></div>
+</div>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+<script>
+// Shows a readable message if the engine cannot load or start.
+function fail(m){const s=document.getElementById('step');if(s){s.textContent=m;document.getElementById('load').hidden=false;document.getElementById('bar').parentNode.hidden=true}}
+addEventListener('error',e=>{if(!window.ready)fail('The world could not load. '+(e.message||'Check your connection and reload.'))},true);
+addEventListener('unhandledrejection',e=>{if(!window.ready)fail('The world could not load. '+(e.reason?.message||''))});
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

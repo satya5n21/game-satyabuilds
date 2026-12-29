@@ -1,0 +1,6 @@
+{"viewport":[1280,720],"steps":[
+{"visible":"#go"},{"expectState":{"phase":"ready","found":0}},{"capture":"title"},
+{"click":"#go"},{"expectState":{"phase":"playing","moved":false}},
+{"down":"ShiftLeft"},{"down":"KeyW"},{"expectState":{"moved":true}},{"up":"KeyW"},{"up":"ShiftLeft"},{"capture":"walked"},
+{"press":"KeyF"},{"expectState":{"fly":true}},{"capture":"flying"},
+{"press":"KeyR"},{"expectState":{"fly":false,"moved":false}},{"capture":"returned"}]}

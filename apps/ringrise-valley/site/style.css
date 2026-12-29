@@ -1,0 +1,32 @@
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#1b1440;color:#fbf1ff;color-scheme:dark;font:500 16px/1.5 Figtree,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+#view.drag{cursor:grabbing}
+button{font:600 16px/1 Figtree,system-ui,sans-serif;color:inherit;border:0;cursor:pointer;min-height:44px;border-radius:22px;padding:0 18px;background:#241a4fd0}
+button:hover{background:#3a2b78}
+button:focus-visible,#view:focus-visible{outline:3px solid #ffc978;outline-offset:2px}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;padding:clamp(24px,7vh,80px) max(5vw,20px);transition:opacity .9s;pointer-events:none;background:linear-gradient(100deg,#150f36b8,#150f3600 58%)}
+#intro.gone{opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
+h1{font:400 clamp(38px,6vw,64px)/1.05 "Gilda Display",Georgia,serif;margin:0 0 12px}
+#intro p{margin:0 0 22px;max-width:34ch;font-size:17px;text-shadow:0 1px 8px #150f36}
+#go{pointer-events:auto;background:#ffc978;color:#2a1740;padding:0 28px;min-height:50px;border-radius:25px;font-size:17px}
+#go:hover{background:#ffdca3}
+#load{width:min(300px,80vw)}
+#load i{display:block;height:4px;border-radius:2px;background:#ffffff30;margin-top:8px;overflow:hidden}
+#load b{display:block;height:100%;width:3%;background:#ffc978;transition:width .2s}
+#hud{position:fixed;inset:auto 0 0 0;padding:0 16px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;opacity:0;visibility:hidden;transition:opacity .6s;pointer-events:none}
+#hud.on{opacity:1;visibility:visible}
+#hud div{display:flex;flex-wrap:wrap;gap:8px}
+#hud button{pointer-events:auto}
+#hud button[aria-pressed=true]{background:#ffc978;color:#2a1740}
+#keys{font-size:14px;text-shadow:0 1px 4px #150f36,0 0 12px #150f36;transition:opacity 1.5s}
+#top{position:fixed;top:16px;left:16px;font-size:16px;text-shadow:0 1px 4px #150f36,0 0 12px #150f36;opacity:0;transition:opacity .6s;pointer-events:none}
+#top.on{opacity:1}
+#say{position:fixed;left:16px;right:16px;top:22%;text-align:center;font:400 26px/1.25 "Gilda Display",Georgia,serif;text-shadow:0 1px 10px #150f36,0 0 24px #150f36;opacity:0;transition:opacity .8s;pointer-events:none}
+#say.on{opacity:1}
+#stick{position:fixed;left:22px;bottom:88px;width:120px;height:120px;border-radius:50%;background:#ffffff1c;border:2px solid #ffffff50;display:none;touch-action:none}
+#stick i{position:absolute;left:35px;top:35px;width:46px;height:46px;border-radius:50%;background:#ffffffb0}
+#stick.on{display:block}
+body.nohud #hud,body.nohud #top,body.nohud #say,body.nohud #stick,body.nohud #intro{display:none!important}

@@ -33,6 +33,7 @@
         "dev:blackout-district-zero": "npm run dev -w apps/blackout-district-zero",
         "dev:whisker-park": "npm run dev -w apps/whisker-park",
         "dev:small-repairs": "npm run dev -w apps/small-repairs",
+        "dev:ringrise-valley": "node apps/ringrise-valley/serve.mjs",
         "build:still-water": "npm run build -w apps/still-water",
         "build:lantern-drift": "npm run build -w apps/lantern-drift",
         "build:the-stars-remain": "npm run build -w apps/the-stars-remain",
