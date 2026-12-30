@@ -19,6 +19,7 @@ Written for three.js r187 (`three/webgpu`, `three/tsl`). Every module is plain E
 | `director.js` | Camera presets (start and end framing, fov, optional time of day), number keys, mouse look, director mode (C) cutting every 6–10 s with slow eased moves, frozen stills for captures |
 | `loader.js` + `loader.html` | A loading screen that paints before any script, draws a gold line a stage at a time and fades over the first live frame |
 | `shading.js`, `groundlight.js` | Lighting models for thin things (leaves, blades) and for rough sunlit ground, and the shared wind field |
+| `realism.js` with `realism-webgpu.js` or `realism-webgl.js` | Cliffs, boulders and mountains with snow and moss, flowers in drifts, and waterfalls. The only modules here that also run on `WebGLRenderer`. Recipes: `references/realism.md` |
 | `noise-textures.js`, `core.js`, `globals.js` | Tileable noise baked once, math, seeded random, simplex noise, global uniforms |
 
 The fastest way in is the template: `node scripts/new-world.mjs my-world` copies `templates/valley/` with this kit in

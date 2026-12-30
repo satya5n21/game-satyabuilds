@@ -115,6 +115,17 @@
       "port": 5188
     },
     {
+      "name": "pulse-drive",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--config",
+        "apps/pulse-drive/vite.config.js",
+        "apps/pulse-drive"
+      ],
+      "port": 5191
+    },
+    {
       "name": "blackout-district-zero",
       "runtimeExecutable": "node",
       "runtimeArgs": [
