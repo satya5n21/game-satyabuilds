@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>MIDNIGHT LINE — 2027</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="preload" href="./night.webp" as="image">
+</head>
+<body data-phase="ready">
+<canvas id="world"></canvas><canvas id="effects"></canvas>
+<button id="sound" aria-label="Toggle sound" title="Toggle sound (M)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path id="mute" d="m16 9 6 6m0-6-6 6"/></svg></button>
+<main>
+<div class="ornament"><i></i>31 DECEMBER 2026<i></i></div>
+<h1>MIDNIGHT <em>LINE</em></h1>
+<p>Bring 24 cities into 2027.</p>
+<button id="start" class="primary"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 1 15 8 3 15Z"/></svg>Start flight</button>
+</main>
+<footer><span id="controls"><kbd>←</kbd> <kbd>→</kbd> <b>or mouse to steer</b></span><span id="touch">Drag to steer</span><button id="demo"><kbd>D</kbd> Demo flight</button></footer>
+<section id="hud"><div><small>Cities lit</small><strong id="score"></strong> / 24</div><div id="route"></div></section>
+<section id="card"><small>Midnight Line &nbsp; ✦ &nbsp; 2027</small><h2></h2><button class="primary" id="share">Share card</button><button id="retry">Fly again</button></section>
+<script type="module" src="./main.js"></script>
+</body></html>

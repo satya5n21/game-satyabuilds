@@ -1,0 +1,79 @@
+{
+  "viewport": [
+    1024,
+    600
+  ],
+  "steps": [
+    {
+      "expectState": {
+        "phase": "ready"
+      }
+    },
+    {
+      "click": "#start"
+    },
+    {
+      "expectState": {
+        "phase": "playing",
+        "score": 0
+      }
+    },
+    {
+      "expectState": {
+        "score": 1
+      }
+    },
+    {
+      "capture": "first-city"
+    },
+    {
+      "press": "KeyR"
+    },
+    {
+      "down": "ArrowRight"
+    },
+    {
+      "expectState": {
+        "phase": "playing",
+        "score": 0,
+        "index": 1
+      }
+    },
+    {
+      "up": "ArrowRight"
+    },
+    {
+      "capture": "miss"
+    },
+    {
+      "press": "KeyD"
+    },
+    {
+      "expectState": {
+        "phase": "demo"
+      }
+    },
+    {
+      "expectState": {
+        "phase": "end",
+        "score": 24
+      }
+    },
+    {
+      "capture": "perfect"
+    },
+    {
+      "click": "#retry"
+    },
+    {
+      "expectState": {
+        "phase": "playing",
+        "score": 0,
+        "index": 0
+      }
+    },
+    {
+      "capture": "restart"
+    }
+  ]
+}

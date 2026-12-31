@@ -1,3 +1,4 @@
+import { build } from 'vite';
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadExperiments, repoRoot } from './lib/experiments.mjs';
@@ -31,5 +32,11 @@ await copyDirectoryContents(siteDist, outputDir);
 for (const experiment of experiments) {
   await copyDirectoryContents(experiment.outputDir, join(outputDir, experiment.route));
 }
+
+// Direct-link game. Keep it outside the homepage manifest list.
+await build({
+  root: join(repoRoot, 'apps', 'midnight-line'),
+  build: { outDir: join(outputDir, 'midnight-line'), emptyOutDir: false },
+});
 
 console.log(`Cloudflare static site assembled at ${outputDir} (${experiments.length} experiments)`);
