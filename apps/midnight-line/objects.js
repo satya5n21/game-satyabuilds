@@ -1,3 +1,4 @@
+import {skyline} from './cities.js'
 import * as T from 'three'
 import {events} from './flight.mjs'
 import {randomSource} from './universe.js'
@@ -58,10 +59,38 @@ export function objects(scene,cam){
  const pool={city:gate(),satellite:satellite(),storm:storm(),boost:new T.Group()}
  for(const g of Object.values(pool))scene.add(g)
  const v=new T.Vector3()
+ const cache=new Map()
+ function city(i){
+   if(!cache.has(i)){
+     const model=skyline(i)
+     model.visible=false
+     cache.set(i,model);scene.add(model)
+   }
+   return cache.get(i)
+ }
+ city(0)
+ let queued=-1
  return (s,lane,time,bank)=>{
    cam.rotation.z=bank
    cam.updateMatrixWorld()
    for(const g of Object.values(pool))g.visible=false
+   for(const m of cache.values())m.visible=false
+   // Let the last skyline slide under the camera instead of popping off.
+   const last=s.results.length-1,age=s.p-last-1+(s.phase==="pullback"?s.t*.42:0)
+   if(last>=0&&age<.17&&s.phase!=='end'){
+     const m=city(last)
+     m.visible=true
+     m.position.z=-5+age*14
+     m.position.y=-1.59-age*2
+     m.children.forEach(part=>part.material.opacity=Math.max(0,(1-age/.17)*(s.results[last]?1:.22)))
+   }
+   // Prepare the next skyline between frames on the approach.
+   const next=s.results.length+1
+   if(next<24&&queued!==next&&!cache.has(next)){
+     queued=next
+     if(window.requestIdleCallback)requestIdleCallback(()=>city(next),{timeout:470})
+     else setTimeout(()=>city(next),60)
+   }
    const cues=[]
    if(s.phase==='ready'||s.phase==='end'||s.phase==='pullback')return cues
    for(let i=s.index;i<events.length&&events[i].at-s.p<=1;i++){
@@ -71,6 +100,16 @@ export function objects(scene,cam){
      g.visible=true
      g.position.set(e.x*lane*5,-1.28,-depth)
      g.scale.setScalar(Math.min(1,lane*2.2))
+     if(!e.type){
+       const m=city(e.at-1),scale=Math.min(1,lane*2.65)
+       m.visible=true
+       m.position.copy(g.position)
+       m.position.y-=.31
+       m.scale.set(e.x>0?-scale:scale,scale,scale)
+       m.rotation.y=.075*Math.sin(time)
+       const alpha=Math.min(1,(1-d)*7)
+       m.children.forEach(part=>part.material.opacity=alpha)
+     }
      if(e.type==='satellite')g.rotation.set(.21,Math.sin(time)*.5,time*.55)
      if(e.type==='storm')g.rotation.y=time*.45
      v.copy(g.position).project(cam)

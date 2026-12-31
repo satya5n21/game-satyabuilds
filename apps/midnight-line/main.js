@@ -11,14 +11,15 @@ const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,alpha:fals
 const earth=universe(scene,renderer),drawObjects=objects(scene,cam)
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const dots=Array.from({length:24},()=>$('route').appendChild(document.createElement('span')))
-let s=fresh(),lane,time=0,muted=false,low=navigator.hardwareConcurrency<5,drag=null
+let s=fresh(),lane,time=0,muted=false,low=navigator.hardwareConcurrency<5 || (matchMedia("(pointer:coarse)").matches && Math.min(innerWidth,innerHeight)<600),drag=null
+let economy=false,introAge=0,rush=0,cinematic=0
 let last=performance.now(),cost=0,frames=0
 function resize(){
  const w=innerWidth,h=innerHeight
  cam.aspect=w/h;cam.updateProjectionMatrix()
- const scale=Math.min(devicePixelRatio,low?1:1.65,Math.sqrt((low?830000:2600000)/(w*h)))
+ const scale=Math.min(devicePixelRatio,low?1:1.65,Math.sqrt((economy?360000:low?630000:2200000)/(w*h)))
  renderer.setPixelRatio(scale);renderer.setSize(w,h,false)
- const ratio=Math.min(devicePixelRatio,low?1:2)
+ const ratio=Math.min(devicePixelRatio,economy?1:low?1.15:1.75)
  $('effects').width=w*ratio;$('effects').height=h*ratio
  $('effects').getContext('2d').setTransform(ratio,0,0,ratio,0,0)
  lane=Math.min(.52,.39*w/h)
@@ -37,7 +38,7 @@ function hud(){
 function start(demo=false){
  if(!muted)audio.enable()
  s=fresh(demo?'demo':'playing')
- reset();hud()
+ cinematic=0;rush=0;reset();hud()
 }
 function toggle(){
  muted=!muted
@@ -84,7 +85,8 @@ async function share(){
  const width=1200*innerWidth/innerHeight
  g.fillStyle='#020515';g.fillRect(0,0,1200,1200)
  const scale=Math.max(1,1200/width)
- g.drawImage($('world'),600-width*scale/2,530-474*scale,width*scale,1200*scale)
+ g.drawImage($('world'),600-width*scale/2,530-510*scale,width*scale,1200*scale)
+ g.drawImage($('effects'),600-width*scale/2,530-510*scale,width*scale,1200*scale)
  g.textAlign='center';g.fillStyle='#ffdb97';g.font='42px Georgia';g.letterSpacing='12px'
  g.fillText('MIDNIGHT LINE',600,96)
  g.fillStyle='#fff';g.font='58px Georgia';g.letterSpacing='0px'
@@ -101,6 +103,7 @@ async function share(){
  setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 function event(e,hit){
+ if(!e.type&&hit)cinematic=.42
  signal(e,hit,lane,time)
  audio.sound(e,hit)
  hud()
@@ -109,25 +112,32 @@ function loop(now){
  const elapsed=Math.max(0,(now-last)*.001)
  last=now
  if(document.hidden)return
- if(!low&&frames++>15){
+ if(!economy&&frames++>15){
   cost+=elapsed
   if(frames>=65){
-   if(cost>1.55){low=true;resize()}
+   if(cost>(low?1.9:1.55)){economy=low;low=true;resize()}
    frames=16;cost=0
   }
  }
  const dt=Math.min(.25,elapsed)
- time+=dt
+ cinematic=Math.max(0,cinematic-dt)
+ time+=dt*(motion.matches?1:1-.45*cinematic/.42)
+ introAge+=dt*(s.phase==="ready"?1:6)
  const phase=s.phase
  const dir=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
  for(let remaining=dt;remaining>0;remaining-=1/120)advance(s,Math.min(remaining,1/120),dir,event)
  if(phase!==s.phase)hud()
  const u=['pullback','end'].includes(s.phase)?clamp((s.t-.6)/2.6,0,1):0
  const zoom=u*u*(3-2*u)
- const bank=motion.matches?0:s.bank*.085*(1-zoom)
+ const f=clamp((introAge-.52)/2.45,0,1)
+ const intro=motion.matches?0:1-f*f*(3-2*f)
+ rush+=((motion.matches?0:Math.max(0,s.modifier)+cinematic)-rush)*(1-Math.exp(-dt*6))
+ const bank=motion.matches?0:(s.bank*.124+.009*Math.sin(time*.62))*(1-zoom)*(1-intro)
+ cam.fov=53.13+6*rush
+ cam.updateProjectionMatrix()
  const cues=drawObjects(s,lane,time,bank)
- const flash=paint(s,cues,lane,time,zoom,low,motion.matches,bank)
- earth(s,time,zoom,bank,low,flash)
+ const flash=paint(s,cues,lane,time,zoom,low,motion.matches,bank,intro,rush)
+ earth(s,time,zoom,bank,low,flash,intro,rush,motion.matches)
  renderer.render(scene,cam)
  audio.music(s)
  if(sharing){sharing=false;share().catch(()=>{$('share').textContent='Try again'})}

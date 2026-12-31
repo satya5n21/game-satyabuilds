@@ -1,3 +1,4 @@
+import {orbitMap} from './orbit.js'
 import * as T from 'three'
 import fragmentShader from './earth.glsl?raw'
 import {cities,clamp} from './flight.mjs'
@@ -36,7 +37,8 @@ export function universe(scene,renderer){
  noise.minFilter=T.LinearFilter
  noise.needsUpdate=true
  const loader=new T.TextureLoader()
- const u={night:repeat(loader.load('./night.webp')),day:repeat(loader.load('./day.webp')),sky:starfield(),noiseMap:noise,
+ const path=orbitMap()
+ const u={flightPath:path.texture,intro:0,finish:0,player:0,rush:0,calm:0,night:repeat(loader.load('./night.webp')),day:repeat(loader.load('./day.webp')),sky:starfield(),noiseMap:noise,
   basis:new T.Matrix3(),aspect:1,time:0,zoom:0,boost:0,home:1,low:0,bank:0,flash:new T.Vector3(),
   marks:cities.map(c=>new T.Vector4(...location(c.lat,c.lon).toArray(),1))}
  const uniforms=Object.fromEntries(Object.entries(u).map(([k,value])=>[k,{value}]))
@@ -56,14 +58,14 @@ export function universe(scene,renderer){
  mesh.renderOrder=-99
  scene.add(mesh)
  const route=[{lat:-34,lon:194},...cities,{lat:34,lon:-122}]
- return (s,time,zoom,bank,low,flash)=>{
+ return (s,time,zoom,bank,low,flash,intro,rush,calm)=>{
    const home=s.phase==='ready'
-   for(const [k,value] of Object.entries({aspect:innerWidth/innerHeight,time,zoom,bank,low:+low,home:+home,boost:+(s.modifier>0)}))uniforms[k].value=value
+   for(const [k,value] of Object.entries({aspect:innerWidth/innerHeight,intro,player:s.x*Math.min(.52,.39*innerWidth/innerHeight),rush,calm:+calm,finish:zoom*(.52+.48*clamp((s.t-3)/1.8,0,1)),time,zoom,bank,low:+low,home:+home,boost:+(s.modifier>0)}))uniforms[k].value=value
    const i=Math.min(24,Math.floor(s.p)),a=route[i],b=route[i+1],f=clamp(s.p-i,0,1)
    let lat=home?48:a.lat+(b.lat-a.lat)*f
    let lon=home?11-4*Math.sin(time*.08):a.lon+(b.lon-a.lon)*f
-   lon+=zoom*(s.t*8-20)
-   lat+=(18-lat)*zoom
+   lon+=zoom*(s.t*6-174)
+   lat+=(8-lat)*zoom
    // Screen right is north in flight, east in the final globe view.
    const normal=location(lat,lon),east=location(0,lon+90),north=new T.Vector3().crossVectors(normal,east)
    const angle=zoom*Math.PI/2
@@ -74,6 +76,7 @@ export function universe(scene,renderer){
    const down=new T.Vector3().crossVectors(right,up)
    u.basis.set(...right.toArray(),...up.toArray(),...down.toArray()).transpose()
    u.flash.set(...flash)
+   if(zoom>0)path.draw(s.results,u.marks)
    if(zoom>0)u.marks.forEach((m,j)=>m.w=s.results[j]?1:-1)
  }
 }
