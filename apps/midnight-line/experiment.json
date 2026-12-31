@@ -1,0 +1,24 @@
+{
+  "id": "midnight-line",
+  "number": 18,
+  "order": 180,
+  "title": "MIDNIGHT LINE",
+  "category": "New Year's Eve",
+  "description": "Steer a golden streak over Earth at night. Light up 24 cities with fireworks as midnight brings in 2027.",
+  "tag": "Arcade flight",
+  "cta": "Take flight",
+  "accent": "#ffce71",
+  "status": "live",
+  "date": "2026-12-31",
+  "route": "/midnight-line/",
+  "output": "dist",
+  "media": [
+    "webgl",
+    "audio"
+  ],
+  "input": [
+    "pointer",
+    "keyboard",
+    "touch"
+  ]
+}
