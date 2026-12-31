@@ -1,0 +1,18 @@
+{
+  "id": "predict-2027",
+  "number": 16,
+  "order": 160,
+  "title": "Predict Your 2027",
+  "category": "A funny fortune-telling slingshot",
+  "description": "Fling yourself into 2027. Rich, in love, famous or dead: whatever you land in, everybody celebrates. The coffin cheats.",
+  "tag": "One-throw comedy",
+  "cta": "Throw yourself",
+  "accent": "#ffc93c",
+  "status": "prototype",
+  "date": "2026-12-31",
+  "route": "/predict-2027/",
+  "output": "site",
+  "media": ["canvas2d", "audio"],
+  "input": ["pointer", "touch", "keyboard"],
+  "capture": { "waitMs": 2500, "hide": ["#start", "#sound"] }
+}

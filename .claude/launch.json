@@ -152,6 +152,14 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev:small-repairs"],
       "port": 5193
+    },
+    {
+      "name": "predict-2027",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "apps/predict-2027/serve.mjs"
+      ],
+      "port": 5196
     }
   ]
 }

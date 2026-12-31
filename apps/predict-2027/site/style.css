@@ -1,0 +1,45 @@
+:root { --ink: #14123a; --cream: #fff3dc; --gold: #ffc93c; --red: #e8364f; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1e75; color: var(--ink); font-family: "Lilita One", "Trebuchet MS", sans-serif; overscroll-behavior: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; outline: none; }
+#view.pulling { cursor: grabbing; }
+#hint, #say { position: fixed; left: 50%; transform: translateX(-50%); margin: 0; text-align: center; text-wrap: balance; pointer-events: none; color: var(--cream); text-shadow: 0 3px 0 var(--ink), 0 0 12px var(--ink); width: min(92vw, 720px); }
+#hint { top: max(58px, 9vh); font-size: clamp(20px, 3.4vmin + 6px, 34px); line-height: 1.2; }
+#say { top: 27vh; font-size: clamp(26px, 6vmin, 58px); line-height: 1.1; color: var(--gold); }
+#say.low { top: 35vh; }
+button, input { font: inherit; }
+button { min-height: 46px; padding: 9px 20px 11px; border: 4px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); font-size: 19px; cursor: pointer; }
+button:hover { background: #fff; }
+button:active { transform: translateY(2px); }
+button:focus-visible, input:focus-visible, #view:focus-visible { outline: 4px solid #7fd1ff; outline-offset: 2px; }
+#view:focus-visible { outline-offset: -6px; }
+.main { background: var(--gold); font-size: 23px; }
+.main:hover { background: #ffd766; }
+.quiet { background: transparent; border-color: transparent; color: var(--cream); text-decoration: underline; text-underline-offset: 4px; }
+.quiet:hover { background: #ffffff22; }
+#sound { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); font-size: 16px; min-height: 42px; padding: 5px 14px 7px; z-index: 3; }
+.card { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%) rotate(-1deg); width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 24px 28px 26px; display: grid; gap: 10px; background: var(--cream); border: 6px solid var(--ink); border-radius: 22px; z-index: 2; }
+.card h1 { margin: 0; font-size: clamp(36px, 9vw, 52px); line-height: .98; font-weight: 400; color: var(--red); text-wrap: balance; }
+.card p { margin: 0; font-size: 19px; line-height: 1.3; }
+.card label { font-size: 18px; margin-top: 4px; }
+.card input { width: 100%; padding: 10px 14px; font-size: 24px; color: var(--ink); background: #fff; border: 4px solid var(--ink); border-radius: 12px; }
+#nameError { color: #b3132b; font-size: 17px; } #nameError:empty { display: none; }
+#result { position: fixed; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: clamp(16px, 4vw, 56px); padding: 14px; background: #0c0b2a99; }
+#paper { height: min(92dvh, 118vw, 900px); width: auto; aspect-ratio: 4 / 5; transform: rotate(-2deg); border: 3px solid var(--ink); animation: spin .8s cubic-bezier(.15, .8, .3, 1.05) both; }
+#actions { display: grid; gap: 10px; width: min(300px, 38vw); animation: rise .35s .75s both; }
+#verdict { margin: 0 0 4px; color: var(--cream); font-size: clamp(20px, 2.4vw, 28px); line-height: 1.2; text-wrap: balance; }
+#shareNote { margin: 0; min-height: 1.3em; color: var(--gold); font-size: 17px; }
+@keyframes spin { from { transform: rotate(-1082deg) scale(.03); } to { transform: rotate(-2deg) scale(1); } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@media (max-aspect-ratio: 11/10) {
+  #result { flex-direction: column; gap: 12px; padding-top: 58px; }
+  #paper { height: min(calc(100dvh - 380px), 112vw); min-height: 220px; }
+  #actions { width: min(380px, 92vw); gap: 7px; text-align: center; }
+  .card { top: 38%; }
+}
+@media (max-height: 480px) {
+  .card { padding: 12px 22px 14px; gap: 5px; top: 50%; } .card h1 { font-size: 30px; } .card p { font-size: 16px; } .card input { font-size: 19px; padding: 5px 12px; }
+  #hint { top: 12px; width: 60vw; } #actions { gap: 5px; } #actions button { min-height: 44px; font-size: 17px; padding-block: 4px 6px; } #verdict { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { #paper, #actions { animation: none; } }
