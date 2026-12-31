@@ -1,0 +1,17 @@
+{
+  "id": "counter-rooms",
+  "number": 17,
+  "order": 1,
+  "title": "Counter-Rooms",
+  "category": "A peaceful Backrooms survival shooter",
+  "description": "Sunlight spills across the tiled rooms. Pick your difficulty, switch weapons and hold your ground against wave after wave of drifting enemies.",
+  "tag": "First-person survival",
+  "cta": "Enter the rooms",
+  "accent": "#f5c400",
+  "status": "live",
+  "date": "2026-12-31",
+  "route": "/counter-rooms/",
+  "output": "site",
+  "media": ["webgl", "audio"],
+  "input": ["pointer-lock", "keyboard"]
+}
